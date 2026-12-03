@@ -50,6 +50,7 @@
       })();
     </script>
     <link rel="stylesheet" href="/static/app.css" />
+    {{if .HasEmbeds}}<link rel="stylesheet" href="/static/note-embeds.css" />{{end}}
     <!-- Keep these note-only rules off the shared stylesheet's reading-page transfer budget. -->
     <style>
       .related-notes-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 1rem; }

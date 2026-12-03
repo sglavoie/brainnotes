@@ -2,6 +2,7 @@ import { trackPassagePosition } from "./passage-position";
 import { collectInThread } from "./thread-loader";
 import { startConnectionWriting } from "./thought-writing-loader";
 import { notePathForKey } from "./filters";
+import { passageSource, type PassageSource } from "./passage-anchors";
 
 // Keep the selected words in memory while focus moves to the writing dialog.
 // Only a confirmed ordinary note creation writes anything to the vault.
@@ -19,6 +20,7 @@ export const initPassageThought = (body: HTMLElement): void => {
   toolbar.append(button, collect, hint); document.body.append(toolbar);
   let passage = "";
   let range: Range | undefined;
+  let source: PassageSource | null = null;
   const position = trackPassagePosition(toolbar, () => range);
   const update = (): void => {
     const selection = window.getSelection();
@@ -31,14 +33,14 @@ export const initPassageThought = (body: HTMLElement): void => {
       toolbar.hidden = true; return;
     }
     const text = selection.toString().trim();
-    if (!body.contains(selected.startContainer) || !body.contains(selected.endContainer) || !text || text.length > 8000) {
-      toolbar.hidden = true; return;
-    }
+    source = quotable(body, selected, text) ? passageSource(body, selected) : null;
+    if (!source) { toolbar.hidden = true; return; }
     passage = text; range = selected.cloneRange(); toolbar.hidden = false; position();
   };
   collect.addEventListener("click", () => {
     toolbar.hidden = true;
-    void collectInThread({ source: key, quote: passage, revision: body.dataset.noteRevision || "", returnTo: body });
+    if (!source) return;
+    void collectInThread({ source: source.key, quote: passage, revision: source.revision, returnTo: body });
   });
   document.addEventListener("selectionchange", update);
   update();
@@ -48,16 +50,20 @@ export const initPassageThought = (body: HTMLElement): void => {
     if (event.altKey && event.key === "Enter" && !toolbar.hidden) { event.preventDefault(); button.click(); }
   });
   button.addEventListener("click", () => {
-    if (!passage || !range) return;
+    if (!passage || !range || !source) return;
     toolbar.hidden = true;
-    openPassageThought(body, key, passage, range.cloneRange());
+    openPassageThought(body, source, passage, range.cloneRange());
   });
 };
+
+const quotable = (body: HTMLElement, selected: Range, text: string): boolean =>
+  body.contains(selected.startContainer) && body.contains(selected.endContainer) && !!text && text.length <= 8000;
 
 const noteBody = document.querySelector<HTMLElement>("[data-note-body]");
 if (noteBody) initPassageThought(noteBody);
 
-const openPassageThought = (body: HTMLElement, key: string, passage: string, range: Range): void => {
+const openPassageThought = (body: HTMLElement, from: PassageSource, passage: string, range: Range): void => {
+  const key = from.key;
   const dialog = document.createElement("dialog");
   dialog.className = "connection-explorer passage-thought";
   dialog.setAttribute("aria-labelledby", "passage-thought-title");
@@ -68,7 +74,7 @@ const openPassageThought = (body: HTMLElement, key: string, passage: string, ran
   const quote = document.createElement("blockquote"); quote.className = "thought-source-quote"; quote.textContent = passage;
   const source = document.createElement("p"); source.className = "connection-explanation";
   const link = document.createElement("a"); link.className = "thought-source-link"; link.href = notePathForKey(key);
-  link.textContent = document.querySelector(".reading-title")?.textContent || key;
+  link.textContent = from.title;
   source.append("From ", link);
   const host = document.createElement("section"); host.className = "connection-writing";
   dialog.append(header, source, quote, host);

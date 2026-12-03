@@ -6,21 +6,23 @@ import (
 	"html/template"
 	"net/url"
 	"strings"
+	"sync"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/sglavoie/brainnotes/internal/query"
+	"github.com/sglavoie/brainnotes/internal/vault"
 	"github.com/yuin/goldmark"
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 	"go.abhg.dev/goldmark/wikilink"
 )
 
 type markdownRenderer struct {
-	md    goldmark.Markdown
 	state *vaultState
 }
 
@@ -28,15 +30,7 @@ func newMarkdownRenderer(state *vaultState) (*markdownRenderer, error) {
 	if state == nil {
 		return nil, fmt.Errorf("web: nil vault state")
 	}
-
-	md := goldmarkWithResolver(wikilinkResolver{
-		state: state,
-		root:  state.vault.Root,
-	})
-	return &markdownRenderer{
-		md:    md,
-		state: state,
-	}, nil
+	return &markdownRenderer{state: state}, nil
 }
 
 // focusablePre wraps a highlighted fence in a keyboard-focusable <pre>. A long
@@ -59,12 +53,26 @@ func (focusablePre) End(code bool) string {
 	return `</pre>`
 }
 
-func goldmarkWithResolver(resolver wikilinkResolver) goldmark.Markdown {
-	return goldmark.New(
-		goldmark.WithParserOptions(
+// newMarkdownPipeline builds the Goldmark pipeline for one render. A nested
+// pipeline renders an embedded note's body inside a page: it leaves out heading
+// ids, heading anchors and source-line attributes, which belong to the page,
+// and prefixes footnote ids per embed. Both expand note embeds; the embed
+// session in the parser context bounds how far.
+func newMarkdownPipeline(resolver wikilinkResolver, nested bool) goldmark.Markdown {
+	parserOptions := []parser.Option{
+		parser.WithASTTransformers(util.Prioritized(noteEmbedTransformer{}, 90)),
+	}
+	footnote := extension.NewFootnote()
+	if nested {
+		footnote = extension.NewFootnote(extension.WithFootnoteIDPrefixFunction(noteEmbedFootnotePrefix))
+	} else {
+		parserOptions = append(parserOptions,
 			parser.WithAutoHeadingID(),
 			parser.WithASTTransformers(util.Prioritized(headingAnchorTransformer{}, 100), util.Prioritized(sourceLineTransformer{}, 110)),
-		),
+		)
+	}
+	md := goldmark.New(
+		goldmark.WithParserOptions(parserOptions...),
 		goldmark.WithExtensions(
 			highlighting.NewHighlighting(
 				highlighting.WithStyle("nord"),
@@ -83,7 +91,7 @@ func goldmarkWithResolver(resolver wikilinkResolver) goldmark.Markdown {
 			// Markdown feature set shared by normal and graph-aware
 			// rendering.
 			extension.GFM,
-			extension.Footnote,
+			footnote,
 			extension.DefinitionList,
 			extension.Typographer,
 			&wikilink.Extender{
@@ -91,26 +99,33 @@ func goldmarkWithResolver(resolver wikilinkResolver) goldmark.Markdown {
 			},
 		),
 	)
+	md.Renderer().AddOptions(renderer.WithNodeRenderers(util.Prioritized(noteEmbedRenderer{}, 199)))
+	return md
 }
 
+// render renders Markdown that belongs to no note (agent output, a synthesis
+// draft) against the vault's current snapshot, loaded only if a link or embed
+// needs it.
 func (r *markdownRenderer) render(source string) (template.HTML, error) {
-	return renderWithMarkdown(r.md, source)
+	return r.renderWith(newStateRenderNotes(r.state), source, "")
 }
 
-func (r *markdownRenderer) renderWithGraph(source string, graph *query.Graph) (template.HTML, error) {
-	if graph == nil {
+// renderNote renders the body of the note hostKey (empty for an unsaved or
+// keyless body) against snapshot. hostKey seeds the embed chain, so a note
+// that embeds itself shows a link instead of a second copy.
+func (r *markdownRenderer) renderNote(source string, snapshot vaultSnapshot, hostKey string) (template.HTML, error) {
+	if snapshot.graph == nil {
 		return "", errorsf("nil graph for markdown render")
 	}
-	md := goldmarkWithResolver(wikilinkResolver{
-		graph: graph,
-		root:  r.state.vault.Root,
-	})
-	return renderWithMarkdown(md, source)
+	return r.renderWith(newSnapshotRenderNotes(snapshot), source, hostKey)
 }
 
-func renderWithMarkdown(md goldmark.Markdown, source string) (template.HTML, error) {
+func (r *markdownRenderer) renderWith(notes *renderNotes, source, hostKey string) (template.HTML, error) {
+	resolver := wikilinkResolver{notes: notes, root: r.state.vault.Root}
+	pc := parser.NewContext()
+	pc.Set(noteEmbedCtxKey, newNoteEmbedSession(resolver, hostKey))
 	var buf bytes.Buffer
-	if err := md.Convert([]byte(source), &buf); err != nil {
+	if err := newMarkdownPipeline(resolver, false).Convert([]byte(source), &buf, parser.WithContext(pc)); err != nil {
 		return "", fmt.Errorf("web: render markdown: %w", err)
 	}
 	return template.HTML(buf.String()), nil
@@ -143,8 +158,7 @@ func (headingAnchorTransformer) Transform(doc *ast.Document, _ text.Reader, _ pa
 }
 
 type wikilinkResolver struct {
-	state *vaultState
-	graph *query.Graph
+	notes *renderNotes
 	root  string
 }
 
@@ -197,15 +211,65 @@ func (r wikilinkResolver) ResolveWikilink(node *wikilink.Node) ([]byte, error) {
 }
 
 func (r wikilinkResolver) currentGraph() (*query.Graph, error) {
-	if r.graph != nil {
-		return r.graph, nil
-	}
-	if r.state == nil {
+	if r.notes == nil {
 		return nil, nil
 	}
-	snapshot, err := r.state.currentSnapshot()
-	if err != nil {
+	return r.notes.graph()
+}
+
+func (r wikilinkResolver) noteByKey(key string) (*vault.Note, error) {
+	if r.notes == nil {
+		return nil, nil
+	}
+	return r.notes.note(key)
+}
+
+// renderNotes is the snapshot one render reads links and embeds from, loaded at
+// most once and only on first use: Markdown with no links never touches the
+// vault state.
+type renderNotes struct {
+	load  func() (vaultSnapshot, error)
+	once  sync.Once
+	snap  vaultSnapshot
+	err   error
+	byKey map[string]*vault.Note
+}
+
+func newSnapshotRenderNotes(snapshot vaultSnapshot) *renderNotes {
+	return &renderNotes{load: func() (vaultSnapshot, error) { return snapshot, nil }}
+}
+
+func newStateRenderNotes(state *vaultState) *renderNotes {
+	if state == nil {
+		return nil
+	}
+	return &renderNotes{load: state.currentSnapshot}
+}
+
+func (s *renderNotes) snapshot() (vaultSnapshot, error) {
+	s.once.Do(func() { s.snap, s.err = s.load() })
+	return s.snap, s.err
+}
+
+func (s *renderNotes) graph() (*query.Graph, error) {
+	snap, err := s.snapshot()
+	return snap.graph, err
+}
+
+// note returns the snapshot note with graph key key, or nil. The key index is
+// built on the first embed, not per render.
+func (s *renderNotes) note(key string) (*vault.Note, error) {
+	snap, err := s.snapshot()
+	if err != nil || snap.graph == nil {
 		return nil, err
 	}
-	return snapshot.graph, nil
+	if s.byKey == nil {
+		s.byKey = make(map[string]*vault.Note, len(snap.notes))
+		for _, n := range snap.notes {
+			if k := snap.graph.KeyForNote(n); k != "" {
+				s.byKey[k] = n
+			}
+		}
+	}
+	return s.byKey[key], nil
 }

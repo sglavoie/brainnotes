@@ -73,6 +73,26 @@ Media embeds (`![[image.png]]`) render through `/media/...` only when the file
 exists. Missing media embeds remain plain text (they do not redirect to
 `/broken`).
 
+Note embeds render another note in place. Put `![[Note]]` on a line of its own
+to show that note's body, or `![[Note#Heading]]` to show one section: the text
+under that heading down to the next heading of the same or a higher level. The
+fragment matches the heading text without regard to case, or its slug
+(`![[Note#key-ideas]]`). A box names the source and links to it, and the page
+renders the embedded text with the same Markdown, links and escaping as your own
+notes. Embedded headings don't join the page's Contents or section links, and
+Library search finds embedded text only in the note it lives in. An embed that
+shares a line with other text stays an ordinary link.
+
+An embed never breaks the page. It shows as a link, with the reason beside it,
+when the target is missing, several notes share its name, the heading doesn't
+exist, it would show a note already open above it (a note that embeds itself,
+or a loop between notes), it sits more than three levels deep, the page already
+shows 64 embeds, or its text is over 256 KiB. Embeds longer than 40 lines start
+folded behind **Show all**, and print in full. Select text inside an embed to
+write a thought or add it to a thread: the quote is credited to the embedded
+note. A selection that spans an embed's edge has no single source, so it offers
+neither action.
+
 ## Filters and the graph view
 
 The overview and graph views share the same URL filter parameters for text,

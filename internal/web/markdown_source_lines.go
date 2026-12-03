@@ -18,7 +18,7 @@ func (sourceLineTransformer) Transform(doc *ast.Document, reader text.Reader, _ 
 	source := reader.Source()
 	line, offset := 1, 0
 	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
-		if !entering || (node.Kind() != ast.KindHeading && node.Kind() != ast.KindParagraph) || node.Lines().Len() == 0 {
+		if !entering || !carriesSourceLine(node.Kind()) || node.Lines().Len() == 0 {
 			return ast.WalkContinue, nil
 		}
 		start := node.Lines().At(0).Start
@@ -30,4 +30,10 @@ func (sourceLineTransformer) Transform(doc *ast.Document, reader text.Reader, _ 
 		node.SetAttributeString("data-source-line", []byte(strconv.Itoa(line)))
 		return ast.WalkContinue, nil
 	})
+}
+
+// carriesSourceLine names the blocks that map back to a body line: headings,
+// paragraphs, and the note embeds that replaced a paragraph.
+func carriesSourceLine(kind ast.NodeKind) bool {
+	return kind == ast.KindHeading || kind == ast.KindParagraph || kind == kindNoteEmbed
 }

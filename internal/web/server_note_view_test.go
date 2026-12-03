@@ -109,7 +109,7 @@ func TestServer_NoteViewRendersExtendedMarkdown(t *testing.T) {
 		t.Fatalf("status: got %d, want %d", resp.StatusCode, http.StatusOK)
 	}
 	// Assert the extended Markdown constructs reach the browser as semantic HTML
-	// through the production handleNote -> renderWithGraph path, and that a
+	// through the production handleNote -> renderNote path, and that a
 	// wikilink inside a table cell resolves against the snapshot graph.
 	for _, want := range []string{
 		// GFM table as semantic HTML with a resolved wikilink in a cell.
@@ -250,4 +250,42 @@ func assertNotePropertySummary(t *testing.T, body string, want []string, omitTit
 	if !strings.Contains(all, "<dt>title</dt>") {
 		t.Error("All properties lost title")
 	}
+}
+
+// A note page embeds through the production handler, guards against embedding
+// itself, and pays for the embed stylesheet only when it shows an embed.
+func TestServer_NoteViewRendersEmbedsAndLoadsTheirStylesOnlyWhenPresent(t *testing.T) {
+	ts, _ := newHTTPServerForFiles(t, map[string][]byte{
+		"Host.md":  []byte("---\ntitle: Host\n---\nIntro.\n\n![[Leaf]]\n\n![[Host]]\n"),
+		"Leaf.md":  []byte("---\ntitle: Leaf\n---\nLeaf body.\n"),
+		"Plain.md": []byte("---\ntitle: Plain\n---\nNo embeds here.\n"),
+	})
+
+	host := getNotePageBody(t, ts.URL+"/n/host")
+	for _, want := range []string{
+		`href="/static/note-embeds.css"`,
+		`data-embed-key="leaf"`,
+		"<p>Leaf body.</p>",
+		"Already shown on this page",
+	} {
+		if !strings.Contains(host, want) {
+			t.Fatalf("expected host page to contain %q, got %q", want, host)
+		}
+	}
+	if plain := getNotePageBody(t, ts.URL+"/n/plain"); strings.Contains(plain, "note-embeds.css") {
+		t.Fatalf("a page without embeds must not load the embed stylesheet: %q", plain)
+	}
+}
+
+func getNotePageBody(t *testing.T, url string) string {
+	t.Helper()
+	resp, err := http.Get(url) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatalf("GET %s: %v", url, err)
+	}
+	body := readResponseBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: status %d", url, resp.StatusCode)
+	}
+	return body
 }

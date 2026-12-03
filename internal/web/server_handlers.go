@@ -49,7 +49,7 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "note body error", http.StatusInternalServerError)
 		return
 	}
-	bodyHTML, err := s.markdown.renderWithGraph(body, snapshot.graph)
+	bodyHTML, err := s.markdown.renderNote(body, snapshot, normalizedKey)
 	if err != nil {
 		http.Error(w, "render error", http.StatusInternalServerError)
 		return
@@ -75,6 +75,7 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		CSRFToken:          s.csrfToken,
 		SourceRevision:     note.SourceHash(),
 		BodyHTML:           bodyHTML,
+		HasEmbeds:          hasNoteEmbeds(bodyHTML),
 		Breadcrumbs:        breadcrumbsForNote(s.vault.Root, note, notePath),
 		TOC:                tableOfContentsForMarkdown(body, notePath),
 		Copy:               copyPayloadsForNote(s.vault.Root, note, notePath),

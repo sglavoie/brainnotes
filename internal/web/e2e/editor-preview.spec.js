@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { expect, gitStatus, manifest, test } from "./fixture.js";
 import { caretToEnd, openEditor, phraseFor } from "./editor-helpers.js";
+import AxeBuilder from "@axe-core/playwright";
 
 const NOTE = "Alpha.md";
 
@@ -92,4 +93,42 @@ test("Retry preview recovers the current draft and returns keyboard focus", asyn
   await expect(page.locator('[data-source-pane="preview"]')).toBeFocused();
   await expect(page.locator("[data-source-save]")).toBeEnabled();
   expect(readFileSync(join(manifest.localVault, NOTE), "utf8")).not.toContain(phrase);
+});
+
+// Note embeds render through the same pipeline as a saved note, so the preview
+// is where a writer first sees one: the embedded note in a framed block that
+// names its source, a section embed showing only its section, and a long embed
+// folded until asked. Nothing here saves.
+test("preview shows note embeds in place, folds long ones, and stays accessible", async ({ page }) => {
+  await openEditor(page);
+  await page.getByLabel("Writing layout").selectOption("split");
+  await caretToEnd(page);
+  await page.keyboard.insertText("\n\n![[Beta]]\n\n![[Writing#Sketches]]\n\n![[Reading]]\n\n![[Nowhere to be found]]\n");
+
+  const preview = page.locator("[data-source-preview]");
+  const embeds = preview.locator(".note-embed");
+  await expect(embeds).toHaveCount(3);
+
+  const beta = embeds.nth(0);
+  await expect(beta.locator(".note-embed-title")).toHaveText("Beta");
+  await expect(beta.locator(".note-embed-body")).toHaveText("Beta body.");
+
+  const sketches = embeds.nth(1);
+  await expect(sketches.locator(".note-embed-title")).toHaveText("Writing");
+  await expect(sketches.locator(".note-embed-heading")).toHaveText("Sketches");
+  await expect(sketches.locator(".note-embed-body")).toContainText("seasonal change");
+  await expect(sketches.locator(".note-embed-body")).not.toContainText("morning trail");
+
+  const reading = embeds.nth(2);
+  const body = reading.locator(".note-embed-body");
+  const folded = (await body.boundingBox()).height;
+  await reading.getByText(/Show all \d+ lines/).click();
+  await expect(reading.getByText("Show less")).toBeVisible();
+  expect((await body.boundingBox()).height).toBeGreaterThan(folded * 2);
+
+  await expect(preview.locator(".note-embed-unavailable")).toContainText("No note by this name");
+
+  const audit = await new AxeBuilder({ page }).include("[data-source-preview]").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(audit.violations).toEqual([]);
+  expect(readFileSync(join(manifest.localVault, NOTE), "utf8")).not.toContain("![[Beta]]");
 });

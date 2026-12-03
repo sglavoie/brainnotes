@@ -74,7 +74,8 @@ only when the note page offers a configured agent; ordinary reading keeps its
 370 KB combined script/style and 400 KB whole-page transfer budgets. Shared
 typography and interaction feedback account for the 10 KB asset allowance added
 in November 2026; the whole-page and responsiveness ceilings remain unchanged.
-New note, Pinned, and broken-link repair share `workspace-actions.js`; folder
+Note embed styles (`note-embeds.css`) load only on note pages that show an
+embed and in the editor, whose preview can show one. New note, Pinned, and broken-link repair share `workspace-actions.js`; folder
 suggestions load only on the creation, editor, and Library screens.
 `internal/cli/web-build-args.json` is the shared entry manifest for local builds,
 serve-time refresh, and CI drift checks.

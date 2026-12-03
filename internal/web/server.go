@@ -117,6 +117,7 @@ type notePageData struct {
 	CSRFToken          string
 	SourceRevision     string
 	BodyHTML           template.HTML
+	HasEmbeds          bool
 	Breadcrumbs        []breadcrumbItem
 	TOC                []tableOfContentsItem
 	Copy               noteCopyPayloads

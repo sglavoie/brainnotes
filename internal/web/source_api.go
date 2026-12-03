@@ -367,7 +367,7 @@ func (s *Server) renderSourcePreview(content string) (template.HTML, error) {
 	if err != nil {
 		return "", noteops.WrapError(noteops.CodeInternal, "source: load vault snapshot", err)
 	}
-	rendered, err := s.markdown.renderWithGraph(doc.Body, snapshot.graph)
+	rendered, err := s.markdown.renderNote(doc.Body, snapshot, "")
 	if err != nil {
 		return "", noteops.WrapError(noteops.CodeInternal, "source: render preview", err)
 	}
