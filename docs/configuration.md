@@ -22,6 +22,11 @@ one — every setting below can be written in `brainnotes.toml` alone and that i
 what happens until you have a reason to split. [The machine-local
 overlay](#the-machine-local-overlay) explains when you do.
 
+A running `bn serve` picks up a change to either file within about two
+seconds of the next request, whether you edited it by hand or synchronization
+applied it from another machine. Only `serve.addr` and `serve.open_browser`
+need a restart; Settings says so when they change.
+
 ### Migrating from an external configuration file
 
 Earlier versions read configuration from outside the vault. That model is gone,

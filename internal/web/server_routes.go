@@ -60,7 +60,7 @@ func (srv *Server) routes(staticRoot fs.FS) http.Handler {
 	mux.HandleFunc("/", srv.handleIndex)
 	mux.HandleFunc(briefRoutePath, srv.handleBrief)
 
-	return srv.requestGuard(mux)
+	return srv.requestGuard(srv.withFreshConfig(mux))
 }
 
 // registerViewRoutes groups the saved-view list and its previewed writes.
