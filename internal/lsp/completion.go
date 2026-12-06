@@ -18,6 +18,9 @@ func (s *Server) completion(_ context.Context, params json.RawMessage) (any, err
 	if err != nil {
 		return nil, err
 	}
+	if doc := s.docs.get(p.TextDocument.URI); doc != nil && s.isVaultConfig(doc.path) {
+		return s.configCompletion(doc, p.Position)
+	}
 	c, err := s.contextFor(p.TextDocument.URI)
 	if err != nil || c == nil {
 		return nil, err
@@ -73,7 +76,26 @@ func (c *docContext) linkCompletions(start, offset int) []CompletionItem {
 		return nil // typing an alias: nothing to suggest
 	}
 	r := c.li.rangeOf(start, offset)
-	return c.snap.titleItems(r, closing)
+	return append(c.snap.titleItems(r, closing), c.snap.pendingTitleItems(r, closing)...)
+}
+
+// pendingTitleItems offers the titles other notes already link to that no
+// note has yet, most linked first, so a new link joins the ones waiting for
+// that note rather than spelling it another way.
+func (s *snapshot) pendingTitleItems(r Range, closing string) []CompletionItem {
+	pending := s.pendingTitles()
+	items := make([]CompletionItem, 0, len(pending))
+	for i, p := range pending {
+		items = append(items, CompletionItem{
+			Label:      p.title,
+			Kind:       completionKindText,
+			Detail:     "no note yet · " + plural(p.count, "link", "links"),
+			SortText:   fmt.Sprintf("~%05d", i), // after existing notes
+			FilterText: p.title,
+			TextEdit:   &textEdit{Range: r, NewText: p.title + closing},
+		})
+	}
+	return items
 }
 
 // titleItems lists every note as a link target. A title two notes share is

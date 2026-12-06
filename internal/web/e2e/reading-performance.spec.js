@@ -64,6 +64,10 @@ test("reading and search stay responsive with a slow CPU and connection", async 
   await expect(page.locator("[data-note-body]")).toBeVisible();
   const coldNavigationMilliseconds = Date.now() - navigationStart;
   expect(coldNavigationMilliseconds).toBeLessThan(5000);
+  // The body has layout before a throttled CPU records the paint entry, so wait
+  // for the entry; its startTime, not the wait, is what the budget measures.
+  await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0)
+    .catch(() => {});
   const firstContentfulPaintMilliseconds = await page.evaluate(() =>
     performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null);
   expect(firstContentfulPaintMilliseconds).not.toBeNull();

@@ -28,15 +28,11 @@ import (
 // Every limit below is a refusal that degrades to a link rather than an error:
 // a page never fails to render because of what it embeds.
 const (
-	// noteEmbedMaxDepth bounds nesting: a page embeds a note that embeds a
-	// note that embeds a note, and the fourth level shows as a link.
-	noteEmbedMaxDepth = 3
-	// noteEmbedMaxPerPage bounds the total number of embeds expanded for one
-	// page, across every level, so fan-out cannot multiply into the thousands.
-	noteEmbedMaxPerPage = 64
-	// noteEmbedMaxSourceBytes refuses to inline a body or section larger than
-	// this; such a note is better read on its own page.
-	noteEmbedMaxSourceBytes = 256 * 1024
+	// The depth, per-page and size limits are shared with the language
+	// server's embed diagnostics (internal/mdsection).
+	noteEmbedMaxDepth       = mdsection.EmbedMaxDepth
+	noteEmbedMaxPerPage     = mdsection.EmbedMaxPerPage
+	noteEmbedMaxSourceBytes = mdsection.EmbedMaxSourceBytes
 	// noteEmbedFoldLines is the body length past which an embed starts folded
 	// behind "Show all", so one long note cannot bury the page around it.
 	noteEmbedFoldLines = 40

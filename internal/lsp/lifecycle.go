@@ -17,9 +17,13 @@ const (
 
 func (s *Server) initialize(context.Context, json.RawMessage) (any, error) {
 	s.initialized = true
-	commands := []string{commandCreateNote}
+	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
+		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
+	}
+	if s.opts.Bn != nil {
+		commands = append(commands, commandPinNote, commandNewNote)
 	}
 	return map[string]any{
 		"capabilities": map[string]any{
@@ -34,9 +38,24 @@ func (s *Server) initialize(context.Context, json.RawMessage) (any, error) {
 			"completionProvider": map[string]any{
 				"triggerCharacters": []string{"[", "#", ":"},
 			},
-			"renameProvider":         map[string]any{"prepareProvider": true},
-			"codeActionProvider":     map[string]any{"codeActionKinds": []string{"quickfix"}},
-			"executeCommandProvider": map[string]any{"commands": commands},
+			"renameProvider": map[string]any{"prepareProvider": true},
+			"codeActionProvider": map[string]any{"codeActionKinds": []string{
+				"quickfix", "refactor.extract", "refactor.rewrite", "source"}},
+			"executeCommandProvider":    map[string]any{"commands": commands},
+			"documentLinkProvider":      map[string]any{"resolveProvider": false},
+			"documentSymbolProvider":    true,
+			"workspaceSymbolProvider":   true,
+			"foldingRangeProvider":      true,
+			"documentHighlightProvider": true,
+			"codeLensProvider":          map[string]any{"resolveProvider": false},
+			"inlayHintProvider":         true,
+			"callHierarchyProvider":     true,
+			"workspace": map[string]any{"fileOperations": map[string]any{
+				"didRename": map[string]any{"filters": []any{
+					map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*.md"}},
+					map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*", "matches": "folder"}},
+				}},
+			}},
 		},
 		"serverInfo": map[string]any{"name": "bn", "version": buildinfo.ID()},
 	}, nil

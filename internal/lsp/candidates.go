@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
+	"github.com/sglavoie/brainnotes/internal/wikilink"
 )
 
 // maxCandidates bounds one completion list. The editor filters what it
@@ -182,16 +184,89 @@ func (s *snapshot) savedViewCandidates() []candidate {
 }
 
 // allowedCandidates lists a declared property's allowed values, or true and
-// false for a boolean.
-func allowedCandidates(def config.PropertyDefinition) []candidate {
-	if def.ScalarKind() == config.KindBool {
-		return booleanCandidates()
+// false for a boolean, each counted by the notes that use it so the most
+// used sorts first.
+func (s *snapshot) allowedCandidates(name string, def config.PropertyDefinition) []candidate {
+	used := make(map[string]int)
+	for _, c := range s.propertyValueCandidates(name) {
+		used[strings.ToLower(c.value)] += c.count
 	}
-	out := make([]candidate, 0, len(def.Allowed))
-	for _, v := range def.Allowed {
-		out = append(out, candidate{value: v, kind: completionKindValue, detail: "allowed value"})
+	values := def.Allowed
+	if def.ScalarKind() == config.KindBool {
+		values = []string{"true", "false"}
+	}
+	out := make([]candidate, 0, len(values))
+	for _, v := range values {
+		out = append(out, candidate{value: v, kind: completionKindValue, detail: "allowed value", count: used[strings.ToLower(v)]})
 	}
 	return out
+}
+
+// wikilinkValueCandidates lists every title for a wikilink property, counted
+// by how many notes already name it in that property.
+func (s *snapshot) wikilinkValueCandidates(name string) []candidate {
+	used := make(map[string]int)
+	for _, c := range s.propertyValueCandidates(name) {
+		used[foldTitle(strings.TrimSuffix(strings.TrimPrefix(c.value, "[["), "]]"))] += c.count
+	}
+	cands := s.titleCandidates()
+	for i := range cands {
+		cands[i].count = used[foldTitle(cands[i].value)]
+	}
+	return cands
+}
+
+// brokenTargets counts the broken body links across the vault by folded
+// target, with the first spelling seen. Bodies are held in memory by the
+// index, so no file is read.
+func (s *snapshot) brokenTargets() (map[string]int, map[string]string) {
+	counts := map[string]int{}
+	spelling := map[string]string{}
+	for _, n := range s.notes {
+		body, err := n.Body()
+		if err != nil {
+			continue
+		}
+		for _, link := range wikilink.Parse(body) {
+			title := link.Title()
+			if title == "" || query.IsMediaTarget(title) || len(s.graph.ResolveLink(link)) > 0 {
+				continue
+			}
+			key := foldTitle(link.Target)
+			counts[key]++
+			if _, ok := spelling[key]; !ok {
+				spelling[key] = link.Target
+			}
+		}
+	}
+	return counts, spelling
+}
+
+// pendingTitle is a link target no note has yet.
+type pendingTitle struct {
+	title string
+	count int
+}
+
+// pendingTitles lists the targets of broken body links across the vault,
+// most linked first, computed once per snapshot.
+func (s *snapshot) pendingTitles() []pendingTitle {
+	s.pendingOnce.Do(func() {
+		counts, spelling := s.brokenTargets()
+		for key, n := range counts {
+			s.pending = append(s.pending, pendingTitle{title: spelling[key], count: n})
+		}
+		sort.Slice(s.pending, func(i, j int) bool {
+			if s.pending[i].count != s.pending[j].count {
+				return s.pending[i].count > s.pending[j].count
+			}
+			return s.pending[i].title < s.pending[j].title
+		})
+		if len(s.pending) > maxCandidates {
+			s.pending = s.pending[:maxCandidates]
+		}
+	})
+	return s.pending
 }
 
 // dedupeCandidates collapses values that differ only by case, summing counts.

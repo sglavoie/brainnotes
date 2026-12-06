@@ -40,6 +40,9 @@ func (s *Server) publishAll() {
 }
 
 func (s *Server) publishDiagnostics(doc *document) {
+	if !isNotePath(doc.path) {
+		return
+	}
 	c, err := s.contextFor(doc.uri)
 	if err != nil || c == nil {
 		if err != nil {
@@ -58,7 +61,9 @@ func (c *docContext) diagnostics() []Diagnostic {
 	out := []Diagnostic{}
 	out = append(out, c.linkDiagnostics()...)
 	out = append(out, c.schemaDiagnostics()...)
-	return append(out, c.queryBlockDiagnostics()...)
+	out = append(out, c.queryBlockDiagnostics()...)
+	out = append(out, c.embedDiagnostics()...)
+	return append(out, c.noteDiagnostics()...)
 }
 
 // linkDiagnostics reports the links `bn find --broken-links` reports, with the

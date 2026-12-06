@@ -162,6 +162,8 @@ type codeActionParams struct {
 	Range        Range                  `json:"range"`
 	Context      struct {
 		Diagnostics []Diagnostic `json:"diagnostics"`
+		// Only restricts the answer to these kinds and their sub-kinds.
+		Only []string `json:"only,omitempty"`
 	} `json:"context"`
 }
 
@@ -206,4 +208,124 @@ type noteRenamedParams struct {
 // lands, so a client can open it.
 type noteCreatedParams struct {
 	URI string `json:"uri"`
+}
+
+type textDocumentParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+}
+
+type rangeParams struct {
+	TextDocument textDocumentIdentifier `json:"textDocument"`
+	Range        Range                  `json:"range"`
+}
+
+// documentLink is a clickable span; Target is the note it opens, with a
+// `#L<line>` fragment for a heading.
+type documentLink struct {
+	Range   Range  `json:"range"`
+	Target  string `json:"target"`
+	Tooltip string `json:"tooltip,omitempty"`
+}
+
+// Symbol kinds the server uses.
+const (
+	symbolKindFile      = 1
+	symbolKindNamespace = 3
+	symbolKindString    = 15
+	symbolKindKey       = 20
+)
+
+// documentSymbol is one entry of a note's outline.
+type documentSymbol struct {
+	Name           string           `json:"name"`
+	Detail         string           `json:"detail,omitempty"`
+	Kind           int              `json:"kind"`
+	Range          Range            `json:"range"`
+	SelectionRange Range            `json:"selectionRange"`
+	Children       []documentSymbol `json:"children,omitempty"`
+}
+
+type workspaceSymbolParams struct {
+	Query string `json:"query"`
+}
+
+// symbolInformation is one workspace/symbol match.
+type symbolInformation struct {
+	Name          string   `json:"name"`
+	Kind          int      `json:"kind"`
+	Location      Location `json:"location"`
+	ContainerName string   `json:"containerName,omitempty"`
+}
+
+// Folding range kinds.
+const (
+	foldingComment = "comment"
+	foldingRegion  = "region"
+)
+
+type foldingRange struct {
+	StartLine int    `json:"startLine"`
+	EndLine   int    `json:"endLine"`
+	Kind      string `json:"kind,omitempty"`
+}
+
+// Document highlight kinds.
+const highlightRead = 2
+
+type documentHighlight struct {
+	Range Range `json:"range"`
+	Kind  int   `json:"kind"`
+}
+
+type codeLens struct {
+	Range   Range    `json:"range"`
+	Command *command `json:"command,omitempty"`
+}
+
+// Inlay hint kinds.
+const inlayHintType = 1
+
+type inlayHint struct {
+	Position     Position `json:"position"`
+	Label        string   `json:"label"`
+	Kind         int      `json:"kind,omitempty"`
+	Tooltip      string   `json:"tooltip,omitempty"`
+	PaddingLeft  bool     `json:"paddingLeft,omitempty"`
+	PaddingRight bool     `json:"paddingRight,omitempty"`
+}
+
+// callHierarchyItem is one note in the hub hierarchy. Data carries the note's
+// path so the incoming and outgoing requests know which note to expand.
+type callHierarchyItem struct {
+	Name           string `json:"name"`
+	Kind           int    `json:"kind"`
+	Tags           []int  `json:"tags,omitempty"`
+	Detail         string `json:"detail,omitempty"`
+	URI            string `json:"uri"`
+	Range          Range  `json:"range"`
+	SelectionRange Range  `json:"selectionRange"`
+	Data           string `json:"data,omitempty"`
+}
+
+type callHierarchyParams struct {
+	Item callHierarchyItem `json:"item"`
+}
+
+type callHierarchyIncomingCall struct {
+	From       callHierarchyItem `json:"from"`
+	FromRanges []Range           `json:"fromRanges"`
+}
+
+type callHierarchyOutgoingCall struct {
+	To         callHierarchyItem `json:"to"`
+	FromRanges []Range           `json:"fromRanges"`
+}
+
+type fileRename struct {
+	OldURI string `json:"oldUri"`
+	NewURI string `json:"newUri"`
+}
+
+type renameFilesParams struct {
+	Files []fileRename `json:"files"`
 }

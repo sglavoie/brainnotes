@@ -36,7 +36,8 @@ for (const width of [1280, 390]) {
     await page.getByRole("button", { name: "Write a thought", exact: true }).click();
     await expect(thought).toHaveValue(`A better next observation ${width}. Keep the explanation provisional.`);
     // Audit the presented colors after the composer's opacity entrance settles.
-    await dialog.evaluate(async (element) => { await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)); });
+    // A cancelled animation rejects `finished`; there is nothing left to wait for.
+    await dialog.evaluate(async (element) => { await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))); });
     const audit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
     expect(audit.violations).toEqual([]);
     await dialog.getByRole("button", { name: "Save thought…", exact: true }).click();

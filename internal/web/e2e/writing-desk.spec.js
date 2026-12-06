@@ -2,6 +2,12 @@ import { test, expect } from "./fixture.js";
 import AxeBuilder from "@axe-core/playwright";
 
 const accessible = async (page) => {
+  // Audit the presented colors: a control enabled a moment ago (Save, once the
+  // text changes) is still easing out of its disabled grey for 140ms. A
+  // cancelled transition rejects `finished`; there is nothing left to wait for.
+  await page.evaluate(() => Promise.all(document.getAnimations()
+    .filter((animation) => animation instanceof CSSTransition)
+    .map((animation) => animation.finished.catch(() => {}))));
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(result.violations, JSON.stringify(result.violations, null, 2)).toEqual([]);
 };

@@ -25,8 +25,8 @@ type docContext struct {
 
 func (s *Server) contextFor(uri string) (*docContext, error) {
 	doc := s.docs.get(uri)
-	if doc == nil {
-		return nil, nil
+	if doc == nil || !isNotePath(doc.path) {
+		return nil, nil // brainnotes.toml is open only for its own completion
 	}
 	snap, err := s.ws.snapshot(s.docs)
 	if err != nil {

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"net/http"
 	"os"
-	"sort"
 	"strings"
 	"time"
 
@@ -27,14 +26,6 @@ const (
 	filingSuggestAPIRoutePath = "/api/filing/suggestions"
 	filingPreviewAPIRoutePath = "/api/filing/preview"
 	filingApplyAPIRoutePath   = "/api/filing/apply"
-
-	// filingSuggestionLimit is how many hubs a note is offered.
-	filingSuggestionLimit = 5
-	// filingRelatedNeighbours is how many related notes vote for their hubs.
-	filingRelatedNeighbours = 10
-	// filingDefaultProperty is the property a hub goes into when the vault has
-	// never named that hub in any hub property.
-	filingDefaultProperty = "categories"
 )
 
 // filingRequest files Note under Hub through Property. Property may be empty,
@@ -46,18 +37,12 @@ type filingRequest struct {
 	Property string `json:"property,omitempty"`
 }
 
-type filingSuggestion struct {
-	filing.NoteRef
-	Property string   `json:"property"`
-	Reasons  []string `json:"reasons"`
-}
-
 type filingSuggestResponse struct {
-	OK          bool               `json:"ok"`
-	Note        string             `json:"note"`
-	Suggestions []filingSuggestion `json:"suggestions"`
-	Hubs        []filing.HubRef    `json:"hubs"`
-	Properties  []string           `json:"properties"`
+	OK          bool                `json:"ok"`
+	Note        string              `json:"note"`
+	Suggestions []filing.Suggestion `json:"suggestions"`
+	Hubs        []filing.HubRef     `json:"hubs"`
+	Properties  []string            `json:"properties"`
 }
 
 type filingMutationResponse struct {
@@ -113,26 +98,13 @@ func (s *Server) handleFilingSuggestions(w http.ResponseWriter, r *http.Request)
 		Note:        rel,
 		Suggestions: suggestions,
 		Hubs:        ix.Hubs(),
-		Properties:  filingProperties(cfg),
+		Properties:  filing.Properties(cfg),
 	})
 }
 
-func filingProperties(cfg *config.Config) []string {
-	if len(cfg.Home.HubProperties) == 0 {
-		return []string{filingDefaultProperty}
-	}
-	return append([]string(nil), cfg.Home.HubProperties...)
-}
-
-func filingPreferredProperty(ix *filing.Index, cfg *config.Config, hubRel string) string {
-	props := filingProperties(cfg)
-	return ix.PreferredProperty(hubRel, props, props[0])
-}
-
-func (s *Server) filingSuggestions(snapshot vaultSnapshot, cfg *config.Config, generation int64, ix *filing.Index, rel string) ([]filingSuggestion, error) {
-	hubs := ix.ConnectedHubs()
-	if len(hubs) == 0 {
-		return []filingSuggestion{}, nil
+func (s *Server) filingSuggestions(snapshot vaultSnapshot, cfg *config.Config, generation int64, ix *filing.Index, rel string) ([]filing.Suggestion, error) {
+	if len(ix.ConnectedHubs()) == 0 {
+		return []filing.Suggestion{}, nil
 	}
 	corpus, err := s.state.relatedCorpusFor(snapshot, cfg.Related.MetadataProperties, generation)
 	if err != nil {
@@ -140,108 +112,7 @@ func (s *Server) filingSuggestions(snapshot vaultSnapshot, cfg *config.Config, g
 	}
 	now := s.briefNow()
 	ranker := corpus.ranker.WithOptions(recall.RankOptions{Now: func() time.Time { return now }})
-	votes := filingVotes{scores: map[string]float64{}, reasons: map[string][]string{}}
-	candidates := filingCandidates(corpus.documents, hubs, rel)
-	if _, indexed := documentByPath(corpus.documents, rel); indexed && len(candidates) > 0 {
-		if err := votes.addDirect(ranker, rel, candidates); err != nil {
-			return nil, err
-		}
-		if err := votes.addNeighbours(ranker, ix, rel); err != nil {
-			return nil, err
-		}
-	}
-	return votes.suggestions(hubs, ix, cfg), nil
-}
-
-// filingVotes accumulates each hub's score and the reasons behind it.
-type filingVotes struct {
-	scores  map[string]float64
-	reasons map[string][]string
-}
-
-// filingCandidates are the connected hubs other than rel that the related
-// corpus indexes, so the ranker can score them.
-func filingCandidates(documents []recall.Document, hubs []filing.NoteRef, rel string) []string {
-	candidates := make([]string, 0, len(hubs))
-	for _, hub := range hubs {
-		if hub.RelPath == rel {
-			continue
-		}
-		if _, ok := documentByPath(documents, hub.RelPath); ok {
-			candidates = append(candidates, hub.RelPath)
-		}
-	}
-	return candidates
-}
-
-// addDirect scores each candidate hub by its own similarity to rel.
-func (v filingVotes) addDirect(ranker *recall.Ranker, rel string, candidates []string) error {
-	results, err := ranker.RankSelected(rel, candidates)
-	if err != nil {
-		return err
-	}
-	for _, result := range results {
-		if result.Score > 0 {
-			v.scores[result.Path] += result.Score
-			v.reasons[result.Path] = append(v.reasons[result.Path], "related to this note")
-		}
-	}
-	return nil
-}
-
-// addNeighbours lets the hubs around rel's most related notes vote, at half
-// the weight of the related note's score.
-func (v filingVotes) addNeighbours(ranker *recall.Ranker, ix *filing.Index, rel string) error {
-	related, err := ranker.Rank(rel, recall.ModeBalanced)
-	if err != nil {
-		return err
-	}
-	if len(related) > filingRelatedNeighbours {
-		related = related[:filingRelatedNeighbours]
-	}
-	for _, result := range related {
-		for _, hub := range ix.ConnectedHubsAround(result.Path) {
-			if hub == rel {
-				continue
-			}
-			v.scores[hub] += 0.5 * result.Score
-			v.reasons[hub] = appendUnique(v.reasons[hub], "used by related notes")
-		}
-	}
-	return nil
-}
-
-// suggestions orders the positively scored hubs, best first, and keeps the
-// top filingSuggestionLimit.
-func (v filingVotes) suggestions(hubs []filing.NoteRef, ix *filing.Index, cfg *config.Config) []filingSuggestion {
-	out := make([]filingSuggestion, 0, len(v.scores))
-	for _, hub := range hubs {
-		score, ok := v.scores[hub.RelPath]
-		if !ok || score <= 0 {
-			continue
-		}
-		out = append(out, filingSuggestion{
-			NoteRef:  hub,
-			Property: filingPreferredProperty(ix, cfg, hub.RelPath),
-			Reasons:  v.reasons[hub.RelPath],
-		})
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		return v.scores[out[i].RelPath] > v.scores[out[j].RelPath]
-	})
-	if len(out) > filingSuggestionLimit {
-		out = out[:filingSuggestionLimit]
-	}
-	return out
-}
-
-func appendUnique(list []string, value string) []string {
-	for _, v := range list {
-		if v == value {
-			return list
-		}
-	}
-	return append(list, value)
+	return filing.Suggest(ranker, corpus.documents, ix, cfg, rel)
 }
 
 // handleFilingPreview plans the change and issues the receipt apply redeems.
@@ -371,9 +242,9 @@ func (s *Server) planFiling(req filingRequest) (*propertyPlan, filingResolved, C
 	if req.Hub == req.Note {
 		return nil, filingResolved{}, status, pin, noteops.Errorf(noteops.CodeInvalidRequest, "filing: a note cannot be filed under itself")
 	}
-	props := filingProperties(cfg)
+	props := filing.Properties(cfg)
 	if req.Property == "" {
-		req.Property = filingPreferredProperty(s.filingIndex(snapshot), cfg, req.Hub)
+		req.Property = s.filingIndex(snapshot).PreferredHubProperty(cfg, req.Hub)
 	} else if !containsString(props, req.Property) {
 		return nil, filingResolved{}, status, pin, noteops.Errorf(noteops.CodeInvalidRequest,
 			"filing: %s is not a hub property; use one of %s", req.Property, strings.Join(props, ", "))

@@ -131,7 +131,8 @@ for (const [width, zoom] of [[1280, "1"], [320, "1"], [640, "2"]]) {
     await page.keyboard.press("?");
     const dialog = page.getByRole("dialog", { name: "Keyboard shortcuts" });
     await expect(dialog).toBeVisible();
-    await dialog.evaluate(async (element) => { await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)); });
+    // A cancelled animation rejects `finished`; there is nothing left to wait for.
+    await dialog.evaluate(async (element) => { await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {}))); });
     await expectNoAxeViolations(page);
     expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();

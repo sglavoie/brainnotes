@@ -210,7 +210,7 @@ func TestCreateNoteActionCreatesTheMissingNote(t *testing.T) {
 	c.request("textDocument/codeAction", map[string]any{
 		"textDocument": map[string]any{"uri": c.uri("Alpha.md")},
 		"range":        broken.Range,
-		"context":      map[string]any{"diagnostics": []Diagnostic{broken}},
+		"context":      map[string]any{"diagnostics": []Diagnostic{broken}, "only": []string{"quickfix"}},
 	}, &actions)
 	if len(actions) != 1 || actions[0].Title != "Create note Missing Note.md" {
 		t.Fatalf("actions = %+v", actions)
@@ -240,7 +240,7 @@ func TestRepairActionRunsTheRepairCommand(t *testing.T) {
 	c.request("textDocument/codeAction", map[string]any{
 		"textDocument": map[string]any{"uri": c.uri("Beta.md")},
 		"range":        diag.Range,
-		"context":      map[string]any{"diagnostics": []Diagnostic{diag}},
+		"context":      map[string]any{"diagnostics": []Diagnostic{diag}, "only": []string{"quickfix"}},
 	}, &actions)
 	if len(actions) != 1 || !strings.Contains(actions[0].Title, "status: Done -> done") {
 		t.Fatalf("actions = %+v, want the repair titled with its change", actions)

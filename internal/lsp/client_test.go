@@ -54,12 +54,25 @@ type testClient struct {
 
 func newTestClient(t *testing.T, repair func(context.Context, string) (string, error)) *testClient {
 	t.Helper()
-	v := vaultfixture.New(t, vaultfixture.Options{Config: testConfig, Files: testFiles()})
+	return newTestClientWith(t, clientOptions{config: testConfig, files: testFiles(), repair: repair})
+}
+
+// clientOptions describe the vault and callbacks a test server runs with.
+type clientOptions struct {
+	config string
+	files  map[string]string
+	repair func(context.Context, string) (string, error)
+	bn     func(context.Context, ...string) (string, error)
+}
+
+func newTestClientWith(t *testing.T, o clientOptions) *testClient {
+	t.Helper()
+	v := vaultfixture.New(t, vaultfixture.Options{Config: o.config, Files: o.files})
 	cfg, err := config.Load(config.LoadOptions{VaultFlag: v.Root})
 	if err != nil {
 		t.Fatalf("load config: %v", err)
 	}
-	srv, err := NewServer(Options{Config: cfg, Repair: repair, Command: "bn lsp",
+	srv, err := NewServer(Options{Config: cfg, Repair: o.repair, Bn: o.bn, Command: "bn lsp",
 		ReloadConfig: func() (*config.Config, error) { return config.Load(config.LoadOptions{VaultFlag: v.Root}) }})
 	if err != nil {
 		t.Fatalf("new server: %v", err)

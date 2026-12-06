@@ -58,6 +58,8 @@ type docLink struct {
 	// frontKey is the top-level frontmatter key holding the link, empty for a
 	// link in the body.
 	frontKey string
+	// embed marks a body link written `![[...]]`.
+	embed bool
 }
 
 // frontKeyLine matches a top-level YAML key at the start of a line.
@@ -72,7 +74,8 @@ func parseDocLinks(text string) []docLink {
 	lay := noteLayout(text)
 	out := frontmatterLinks(text, lay)
 	for _, l := range wikilink.Parse(text[lay.bodyStart:]) {
-		out = append(out, docLink{link: l, start: lay.bodyStart + l.Start, end: lay.bodyStart + l.End})
+		start := lay.bodyStart + l.Start
+		out = append(out, docLink{link: l, start: start, end: lay.bodyStart + l.End, embed: start > 0 && text[start-1] == '!'})
 	}
 	return out
 }

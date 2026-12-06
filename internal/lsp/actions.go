@@ -23,7 +23,26 @@ func (s *Server) codeAction(_ context.Context, params json.RawMessage) (any, err
 	if err != nil || c == nil {
 		return nil, err
 	}
-	return c.actionsFor(p.Context.Diagnostics, s.opts.Repair != nil), nil
+	actions := c.actionsFor(p.Context.Diagnostics, s.opts.Repair != nil)
+	return onlyKinds(append(actions, s.moreActions(c, p)...), p.Context.Only), nil
+}
+
+// onlyKinds keeps the actions whose kind is one of only or a sub-kind of
+// one ("refactor" admits "refactor.extract"). An empty only keeps all.
+func onlyKinds(actions []codeAction, only []string) []codeAction {
+	if len(only) == 0 {
+		return actions
+	}
+	out := actions[:0]
+	for _, a := range actions {
+		for _, kind := range only {
+			if a.Kind == kind || strings.HasPrefix(a.Kind, kind+".") {
+				out = append(out, a)
+				break
+			}
+		}
+	}
+	return out
 }
 
 // actionsFor lists the fixes for the diagnostics in range. One repair covers
@@ -92,18 +111,32 @@ func (c *docContext) repairAction(d Diagnostic) (codeAction, bool) {
 	}, true
 }
 
+// commandHandlers maps each command the server executes to its writer.
+func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMessage) error {
+	return map[string]func(context.Context, []json.RawMessage) error{
+		commandCreateNote:      func(_ context.Context, a []json.RawMessage) error { return s.runCreateNote(a) },
+		commandRepair:          s.runRepair,
+		commandFileUnderHub:    s.runFileUnderHub,
+		commandSetProperty:     s.runSetProperty,
+		commandPinNote:         s.runPinNote,
+		commandRetargetLink:    s.runRetargetLink,
+		commandExtractNote:     s.runExtractNote,
+		commandRelatedFeedback: func(_ context.Context, a []json.RawMessage) error { return s.runRelatedFeedback(a) },
+		commandNewNote:         s.runNewNote,
+		commandRelinkRenamed:   s.runRelinkRenamed,
+	}
+}
+
 func (s *Server) executeCommand(ctx context.Context, params json.RawMessage) (any, error) {
 	p, err := decode[executeCommandParams](params)
 	if err != nil {
 		return nil, err
 	}
-	switch p.Command {
-	case commandCreateNote:
-		return nil, s.runCreateNote(p.Arguments)
-	case commandRepair:
-		return nil, s.runRepair(ctx, p.Arguments)
+	run, ok := s.commandHandlers()[p.Command]
+	if !ok {
+		return nil, errorf(codeInvalidParams, "unknown command %q", p.Command)
 	}
-	return nil, errorf(codeInvalidParams, "unknown command %q", p.Command)
+	return nil, run(ctx, p.Arguments)
 }
 
 func stringArgs(args []json.RawMessage, n int) ([]string, error) {

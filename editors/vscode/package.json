@@ -1,8 +1,8 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.1.0",
+  "description": "Wikilinks, backlinks, related notes, filing, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "version": "0.2.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,
@@ -13,8 +13,13 @@
   "engines": {
     "vscode": "^1.90.0"
   },
-  "categories": ["Programming Languages", "Linters"],
-  "activationEvents": ["workspaceContains:brainnotes.toml"],
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "workspaceContains:brainnotes.toml"
+  ],
   "main": "./extension.js",
   "contributes": {
     "configuration": {
@@ -36,8 +41,150 @@
       {
         "command": "brainnotes.restartServer",
         "title": "Brain Notes: Restart Language Server"
+      },
+      {
+        "command": "brainnotes.newNote",
+        "title": "Brain Notes: New Note from Template…"
+      },
+      {
+        "command": "brainnotes.setProperty",
+        "title": "Brain Notes: Set Property…"
+      },
+      {
+        "command": "brainnotes.extractNote",
+        "title": "Brain Notes: Extract Selection to Note…"
+      },
+      {
+        "command": "brainnotes.pinNote",
+        "title": "Brain Notes: Pin Note"
+      },
+      {
+        "command": "brainnotes.fileNote",
+        "title": "Brain Notes: File Under Hub…"
+      },
+      {
+        "command": "brainnotes.refreshViews",
+        "title": "Brain Notes: Refresh Views",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "brainnotes.showBacklinks",
+        "title": "Brain Notes: Show Backlinks"
+      },
+      {
+        "command": "brainnotes.showRelated",
+        "title": "Brain Notes: Show Related Notes"
+      },
+      {
+        "command": "brainnotes.relatedUseful",
+        "title": "Useful"
+      },
+      {
+        "command": "brainnotes.relatedDismiss",
+        "title": "Dismiss"
+      },
+      {
+        "command": "brainnotes.relatedLater",
+        "title": "Later (7 days)"
       }
-    ]
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "brainnotes",
+          "title": "Brain Notes",
+          "icon": "$(notebook)"
+        }
+      ]
+    },
+    "views": {
+      "brainnotes": [
+        {
+          "id": "brainnotes.related",
+          "name": "Related"
+        },
+        {
+          "id": "brainnotes.unfiled",
+          "name": "Unfiled"
+        },
+        {
+          "id": "brainnotes.brief",
+          "name": "Brief"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "brainnotes.refreshViews",
+          "when": "view =~ /^brainnotes\\./",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "brainnotes.relatedUseful",
+          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "group": "feedback@1"
+        },
+        {
+          "command": "brainnotes.relatedLater",
+          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "group": "feedback@2"
+        },
+        {
+          "command": "brainnotes.relatedDismiss",
+          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "group": "feedback@3"
+        },
+        {
+          "command": "brainnotes.fileNote",
+          "when": "view == brainnotes.unfiled && viewItem == unfiledNote",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "brainnotes.showBacklinks",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.relatedUseful",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.relatedDismiss",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.relatedLater",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.extractNote",
+          "when": "editorHasSelection && editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.setProperty",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.pinNote",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.fileNote",
+          "when": "editorLangId == markdown"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "brainnotes.extractNote",
+          "when": "editorHasSelection && editorLangId == markdown",
+          "group": "1_modification"
+        }
+      ]
+    }
   },
   "dependencies": {
     "vscode-languageclient": "9.0.1"

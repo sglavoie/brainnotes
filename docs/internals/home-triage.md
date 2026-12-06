@@ -82,7 +82,8 @@ below; hosted mode allows them, as it allows other document writes.
 
 ### File to hub
 
-`GET /api/filing/suggestions?note=` ranks up to five connected hubs: recall's
+`GET /api/filing/suggestions?note=` ranks up to five connected hubs
+(`filing.Suggest`, which `bn lsp`'s "file under" fix also reads): recall's
 `RankSelected` score for the note against each hub, plus a vote from the hubs
 around the note's ten closest related notes. Each suggestion carries its
 preferred property: the hub property the vault uses most for that hub, else

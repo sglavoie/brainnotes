@@ -80,10 +80,10 @@ func (c *docContext) propertyValueItems(key string, r Range) []CompletionItem {
 	plain := func(cd candidate) string { return cd.value }
 	switch {
 	case declared && (len(def.Allowed) > 0 || def.ScalarKind() == config.KindBool):
-		return items(allowedCandidates(def), r, plain)
+		return items(c.snap.allowedCandidates(key, def), r, plain)
 	case declared && def.IsWikilink():
 		// Quoted, because a bare [[Note]] is a nested YAML list.
-		return items(c.snap.titleCandidates(), r, func(cd candidate) string { return `"[[` + cd.value + `]]"` })
+		return items(c.snap.wikilinkValueCandidates(key), r, func(cd candidate) string { return `"[[` + cd.value + `]]"` })
 	}
 	return items(c.snap.propertyValueCandidates(key), r, plain)
 }

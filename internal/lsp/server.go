@@ -20,6 +20,10 @@ type Options struct {
 	// Repair runs `bn repair` on one vault-relative note path and returns its
 	// output. Nil hides the repair code action.
 	Repair func(ctx context.Context, relPath string) (string, error)
+	// Bn runs a bn subcommand against the vault (`bn pin <note>`, `bn new
+	// <template> <title>`) and returns its output, so the server's pin and
+	// new-note writes are the CLI's. Nil hides those commands.
+	Bn func(ctx context.Context, args ...string) (string, error)
 	// Command is the invocation recorded in the journal for writes this server
 	// makes, such as "bn lsp".
 	Command string
@@ -62,25 +66,41 @@ func NewServer(opts Options) (*Server, error) {
 
 func (s *Server) routes() map[string]handler {
 	return map[string]handler{
-		"initialize":                       s.initialize,
-		"initialized":                      ignore,
-		"shutdown":                         s.handleShutdown,
-		"$/cancelRequest":                  ignore,
-		"$/setTrace":                       ignore,
-		"textDocument/didOpen":             s.didOpen,
-		"textDocument/didChange":           s.didChange,
-		"textDocument/didClose":            s.didClose,
-		"textDocument/didSave":             s.didSave,
-		"workspace/didChangeWatchedFiles":  s.didChangeWatchedFiles,
-		"workspace/didChangeConfiguration": ignore,
-		"textDocument/definition":          s.definition,
-		"textDocument/references":          s.references,
-		"textDocument/completion":          s.completion,
-		"textDocument/hover":               s.hover,
-		"textDocument/prepareRename":       s.prepareRename,
-		"textDocument/rename":              s.rename,
-		"textDocument/codeAction":          s.codeAction,
-		"workspace/executeCommand":         s.executeCommand,
+		"initialize":                        s.initialize,
+		"initialized":                       ignore,
+		"shutdown":                          s.handleShutdown,
+		"$/cancelRequest":                   ignore,
+		"$/setTrace":                        ignore,
+		"textDocument/didOpen":              s.didOpen,
+		"textDocument/didChange":            s.didChange,
+		"textDocument/didClose":             s.didClose,
+		"textDocument/didSave":              s.didSave,
+		"workspace/didChangeWatchedFiles":   s.didChangeWatchedFiles,
+		"workspace/didChangeConfiguration":  ignore,
+		"textDocument/definition":           s.definition,
+		"textDocument/references":           s.references,
+		"textDocument/completion":           s.completion,
+		"textDocument/hover":                s.hover,
+		"textDocument/prepareRename":        s.prepareRename,
+		"textDocument/rename":               s.rename,
+		"textDocument/codeAction":           s.codeAction,
+		"workspace/executeCommand":          s.executeCommand,
+		"textDocument/documentLink":         s.documentLinks,
+		"textDocument/documentSymbol":       s.documentSymbols,
+		"workspace/symbol":                  s.workspaceSymbols,
+		"textDocument/foldingRange":         s.foldingRanges,
+		"textDocument/documentHighlight":    s.documentHighlights,
+		"textDocument/codeLens":             s.codeLenses,
+		"textDocument/inlayHint":            s.inlayHints,
+		"textDocument/prepareCallHierarchy": s.prepareCallHierarchy,
+		"callHierarchy/incomingCalls":       s.incomingCalls,
+		"callHierarchy/outgoingCalls":       s.outgoingCalls,
+		"workspace/didRenameFiles":          s.didRenameFiles,
+		"bn/related":                        s.handleRelated,
+		"bn/unfiled":                        s.handleUnfiled,
+		"bn/brief":                          s.handleBrief,
+		"bn/filingSuggestions":              s.handleFilingSuggestions,
+		"bn/templates":                      s.handleTemplates,
 	}
 }
 

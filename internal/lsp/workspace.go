@@ -35,6 +35,10 @@ type workspace struct {
 
 	snap       *snapshot
 	snapDocGen int
+
+	// recall is the related-notes ranker, kept across snapshots until a note
+	// on disk changes (see relatedCorpus).
+	recall *recallCorpus
 }
 
 func newWorkspace(cfg *config.Config, reload func() (*config.Config, error)) (*workspace, error) {
@@ -53,6 +57,9 @@ func newWorkspace(cfg *config.Config, reload func() (*config.Config, error)) (*w
 
 func (w *workspace) root() string { return w.v.Root }
 
+// abs is the absolute path of a vault-relative path.
+func (w *workspace) abs(rel string) string { return filepath.Join(w.v.Root, filepath.FromSlash(rel)) }
+
 // invalidate makes the next snapshot reload the vault from disk.
 func (w *workspace) invalidate() { w.stale = true }
 
@@ -70,6 +77,7 @@ func (w *workspace) reloadConfig() error {
 	w.cfg = cfg
 	w.v.SetConfig(cfg)
 	w.stale = true
+	w.recall = nil
 	return nil
 }
 
@@ -117,6 +125,7 @@ func (w *workspace) buildSnapshot(docs *documents) *snapshot {
 		byPath:   byPath,
 		overlays: overlays,
 		graph:    query.BuildGraphForRoot(w.v.Root, notes),
+		now:      w.now,
 	}
 }
 
@@ -151,11 +160,15 @@ type snapshot struct {
 	byPath   map[string]*vault.Note
 	overlays map[string]string
 	graph    *query.Graph
+	now      func() time.Time
 
 	propsOnce  sync.Once
 	props      *properties.Index
 	filingOnce sync.Once
 	filing     *filing.Index
+	// pending lists broken link targets (see pendingTitles).
+	pendingOnce sync.Once
+	pending     []pendingTitle
 }
 
 // source returns a note's text: the editor's when the note is open, the

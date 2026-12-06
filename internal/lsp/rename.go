@@ -42,6 +42,9 @@ func (s *Server) prepareRename(_ context.Context, params json.RawMessage) (any, 
 	if err != nil || c == nil {
 		return nil, err
 	}
+	if sec, ok := c.headingAt(p.Position); ok {
+		return prepareRenameResult{Range: c.headingTextRange(sec), Placeholder: sec.heading.Text}, nil
+	}
 	t, err := c.renameTargetAt(p.Position)
 	if err != nil {
 		return nil, err
@@ -53,7 +56,7 @@ func (s *Server) prepareRename(_ context.Context, params json.RawMessage) (any, 
 // rewrites every link to it under one journal entry and one Git snapshot, the
 // same operation as `bn rename`. The editor gets an empty edit back and a
 // bn/noteRenamed notification naming the old and new file.
-func (s *Server) rename(_ context.Context, params json.RawMessage) (any, error) {
+func (s *Server) rename(ctx context.Context, params json.RawMessage) (any, error) {
 	p, err := decode[renameParams](params)
 	if err != nil {
 		return nil, err
@@ -61,6 +64,12 @@ func (s *Server) rename(_ context.Context, params json.RawMessage) (any, error) 
 	c, err := s.contextFor(p.TextDocument.URI)
 	if err != nil || c == nil {
 		return nil, err
+	}
+	if sec, ok := c.headingAt(p.Position); ok {
+		if err := s.renameHeading(ctx, c, sec, p.NewName); err != nil {
+			return nil, err
+		}
+		return workspaceEdit{Changes: map[string][]textEdit{}}, nil
 	}
 	t, err := c.renameTargetAt(p.Position)
 	if err != nil {

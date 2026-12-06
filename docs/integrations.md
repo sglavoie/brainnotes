@@ -110,17 +110,32 @@ editor at it and Markdown notes in the vault get:
 | Feature | What it does |
 | --- | --- |
 | Go to definition | Opens the note a `[[Note]]` names, in the body or in frontmatter. `[[Note#Heading]]` lands on the heading, matched the way `![[Note#Heading]]` embeds match it. An ambiguous title offers every candidate. |
+| Document links | Every link that names one note is clickable; a heading link opens the note at the heading. |
 | Find references | Lists every link to the note under the caret's link, or to the current note: a backlinks panel. Unsaved edits count. |
-| Completion | Note titles after `[[` (folder-qualified when a title is shared), headings after `[[Note#`, frontmatter property names on a new line, a property's allowed values (or note titles for a `wikilink` property, or values other notes use) after its colon, and fields and values inside a ```` ```bn-query ```` block. |
-| Hover | A linked note's properties, backlink count and opening lines, or just the section a heading names; a query block's match count and first matches, run as the note page runs it. |
-| Diagnostics | Broken links (with `bn find --broken-links`'s media exemption), links to a heading the note lacks, what `bn lint` reports for the note's frontmatter, and query blocks that would show an error. They follow unsaved edits, and notes created or renamed elsewhere. |
-| Rename | F2 inside a note, or on a link to it, renames the note and rewrites every link: the same operation as `bn rename`, journaled for `bn undo`. |
-| Quick fixes | On a broken link, create the note it names (the browser's broken-link create). On a schema problem `bn repair` can fix, run `bn repair` on the note. Each fix's title names the exact change. |
+| Highlights | The caret on a link marks every other link in the note to the same note (or, for a broken link, the same missing title). |
+| Outline and symbols | The note's outline lists its frontmatter keys and its headings, nested by level. Workspace symbol search (Ctrl-T in VS Code) finds note titles and headings across the vault, ignoring case and accents, notes before headings. |
+| Folding | The frontmatter, each heading's section and each fenced block (query blocks included) fold. |
+| Completion | Note titles after `[[` (folder-qualified when a title is shared), then titles other notes already link to that no note has yet; headings after `[[Note#`; frontmatter property names on a new line; a property's allowed values (most used first), note titles for a `wikilink` property (most named first), or values other notes use, after its colon; and fields and values inside a ```` ```bn-query ```` block. In `brainnotes.toml`, under `[new.routes]`, the names of templates `bn new` accepts that have no route yet. |
+| Hover | A linked note's properties, backlink count and opening lines, or just the section a heading names. On a block `![[embed]]`, the text the browser shows in its place (up to the length it shows before folding), or why it shows a link. A query block's match count and first matches, run as the note page runs it. |
+| Code lenses | Above the note: its backlink count (opens the references panel), its three closest related notes (opens the Related view), and, while the vault has a Home note, whether it is Home, a hub, filed (and through which hubs) or unfiled (offers to file it). |
+| Inlay hints | After a link that resolves only by ignoring case or Unicode form, the note it resolves to; after a link naming several notes, how many; after a query block's opening fence, its match count. |
+| Hub hierarchy | Call hierarchy, repurposed: a note's incoming calls are the notes linking to it, its outgoing calls the notes it links to. Home and hubs sort first and are labelled, so expanding incoming links walks up toward Home. |
+| Diagnostics | Broken links (with `bn find --broken-links`'s media exemption), links to a heading the note lacks, what `bn lint` reports for the note's frontmatter, query blocks that would show an error, block embeds the browser would show as a link (a cycle, too deep, the page's embed budget, too large) or that lead to one, links that resolve only by ignoring case or Unicode form, a title other notes share, a title one edit from another (digits ignored, so dated series stay quiet), and an unfiled note (or, in a vault without a Home note, an orphan no other note links to). They follow unsaved edits, and notes created or renamed elsewhere. |
+| Rename | F2 inside a note, or on a link to it, renames the note and rewrites every link: the same operation as `bn rename`, journaled for `bn undo`. F2 on a heading renames it and rewrites every `[[Note#Heading]]` that names it, across the vault, in one journaled transaction. |
+| Explorer renames | Renaming or moving a note (or a folder of notes) in the editor's file explorer rewrites the links that named it, journaled. The move itself is the editor's, so `bn undo` restores the links, not the name. Notes with unsaved changes are skipped and named; a move into a folder the vault ignores leaves links alone. |
+| Quick fixes | On a broken link, create the note it names (the browser's broken-link create), or point the link at an existing title a few edits away. On a link spelled in another case, spell the title exactly. On an unfiled note, file it under one of the hubs `/triage` would suggest. On a missing required property, add it with an allowed value, a boolean or today's date. On a schema problem `bn repair` can fix, run `bn repair` on the note. |
+| Refactors and commands | Extract a body selection into a new note in the same folder, leaving a link or an embed. On a frontmatter line, set the property to another allowed value. Pin the note (through `bn pin`). Each title names the exact change. |
 
-Its writes are bn's own, never text edits handed to the editor: a rename, a
-created note and a repair go through the same guard, lock, journal and Git
-snapshot as the CLI. Rename and repair are refused while a note they would
-rewrite has unsaved changes in the editor; save, then try again.
+Its writes are bn's own, never text edits handed to the editor: each goes
+through the same guard, lock, journal and Git snapshot as the CLI, and `bn
+undo` reverses it. A write that rewrites a note on disk is refused while that
+note has unsaved changes in the editor; save, then try again.
+
+The server also answers requests an editor can build side views from:
+`bn/related` (the notes `bn related` ranks for a note), `bn/unfiled` (the
+`/triage` queue and the hubs Home does not reach), `bn/brief` (today's Daily
+Brief as the browser chose it; the editor never chooses one, since choosing
+records state), `bn/filingSuggestions` and `bn/templates`.
 
 The vault is the one `bn` would use from the editor's working directory, or
 the one `--vault` names. The server rereads `brainnotes.toml` when the editor
@@ -131,7 +146,16 @@ seconds, or at once when the editor watches files.
 [`editors/vscode`](../editors/vscode/README.md). Build it once with
 `npm install && npx @vscode/vsce package`, then install the `.vsix`. It
 activates in a workspace with `brainnotes.toml` at its root, and closes or
-opens tabs when a rename or a created note changes the files.
+opens tabs when a rename or a created note changes the files. It adds a Brain
+Notes sidebar with Related (with Useful, Later and Dismiss), Unfiled (with
+File under hub…) and Brief views, makes the code lenses clickable, and adds
+palette commands: New Note from Template…, Set Property…, Extract Selection
+to Note…, Pin Note and File Under Hub….
+
+Other editors get every protocol feature. The code lenses name client-side
+commands (`brainnotes.showBacklinks`, `brainnotes.showRelated`,
+`brainnotes.fileNote`), so elsewhere they display without acting unless the
+client maps them; the side views need a client that sends the `bn/*` requests.
 
 **Neovim** (0.11 or later):
 
@@ -170,7 +194,7 @@ end)
 
 ### VS Code tasks
 
-The language server covers links, backlinks and renames. For related notes and
+The language server covers links, backlinks, renames and related notes. For
 context packets, a `.vscode/tasks.json` snippet can pick a related note, inspect
 a context packet or optional local research brief, and rename the current note:
 

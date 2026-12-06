@@ -381,3 +381,9 @@ func skipBlockIndent(line string) int {
 	}
 	return i
 }
+
+// WithHeading renders l pointing at heading, keeping its target, alias and
+// alias-separator form. An empty heading drops the fragment.
+func (l Link) WithHeading(heading string) string {
+	return formatLink(l.Target, heading, l.Alias, l.EscapedPipe)
+}

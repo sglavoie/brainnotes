@@ -4,8 +4,9 @@ import AxeBuilder from "@axe-core/playwright";
 async function accessible(page, animatedRegion) {
   // Audit the presented colors, after both the dialog and its loaded passages
   // finish fading in. The nodes can be ready before their animations settle.
+  // A cancelled animation rejects `finished`; there is nothing left to wait for.
   if (animatedRegion) await animatedRegion.evaluate(async (element) => {
-    await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => {})));
   });
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(result.violations, JSON.stringify(result.violations, null, 2)).toEqual([]);

@@ -45,6 +45,11 @@ func (s *Server) hover(ctx context.Context, params json.RawMessage) (any, error)
 func (c *docContext) linkHover(dl docLink) any {
 	paths := c.snap.resolve(dl.link)
 	r := c.li.rangeOf(dl.start, dl.end)
+	if blockEmbed(c.text, dl) {
+		if preview, ok := c.embedPreview(dl); ok {
+			return &hover{Contents: markdown(preview), Range: &r}
+		}
+	}
 	switch len(paths) {
 	case 0:
 		return &hover{Contents: markdown(fmt.Sprintf("No note named **%s**", dl.link.Target)), Range: &r}
@@ -66,7 +71,7 @@ func (s *snapshot) notePreview(path, heading string) string {
 	if n != nil {
 		key = s.graph.KeyForNote(n)
 	}
-	fmt.Fprintf(&b, "**%s** · `%s` · %d backlinks\n\n", s.title(key), s.relPath(path), len(s.graph.Backward[key]))
+	fmt.Fprintf(&b, "**%s** · `%s` · linked from %s\n\n", s.title(key), s.relPath(path), plural(len(s.graph.Backward[key]), "note", "notes"))
 	if n != nil {
 		writeProperties(&b, n)
 	}

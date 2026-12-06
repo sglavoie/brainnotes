@@ -26,6 +26,7 @@ func runLspCommand(cmd *cobra.Command, _ lspOptions) error {
 			return config.Load(config.LoadOptions{VaultFlag: root})
 		},
 		Repair:  func(ctx context.Context, rel string) (string, error) { return runRepairForLsp(ctx, root, rel) },
+		Bn:      func(ctx context.Context, args ...string) (string, error) { return runBnForLsp(ctx, root, args...) },
 		Command: cmd.CommandPath(),
 		Logf: func(format string, args ...any) {
 			_, _ = fmt.Fprintf(stderr, format+"\n", args...)
@@ -41,9 +42,16 @@ func runLspCommand(cmd *cobra.Command, _ lspOptions) error {
 // language server's repair is the CLI's repair, flag parsing and journal
 // included, rather than a second implementation of it.
 func runRepairForLsp(ctx context.Context, root, rel string) (string, error) {
+	return runBnForLsp(ctx, root, "repair", rel)
+}
+
+// runBnForLsp runs one bn subcommand in a fresh command tree against root,
+// so a write the language server delegates (repair, pin, new) is the CLI's
+// own, flag parsing and journal included.
+func runBnForLsp(ctx context.Context, root string, args ...string) (string, error) {
 	var out, errOut strings.Builder
 	repair := NewRootCmd()
-	repair.SetArgs([]string{"--vault", root, "repair", rel})
+	repair.SetArgs(append([]string{"--vault", root}, args...))
 	repair.SetOut(&out)
 	repair.SetErr(&errOut)
 	if err := repair.ExecuteContext(ctx); err != nil {

@@ -24,13 +24,13 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/frontmatter](packages/frontmatter.md) | Ordered YAML frontmatter parsing and rewriting |
 | [internal/schema](../../internal/schema) | Property schema checks and repair planning (`bn lint`, `bn repair`) |
 | [internal/wikilink](packages/wikilink.md) | Wikilink parsing and rewriting |
-| [internal/mdsection](../../internal/mdsection) | ATX headings and the section a `[[Note#Heading]]` fragment names, shared by embeds and `bn lsp` |
+| [internal/mdsection](../../internal/mdsection) | ATX headings, the section a `[[Note#Heading]]` fragment names, and the embed limits, shared by embeds and `bn lsp` |
 | [internal/query](packages/query.md) | Composable note predicates |
 | [internal/queryexpr](packages/queryexpr.md) | Shared query expression language |
 | [internal/queryblock](home-triage.md#query-blocks) | `bn-query` block parsing, planning and selection, shared by the note page and `bn lsp` |
 | [internal/recall](packages/recall.md) | Explainable ranking and context packets |
 | [internal/agent](packages/agent.md) | Configured argv process execution |
-| [internal/template](packages/template.md) | Note template discovery and rendering |
+| [internal/template](packages/template.md) | Note template discovery, listing and rendering |
 | [internal/editor](../../internal/editor) | Editor command resolution and line targeting |
 | [internal/lsp](packages/lsp.md) | Language server behind `bn lsp`: editor reads over a snapshot, writes through `noteops` and `bn repair` |
 | [internal/web](packages/web.md) | HTTP handlers and write boundaries |
@@ -39,7 +39,7 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/web/server.go](packages/web-server-go.md) | Embedded and local static serving |
 | [internal/attachments](../../internal/attachments) | Private staging for uploads that precede their note |
 | [internal/cockpit](packages/cockpit.md) | Daily Fixes queue and review context |
-| [internal/filing](home-triage.md) | Home reachability: hubs, filed and unfiled notes, disconnected hubs |
+| [internal/filing](home-triage.md) | Home reachability: hubs, filed and unfiled notes, disconnected hubs, and the hub suggestions `/triage` and `bn lsp` offer |
 | [internal/brief](../../internal/brief) | Daily Brief selection, state and service contracts |
 | [internal/noteops](packages/noteops.md) | Shared note mutation plans and operations |
 | [internal/journal](../../internal/journal) | Undo journal entries, listing, pruning and restore (`bn history`, `bn undo`) |

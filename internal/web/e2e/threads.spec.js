@@ -84,9 +84,10 @@ for (const width of [1280, 390]) {
       document.documentElement.dataset.theme = "dark";
       localStorage.setItem("bn.theme", "dark");
       // Audit the presented theme after button colors finish interpolating.
+      // A cancelled animation rejects `finished`; there is nothing left to wait for.
       await Promise.all(document.getAnimations()
         .filter((animation) => animation instanceof CSSTransition)
-        .map((animation) => animation.finished));
+        .map((animation) => animation.finished.catch(() => {})));
     });
     await page.screenshot({ path: test.info().outputPath(`threads-editor-dark-${width}.png`), fullPage: true });
     const darkAudit = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
