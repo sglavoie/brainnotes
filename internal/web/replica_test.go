@@ -95,7 +95,7 @@ func TestReplicaBrowsingAndWriteBarrier(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(root, 0755) })
 	srv := replicaFixture(t, root, state)
-	for _, route := range []string{"/", "/library", "/n/A", "/pinned", "/properties", "/health", "/broken", "/graph", "/api/ready", "/api/search?q=Alpha", "/api/search/suggest?q=Alpah", "/api/graph.json", "/api/facets", "/api/views", "/api/properties", "/media/file.txt"} {
+	for _, route := range []string{"/", "/brief", "/library", "/n/A", "/pinned", "/properties", "/health", "/broken", "/graph", "/api/ready", "/api/search?q=Alpha", "/api/search/suggest?q=Alpah", "/api/graph.json", "/api/facets", "/api/views", "/api/properties", "/media/file.txt"} {
 		rec := httptest.NewRecorder()
 		srv.Handler().ServeHTTP(rec, httptest.NewRequest("GET", route, nil))
 		if rec.Code != 200 {
@@ -117,7 +117,7 @@ func TestReplicaBrowsingAndWriteBarrier(t *testing.T) {
 func TestReplicaForbiddenRoutes(t *testing.T) {
 	srv := replicaFixture(t, t.TempDir(), t.TempDir())
 	// Every registered non-reading capability and all alternate methods are guarded.
-	routes := []string{"/api/open", "/api/config/open", "/api/capture", "/api/notes/trash", "/api/notes/create", "/api/notes/rename", "/api/notes/move", "/api/notes/frontmatter/set", "/api/notes/frontmatter/unset", "/api/pins/set", "/api/pins/remove", "/api/pins/reorder", "/api/notes/bulk/preview", "/api/notes/bulk", "/history", "/api/history", "/api/history/preview", "/api/undo", "/api/brief/insight", "/api/note/insight", "/api/daily-review/agent", "/api/fixes/preview", "/api/fixes/apply", "/api/properties/value", "/api/properties/preview", "/api/properties/apply", "/api/properties/schema/preview", "/api/properties/schema/apply", "/api/views/preview", "/api/views/apply", "/api/synthesis/context", "/api/synthesis/generate", "/api/synthesis/preview", "/api/synthesis/apply", "/api/cockpit/item", "/api/related/item", "/synthesize"}
+	routes := []string{"/api/open", "/api/config/open", "/api/capture", "/api/notes/trash", "/api/notes/create", "/api/notes/rename", "/api/notes/move", "/api/notes/frontmatter/set", "/api/notes/frontmatter/unset", "/api/pins/set", "/api/pins/remove", "/api/pins/reorder", "/api/notes/bulk/preview", "/api/notes/bulk", "/history", "/api/history", "/api/history/preview", "/api/undo", "/api/brief/insight", "/api/note/insight", "/api/daily-review/agent", "/api/fixes/preview", "/api/fixes/apply", "/api/properties/value", "/api/properties/preview", "/api/properties/apply", "/api/properties/schema/preview", "/api/properties/schema/apply", "/api/views/preview", "/api/views/apply", "/api/synthesis/context", "/api/synthesis/generate", "/api/synthesis/preview", "/api/synthesis/apply", "/api/cockpit/item", "/api/related/item", "/synthesize", "/triage", "/api/filing/suggestions", "/api/filing/preview", "/api/filing/apply", "/api/inbox/entries", "/api/inbox/preview", "/api/inbox/apply"}
 	for _, route := range routes {
 		for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
 			req := httptest.NewRequest(method, route, strings.NewReader("token=replica-test"))

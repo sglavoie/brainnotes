@@ -54,6 +54,7 @@ func webWriteMutations() []mutation {
 	all := webPropertyMutations()
 	all = append(all, webNoteMutations()...)
 	all = append(all, webCockpitMutations()...)
+	all = append(all, triageMutations()...)
 	return append(all, webSyncMutation())
 }
 

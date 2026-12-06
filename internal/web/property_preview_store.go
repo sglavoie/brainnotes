@@ -37,6 +37,11 @@ const (
 	// because what it authorizes is not "restore this entry" but "restore this
 	// entry over exactly these pieces of newer work" — see historyRestoreRecord.
 	propertyPreviewRestore propertyPreviewKind = "restore"
+	// propertyPreviewFiling is a file-to-hub triage write (filing_api.go).
+	propertyPreviewFiling propertyPreviewKind = "filing"
+	// propertyPreviewInboxSplit promotes or appends one capture entry
+	// (inbox_split_api.go).
+	propertyPreviewInboxSplit propertyPreviewKind = "inbox-split"
 )
 
 // propertyPreviewStore holds short-lived, one-use receipts. A receipt carries
@@ -69,6 +74,8 @@ type propertyPreviewRecord struct {
 	Template   templateMutationRequest
 	Resolution syncResolutionRecord
 	Restore    historyRestoreRecord
+	Filing     filingRequest
+	InboxSplit inboxSplitRequest
 	Files      []propertyPreviewFileState
 }
 

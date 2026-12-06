@@ -81,6 +81,9 @@ var fieldSpecs = []fieldSpec{
 	{"brief.exclude_types", LayerPortable, func(dst, src *Config) { dst.Brief.ExcludeTypes = src.Brief.ExcludeTypes }},
 	{"capture.inbox_note", LayerPortable, func(dst, src *Config) { dst.Capture.InboxNote = src.Capture.InboxNote }},
 	{"capture.heading", LayerPortable, func(dst, src *Config) { dst.Capture.Heading = src.Capture.Heading }},
+	{"home.note", LayerPortable, func(dst, src *Config) { dst.Home.Note = src.Home.Note }},
+	{"home.hub_properties", LayerPortable, func(dst, src *Config) { dst.Home.HubProperties = src.Home.HubProperties }},
+	{"home.triage_exclude", LayerPortable, func(dst, src *Config) { dst.Home.TriageExclude = src.Home.TriageExclude }},
 	{"agent.command", LayerLocal, func(dst, src *Config) { dst.Agent.Command = src.Agent.Command }},
 	{"agent.timeout_seconds", LayerLocal, func(dst, src *Config) {
 		dst.Agent.TimeoutSeconds = src.Agent.TimeoutSeconds

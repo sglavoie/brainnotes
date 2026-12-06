@@ -33,7 +33,7 @@ func (sourceLineTransformer) Transform(doc *ast.Document, reader text.Reader, _ 
 }
 
 // carriesSourceLine names the blocks that map back to a body line: headings,
-// paragraphs, and the note embeds that replaced a paragraph.
+// paragraphs, the note embeds that replaced a paragraph, and live query blocks.
 func carriesSourceLine(kind ast.NodeKind) bool {
-	return kind == ast.KindHeading || kind == ast.KindParagraph || kind == kindNoteEmbed
+	return kind == ast.KindHeading || kind == ast.KindParagraph || kind == kindNoteEmbed || kind == kindQueryBlock
 }

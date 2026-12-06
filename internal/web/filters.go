@@ -7,6 +7,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/query"
+	"github.com/sglavoie/brainnotes/internal/queryexpr"
 	"github.com/sglavoie/brainnotes/internal/vault"
 )
 
@@ -66,6 +67,7 @@ func parseNoteFilters(
 	root string,
 	graph *query.Graph,
 	frontmatter *config.FrontmatterConfig,
+	filing queryexpr.FilingIndex,
 ) (noteFilters, error) {
 	flags, err := parseFilterFlags(params, root, graph)
 	if err != nil {
@@ -80,7 +82,7 @@ func parseNoteFilters(
 	exprText := strings.TrimSpace(params.Get("expr"))
 	var exprPredicate query.Predicate
 	if exprText != "" {
-		if exprPredicate, err = compileFilterExpr(exprText, root, graph, frontmatter); err != nil {
+		if exprPredicate, err = compileFilterExpr(exprText, root, graph, frontmatter, filing); err != nil {
 			return noteFilters{}, err
 		}
 	}

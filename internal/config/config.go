@@ -28,6 +28,7 @@ type Config struct {
 	Related     RelatedConfig     `toml:"related"`
 	Brief       BriefConfig       `toml:"brief"`
 	Capture     CaptureConfig     `toml:"capture"`
+	Home        HomeConfig        `toml:"home"`
 	Agent       AgentConfig       `toml:"agent"`
 	Cockpit     CockpitConfig     `toml:"cockpit"`
 	Autosave    AutosaveConfig    `toml:"autosave"`
@@ -191,6 +192,21 @@ type CaptureConfig struct {
 	// Heading is the ATX heading captures are appended under. It is created at
 	// the end of the note when absent.
 	Heading string `toml:"heading"`
+}
+
+// HomeConfig configures the Home note and the triage queue built from it.
+//
+// A note is filed when a link path through hub notes joins it to Home; see
+// docs/internals/home-triage.md for the exact rules.
+type HomeConfig struct {
+	// Note is the vault-relative Home note. Empty disables Home and triage.
+	Note string `toml:"note"`
+	// HubProperties lists frontmatter properties whose wikilink values name hub
+	// notes (for example categories and area).
+	HubProperties []string `toml:"hub_properties"`
+	// TriageExclude lists vault-relative folder prefixes that never appear in
+	// the triage queue.
+	TriageExclude []string `toml:"triage_exclude"`
 }
 
 // AgentConfig configures explicit local agent execution. Command is an argv

@@ -77,6 +77,7 @@ const fixKindLabels: ReadonlyMap<string, string> = new Map([
   ["wip_limit", "WIP limit"],
   ["hub_needs_synthesis", "Hub needs synthesis"],
   ["capture_backlog", "Capture backlog"],
+  ["unfiled_notes", "Unfiled notes"],
   ["ai_daily_review", "AI daily review"],
 ]);
 

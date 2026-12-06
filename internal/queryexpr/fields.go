@@ -36,7 +36,9 @@ type reservedField struct {
 	// needsMetrics marks a field that also needs GraphMetrics. Plan.Predicate
 	// derives metrics from the graph when a caller supplies only the graph.
 	needsMetrics bool
-	lower        func(t *Term, src string) (predicateBuilder, error)
+	// needsFiling marks a field that reads Env.Filing (filed, hub).
+	needsFiling bool
+	lower       func(t *Term, src string) (predicateBuilder, error)
 	// lowerWithEnv is the variant for a field whose *validation* — not just its
 	// evaluation — depends on vault configuration. Only prop needs it: which
 	// comparison a property name lowers onto, and which operators are even
@@ -142,14 +144,25 @@ func termBuilder(t *Term, src string, env Env) (predicateBuilder, error) {
 		return build, nil
 	}
 	return func(env Env) (query.Predicate, error) {
-		if env.Graph == nil {
-			return nil, &MissingStateError{Field: field.name, Need: "link graph"}
-		}
-		if field.needsMetrics && env.Metrics == nil {
-			return nil, &MissingStateError{Field: field.name, Need: "graph metrics"}
+		if err := field.missingState(env); err != nil {
+			return nil, err
 		}
 		return build(env)
 	}, nil
+}
+
+// missingState reports the first piece of state a graph field needs that env
+// does not carry.
+func (f reservedField) missingState(env Env) error {
+	switch {
+	case env.Graph == nil:
+		return &MissingStateError{Field: f.name, Need: "link graph"}
+	case f.needsMetrics && env.Metrics == nil:
+		return &MissingStateError{Field: f.name, Need: "graph metrics"}
+	case f.needsFiling && env.Filing == nil:
+		return &MissingStateError{Field: f.name, Need: "filing index"}
+	}
+	return nil
 }
 
 // shadowedPropertyHint extends a reserved field's lowering error when the vault

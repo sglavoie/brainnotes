@@ -3,7 +3,7 @@ const markup = `<dialog class="command-switcher" data-shortcuts-sheet aria-label
   <p>Ctrl/⌘ means Control on Windows/Linux or Command on Mac. Turn off Single-key shortcuts in Workspace. Typing fields, dialogs, the editor and Graph keep their own keys.</p>
   <h3>Move around</h3>
   <ul>
-    <li><kbd>g</kbd> then <kbd>b</kbd> Brief, <kbd>l</kbd> Library, <kbd>t</kbd> Threads, <kbd>p</kbd> Pinned, <kbd>g</kbd> Graph — within one second.</li>
+    <li><kbd>g</kbd> then <kbd>h</kbd> Home, <kbd>b</kbd> Brief, <kbd>l</kbd> Library, <kbd>t</kbd> Threads, <kbd>p</kbd> Pinned, <kbd>g</kbd> Graph — within one second.</li>
     <li><kbd>j</kbd> / <kbd>k</kbd> next / previous Library, Pinned or Threads row; <kbd>Enter</kbd> or <kbd>o</kbd> open; <kbd>x</kbd> toggle its checkbox.</li>
     <li><kbd>e</kbd> edit the note; <kbd>/</kbd> focus search; <kbd>Escape</kbd> return from search; <kbd>?</kbd> show this sheet.</li>
     <li>Ctrl/⌘ <kbd>K</kbd> search notes and actions; Ctrl/⌘ Shift Space capture; Ctrl/⌘ Enter submit capture or Ask AI.</li>

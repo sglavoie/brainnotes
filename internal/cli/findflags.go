@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/filing"
 	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
 	"github.com/sglavoie/brainnotes/internal/vault"
@@ -44,10 +46,13 @@ type findFlags struct {
 	// its own, and can therefore execute the ones a saved view stores. It is
 	// true for `bn find` alone; see rejectUnrunnableView.
 	ordersResults bool
+	// stderr is the owning command's error stream, resolved at call time.
+	stderr func() io.Writer
 }
 
 func (ff *findFlags) register(cmd *cobra.Command) {
 	ff.command = cmd.Name()
+	ff.stderr = cmd.ErrOrStderr
 	f := cmd.Flags()
 	f.StringSliceVar(&ff.tags, "tag", nil, "filter by tag (repeatable; AND semantics)")
 	f.StringSliceVar(&ff.categories, "category", nil, "filter by category target (repeatable; AND semantics)")
@@ -340,6 +345,16 @@ func (ff *findFlags) selectNotes(ctx context.Context, cfg *config.Config, root s
 	if env.Graph == nil && ff.needsGraph(plan) {
 		env.Graph = query.BuildGraphForRoot(root, notes)
 	}
+	if plan.NeedsFiling() {
+		if env.Graph == nil {
+			env.Graph = query.BuildGraphForRoot(root, notes)
+		}
+		opts := filing.OptionsFromConfig(cfg)
+		opts.Root = root
+		ix := filing.Build(notes, env.Graph, opts)
+		env.Filing = ix
+		ff.warnFilingDiagnostic(ix)
+	}
 	// The evaluator honours the default path ordering and refuses every other
 	// key, and it truncates to the plan's Limit. Both belong to the caller here:
 	// the ordering a view can store needs state queryexpr deliberately does not
@@ -354,6 +369,21 @@ func (ff *findFlags) selectNotes(ctx context.Context, cfg *config.Config, root s
 		return findSelection{}, ff.commandError(err)
 	}
 	return findSelection{notes: matched, plan: plan, graph: env.Graph}, nil
+}
+
+// warnFilingDiagnostic tells the person why filed: matched nothing when Home
+// is unset or missing, instead of an empty result that looks correct.
+func (ff *findFlags) warnFilingDiagnostic(ix *filing.Index) {
+	if ff.stderr == nil {
+		return
+	}
+	w := ff.stderr()
+	switch ix.Diagnostic {
+	case filing.DiagnosticDisabled:
+		_, _ = fmt.Fprintln(w, "bn: note: home.note is not set, so filed: and hub: report no triage candidates")
+	case filing.DiagnosticMissing:
+		_, _ = fmt.Fprintf(w, "bn: note: home.note %q does not resolve to a note, so nothing is reported as unfiled\n", ix.HomeRelPath)
+	}
 }
 
 // commandError names the command a filter failure belongs to. A query parse

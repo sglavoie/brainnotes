@@ -51,6 +51,7 @@
     </script>
     <link rel="stylesheet" href="/static/app.css" />
     {{if .HasEmbeds}}<link rel="stylesheet" href="/static/note-embeds.css" />{{end}}
+    {{if .HasQueryBlocks}}<link rel="stylesheet" href="/static/query-blocks.css" />{{end}}
     <!-- Keep these note-only rules off the shared stylesheet's reading-page transfer budget. -->
     <style>
       .related-notes-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 1rem; }
@@ -81,7 +82,7 @@
 
       <header class="site-header focused-workspace-header">
         <a class="reading-home" href="/">Brain Notes</a>
-        {{template "workspaceMenu" "note"}}
+        {{template "workspaceMenu" (or (and .IsHome "home") "note")}}
       </header>
 
       <div class="note-actions">
@@ -121,6 +122,11 @@
               <div class="note-action-group">
                 <a class="source-editor-launch bn-button" href="/history?path={{.Copy.VaultPath}}&amp;path_match=exact" data-note-history>History for this note</a>
               </div>
+              {{- if .TriagePath -}}
+                <div class="note-action-group">
+                  <a class="source-editor-launch bn-button" href="{{.TriagePath}}" data-note-file title="This note does not reach Home yet">File…</a>
+                </div>
+              {{- end -}}
             {{- end -}}
             {{- if .Copy.Wikilink -}}
               <div class="note-action-group note-copy-actions" data-copy-controls>

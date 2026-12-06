@@ -111,13 +111,20 @@ type Server struct {
 }
 
 type notePageData struct {
-	Title              string
-	Path               string
-	Key                string
-	CSRFToken          string
-	SourceRevision     string
-	BodyHTML           template.HTML
-	HasEmbeds          bool
+	Title          string
+	Path           string
+	Key            string
+	CSRFToken      string
+	SourceRevision string
+	BodyHTML       template.HTML
+	HasEmbeds      bool
+	HasQueryBlocks bool
+	// TriagePath links to this note's row on /triage, set only when the note
+	// is unfiled and the server can write.
+	TriagePath string
+	// IsHome marks the configured Home note, so the navigation shows Home as
+	// the current page.
+	IsHome             bool
 	Breadcrumbs        []breadcrumbItem
 	TOC                []tableOfContentsItem
 	Copy               noteCopyPayloads
@@ -192,6 +199,8 @@ func NewServer(cfg *config.Config, v *vault.Vault, opts Options) (*Server, error
 		"serveMode":      func() string { return string(caps.mode) },
 		"captureContext": func() rootPageData { return srv.captureContext() },
 		"vaultID":        func() string { return srv.vaultID },
+		"homeHref":       func() string { return srv.homeHref() },
+		"briefHref":      func() string { return srv.briefHref() },
 	}).ParseFS(embeddedFiles, "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("web: parse templates: %w", err)
@@ -253,6 +262,7 @@ func NewServer(cfg *config.Config, v *vault.Vault, opts Options) (*Server, error
 	if err := srv.configureRuntime(opts); err != nil {
 		return nil, err
 	}
+	markdown.queries = srv.queryBlockRunner
 	srv.handler = srv.routes(staticRoot)
 	srv.sweepStagedUploadsAtStartup()
 
@@ -280,16 +290,41 @@ func noCacheStatic(next http.Handler) http.Handler {
 	})
 }
 
+// handleIndex is the landing page: the Home note when home.note names one,
+// the Daily Brief otherwise. Brief keeps its own address, /brief, either way.
 func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/" {
 		s.writeNotFoundPage(w, r, "")
 		return
 	}
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", http.MethodGet)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if home := s.homeHref(); home != "" {
+		http.Redirect(w, r, home, http.StatusFound)
+		return
+	}
+	s.renderBrief(w)
+}
+
+// handleBrief serves the Daily Brief at its own address, whatever the landing
+// page is.
+func (s *Server) handleBrief(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != briefRoutePath {
+		s.writeNotFoundPage(w, r, "")
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	s.renderBrief(w)
+}
+
+func (s *Server) renderBrief(w http.ResponseWriter) {
 
 	snapshot, err := s.state.currentSnapshot()
 	if err != nil {

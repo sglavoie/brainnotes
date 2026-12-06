@@ -83,6 +83,8 @@ var fieldHints = map[string]string{
 	"path-to":      "notes connected to a target at any distance",
 	"degree":       "distinct linked neighbours, e.g. degree>=5",
 	"cluster-size": "size of the note's connected component",
+	"filed":        "notes that reach Home through hubs; filed:false lists the triage queue",
+	"hub":          "hub notes: Home, hub types and hub-property targets, spelled hub:true",
 }
 
 // Fields returns the whole reserved vocabulary in sorted order, with the hint

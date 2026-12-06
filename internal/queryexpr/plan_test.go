@@ -61,6 +61,7 @@ func TestPlan_NeedsGraphCoversEveryGraphBuilder(t *testing.T) {
 		"backlinks": true, "links": true,
 		"links-to": true, "linked-from": true, "near": true, "path-to": true,
 		"degree": true, "cluster-size": true,
+		"filed": true, "hub": true,
 	}
 	for _, name := range reservedFieldNames() {
 		field, _ := lookupReserved(name)

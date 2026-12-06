@@ -76,6 +76,7 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		SourceRevision:     note.SourceHash(),
 		BodyHTML:           bodyHTML,
 		HasEmbeds:          hasNoteEmbeds(bodyHTML),
+		HasQueryBlocks:     hasQueryBlocks(bodyHTML),
 		Breadcrumbs:        breadcrumbsForNote(s.vault.Root, note, notePath),
 		TOC:                tableOfContentsForMarkdown(body, notePath),
 		Copy:               copyPayloadsForNote(s.vault.Root, note, notePath),
@@ -92,6 +93,8 @@ func (s *Server) handleNote(w http.ResponseWriter, r *http.Request) {
 		EditSourcePath:     editorRoutePath + "?key=" + url.QueryEscape(normalizedKey),
 		NearbyGraphPath:    graphRoutePath + "?g_isolate=" + url.QueryEscape(normalizedKey),
 	}
+	data.TriagePath = s.noteTriagePath(snapshot, note, data.Copy.VaultPath)
+	data.IsHome = s.filingIndex(snapshot).IsHome(note)
 	if err := s.templates.ExecuteTemplate(w, "note", data); err != nil {
 		http.Error(w, "render error", http.StatusInternalServerError)
 	}
@@ -166,7 +169,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := s.config()
-	filters, err := parseNoteFilters(r.URL.Query(), s.vault.Root, snapshot.graph, &cfg.Frontmatter)
+	filters, err := parseNoteFilters(r.URL.Query(), s.vault.Root, snapshot.graph, &cfg.Frontmatter, s.filingIndex(snapshot))
 	if err != nil {
 		writeFilterError(w, err)
 		return
@@ -247,7 +250,8 @@ func (s *Server) handleGraphJSON(w http.ResponseWriter, r *http.Request) {
 	}
 
 	cfg := s.config()
-	filters, err := parseNoteFilters(r.URL.Query(), s.vault.Root, snapshot.graph, &cfg.Frontmatter)
+	filing := s.filingIndex(snapshot)
+	filters, err := parseNoteFilters(r.URL.Query(), s.vault.Root, snapshot.graph, &cfg.Frontmatter, filing)
 	if err != nil {
 		writeFilterError(w, err)
 		return
@@ -262,6 +266,7 @@ func (s *Server) handleGraphJSON(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, "graph failed", err)
 		return
 	}
+	markGraphHome(&payload, filing.HomeKey())
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	if err := json.NewEncoder(w).Encode(payload); err != nil {

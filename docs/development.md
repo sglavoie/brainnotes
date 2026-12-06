@@ -75,7 +75,7 @@ only when the note page offers a configured agent; ordinary reading keeps its
 typography and interaction feedback account for the 10 KB asset allowance added
 in November 2026; the whole-page and responsiveness ceilings remain unchanged.
 Note embed styles (`note-embeds.css`) load only on note pages that show an
-embed and in the editor, whose preview can show one. New note, Pinned, and broken-link repair share `workspace-actions.js`; folder
+embed and in the editor, whose preview can show one. Query block styles (`query-blocks.css`) follow the same rule for pages with a ```` ```bn-query ```` block, and the Triage page alone loads `triage.css` and `triage-page.js`. New note, Pinned, and broken-link repair share `workspace-actions.js`; folder
 suggestions load only on the creation, editor, and Library screens.
 `internal/cli/web-build-args.json` is the shared entry manifest for local builds,
 serve-time refresh, and CI drift checks.

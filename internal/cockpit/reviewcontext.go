@@ -5,38 +5,28 @@ package cockpit
 // the web UI, and the daily-review context all name a rule the same way.
 // Unknown kinds fall back to "Fix", matching the TypeScript default.
 func KindLabel(kind RuleKind) string {
-	switch kind {
-	case RuleFrontmatterError:
-		return "Frontmatter"
-	case RuleSchemaViolation:
-		return "Schema"
-	case RuleBrokenTarget:
-		return "Broken target"
-	case RuleDuplicateTitle:
-		return "Duplicate title"
-	case RuleOrphanNote:
-		return "Orphan"
-	case RuleDeadEndNote:
-		return "Dead end"
-	case RuleLongTailValue:
-		return "Long-tail value"
-	case RuleSensitiveContent:
-		return "Sensitive content"
-	case RuleMissingReviewDate:
-		return "Missing review date"
-	case RuleStaleStatus:
-		return "Stale status"
-	case RuleWIPLimit:
-		return "WIP limit"
-	case RuleHubNeedsSynthesis:
-		return "Hub needs synthesis"
-	case RuleCaptureBacklog:
-		return "Capture backlog"
-	case RuleAIDailyReview:
-		return "AI daily review"
-	default:
-		return "Fix"
+	if label, ok := kindLabels[kind]; ok {
+		return label
 	}
+	return "Fix"
+}
+
+var kindLabels = map[RuleKind]string{
+	RuleFrontmatterError:  "Frontmatter",
+	RuleSchemaViolation:   "Schema",
+	RuleBrokenTarget:      "Broken target",
+	RuleDuplicateTitle:    "Duplicate title",
+	RuleOrphanNote:        "Orphan",
+	RuleDeadEndNote:       "Dead end",
+	RuleLongTailValue:     "Long-tail value",
+	RuleSensitiveContent:  "Sensitive content",
+	RuleMissingReviewDate: "Missing review date",
+	RuleStaleStatus:       "Stale status",
+	RuleWIPLimit:          "WIP limit",
+	RuleHubNeedsSynthesis: "Hub needs synthesis",
+	RuleCaptureBacklog:    "Capture backlog",
+	RuleUnfiledNotes:      "Unfiled notes",
+	RuleAIDailyReview:     "AI daily review",
 }
 
 // ReviewContext is a deterministic, redacted snapshot of a cockpit queue, shaped

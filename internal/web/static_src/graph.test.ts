@@ -409,3 +409,21 @@ describe("graphScopeLabel", () => {
     expect(graphScopeLabel("daily", true)).toBe('"daily" with the active filters');
   });
 });
+
+describe("home node", () => {
+  it("reads the server's home flag into an is-home class and a style rule", () => {
+    const elements = normalizeGraphPayload({
+      nodes: [{ data: { id: "home", title: "Home", home: true } }, { data: { id: "a", title: "A" } }],
+      edges: [],
+    });
+    const [home, other] = elements.nodes;
+    expect(home.isHome).toBe(true);
+    expect(other.isHome).toBe(false);
+    expect(graphNodeClasses(home)).toBe("is-home");
+    expect(graphNodeClasses(other)).toBe("");
+    const cyHome = toCytoscapeElements(elements)[0];
+    expect(cyHome.data.isHome).toBe(true);
+    const rule = buildGraphStyleRules().find((candidate) => candidate.selector === "node.is-home");
+    expect(rule?.style.shape).toBe("star");
+  });
+});

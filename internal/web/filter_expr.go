@@ -35,11 +35,13 @@ func compileFilterExpr(
 	root string,
 	graph *query.Graph,
 	frontmatter *config.FrontmatterConfig,
+	filing queryexpr.FilingIndex,
 ) (query.Predicate, error) {
 	env := queryexpr.Env{
 		Root:        root,
 		Frontmatter: frontmatter,
 		Graph:       graph,
+		Filing:      filing,
 	}
 	plan, err := queryexpr.Compile(expr, env)
 	if err != nil {

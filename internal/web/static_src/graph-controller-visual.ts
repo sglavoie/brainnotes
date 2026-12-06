@@ -1,3 +1,4 @@
+import { hasActiveFilters } from "./filters";
 import { applyGraphVisualClasses } from "./graph-controller-labels";
 import {
   applyViewport,
@@ -60,6 +61,44 @@ export const fitCurrentGraph = (runtime: GraphRuntime): void => {
   }
   runtime.state.cy.fit(runtime.state.cy.elements(), 72);
   rememberMeaningfulViewport(runtime);
+};
+
+const homeNode = (runtime: GraphRuntime): cytoscape.NodeCollection | null => {
+  const node = runtime.state.cy?.nodes(".is-home");
+  return node && node.length > 0 ? node.first() : null;
+};
+
+// centreOnHome frames Home and its neighbours: the hubs it links, which is
+// where a walk through the vault starts. Reports whether Home is displayed.
+export const centreOnHome = (runtime: GraphRuntime): boolean => {
+  const cy = runtime.state.cy;
+  const node = homeNode(runtime);
+  if (!cy || !node) {
+    return false;
+  }
+  cy.stop();
+  cy.fit(node.closedNeighborhood(), 96);
+  rememberMeaningfulViewport(runtime);
+  return true;
+};
+
+export const updateHomeButton = (runtime: GraphRuntime): void => {
+  const button = runtime.dom.homeButton;
+  if (button instanceof HTMLButtonElement) {
+    button.hidden = homeNode(runtime) === null;
+  }
+};
+
+// fitOrCentre is the end of a full relayout. The page's first one centres on
+// Home when there is one and nothing narrows the graph; later ones fit.
+const fitOrCentre = (runtime: GraphRuntime): void => {
+  const { state } = runtime;
+  const centre = Boolean(state.homeCentrePending) && state.display.isolateID === "" &&
+    state.currentQuery === "" && !hasActiveFilters();
+  state.homeCentrePending = false;
+  if (!centre || !centreOnHome(runtime)) {
+    fitCurrentGraph(runtime);
+  }
 };
 
 export const updateZoomMatchesButton = (runtime: GraphRuntime): void => {
@@ -163,7 +202,7 @@ export const runLayout = (
       separateIsolatedNodes(state.cy, clampedSpread(dom.spreadInput));
     }
     if (fitAfterLayout) {
-      fitCurrentGraph(runtime);
+      fitOrCentre(runtime);
     } else if (preservedViewport) {
       applyViewport(state.cy, preservedViewport);
       rememberMeaningfulViewport(runtime);
@@ -171,6 +210,7 @@ export const runLayout = (
       rememberMeaningfulViewport(runtime);
     }
     applyGraphVisualState(runtime);
+    updateHomeButton(runtime);
     state.activeLayout = null;
   };
 

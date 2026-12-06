@@ -69,6 +69,44 @@ bn repair
 bn lint
 ```
 
+## Home and triage
+
+Set `[home] note` (in Settings, or in `brainnotes.toml`) to name a Home note. A note is **filed** when it is a hub Home reaches through hub links,
+or links to or from such a hub; every other note outside `Archive/`, `Trash/`,
+`Templates/` and `Threads/` (`[home] triage_exclude`) is **unfiled**. Hubs are
+Home, notes whose `type` is in `[cockpit] hub_type_values`, and notes named in
+`categories` or `area` (`[home] hub_properties`).
+
+- `bn find -q 'filed:false'` lists the triage queue; `-q 'hub:true'` lists the
+  hubs. The Library and the graph accept the same fields.
+- A ```` ```bn-query ```` block in a note renders as a live list on its page:
+
+  ````markdown
+  ```bn-query
+  filed:false
+  sort: modified desc
+  limit: 20
+  title: Unfiled
+  ```
+  ````
+
+  Write `view: Name` instead of an expression to show a saved view. A block
+  never writes, so read-only replicas render it too.
+- **Triage** (in the Manage menu, `/triage`) lists unfiled notes with
+  suggested hubs. Choosing one previews the exact frontmatter change (the hub
+  added to `categories` or `area`), and Apply writes it. The page also turns
+  inbox captures into new notes (**New note**, whose `created` is the capture
+  time) or moves them onto an existing note (**Append to…**). Every change is
+  undoable from History.
+- Home becomes the landing page: `/` opens it, **Home** leads the navigation
+  (`g` then `h`), and Brief moves to `/brief`.
+- A note that is unfiled offers **File…** in its Actions menu.
+- The graph draws Home as a star and opens framed on it; **Centre on Home**
+  returns there.
+- Daily Fixes reports "N unfiled notes, M disconnected hubs" as the
+  `unfiled_notes` task. A disconnected hub is one Home does not reach; linking
+  it from Home files its notes at once.
+
 ## Undo/history safety workflow (v1)
 
 `bn` keeps a vault-local operation journal at `<vault>/.bnotes/journal/`.
@@ -80,7 +118,9 @@ bn lint
   too, under their own command names: note writes such as `bn web source save`
   (including any attachments uploaded with that save), `bn web create`,
   `bn web rename`, `bn web move`, `bn web trash`, `bn web capture`,
-  `bn web frontmatter set` / `unset`, `bn web synthesize`, and the
+  `bn web frontmatter set` / `unset`, `bn web synthesize`, triage writes
+  (`bn web filing-apply`, `bn web capture-promote`, `bn web capture-append`;
+  undoing a promote or an append restores the inbox and the note together), and the
   `bn web bulk …` actions; pin changes (`bn web pins set`, `bn web pins remove`,
   `bn web pins reorder`); broken-link stub creation; cockpit fixes
   (`bn cockpit fix`, `bn serve exempt dead end`, `bn serve clean long tail`);

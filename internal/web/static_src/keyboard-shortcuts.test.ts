@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each([["b", "/"], ["l", "/library"], ["t", "/threads"], ["p", "/pinned"], ["g", "/graph"]])(
+it.each([["h", "/"], ["b", "/brief"], ["l", "/library"], ["t", "/threads"], ["p", "/pinned"], ["g", "/graph"]])(
   "matches g then %s only within one second", (key, path) => {
     const first = matchShortcut("g", 100, null, true);
     expect(first).toEqual({ action: "", prefix: 100 });

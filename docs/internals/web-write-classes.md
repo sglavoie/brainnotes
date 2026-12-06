@@ -86,3 +86,15 @@ commentary edits inside the editor modify its current document through a
 compare-before-replace surface edit, preserving undo and refusing a response
 that arrived after more typing. Saving then uses the editor's existing ledger,
 conflict handling, configuration pins, journal, and Git snapshot.
+
+### Home and triage
+
+`/api/filing/{preview,apply}` (file a note under a hub) and
+`/api/inbox/{preview,apply}` (promote or append an inbox capture) are
+previewed writes with one-use receipts pinned to the configuration generation
+and every file digest. Filing reuses the property write class
+(`commitPropertyPlan`); the inbox split commits both files in one
+`noteops.CommitCaptureSplit` transaction. Both carry `operation_id`, are
+journaled and undoable, and are refused on replicas. The contract, including
+`GET /api/filing/suggestions` and `GET /api/inbox/entries`, is in
+[Home and triage](home-triage.md).

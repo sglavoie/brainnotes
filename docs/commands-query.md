@@ -85,7 +85,7 @@ stored `sort`, `relative_to`, and `limit`; see
 | Undeclared property | `-q 'prop:mykey=value'` | The `prop:` escape hatch; a bare unknown name is an error with did-you-mean instead. |
 | Link graph | `-q 'near:[[Deep Work]]<=2'` | Also `links-to:`, `linked-from:`, `path-to:`, `degree>=5`, `cluster-size:1`. |
 
-The reserved vocabulary is twenty-one field names. Any other bare name is an
+The reserved vocabulary is twenty-three field names. Any other bare name is an
 error with did-you-mean candidates, unless it is a property you declared in
 `[frontmatter.properties]`.
 
@@ -126,6 +126,8 @@ bn: find: query: operator ">" is not defined for field "pinned"; use ":", "=", o
 | `path-to` | Notes connected to a target at any distance. |
 | `degree` | Distinct linked neighbours, in either direction: `degree>=5`. |
 | `cluster-size` | The size of the note's connected component: `cluster-size:1`. |
+| `filed` | Notes the Home note reaches through hub links, `filed:true`, or the triage queue, `filed:false`. Needs `[home] note`; see [Home and triage](workflows.md#home-and-triage). |
+| `hub` | Hub notes: Home, notes whose `type` names a hub, and notes named in a hub property. Spelled `hub:true`. |
 
 The fields from `orphan` down read the link graph, so a query naming one costs
 a graph build; the others do not. A bare word is always free text, which is why the

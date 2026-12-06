@@ -23,6 +23,7 @@ var sectionValidators = []func(*Config) error{
 	validateAgent,
 	validateBrief,
 	validateCapture,
+	validateHome,
 	validateCockpit,
 	validateViews,
 	validateAutosave,
@@ -192,6 +193,85 @@ func validateCapture(cfg *Config) error {
 	for _, ignored := range cfg.Ignore {
 		if pathWithin(inbox, ignored) {
 			return fmt.Errorf("config: capture.inbox_note %q is inside ignored path %q", inbox, ignored)
+		}
+	}
+	return nil
+}
+
+// validateHome refuses a Home note no walk would visit or that the triage
+// queue is told to ignore, and triage folders that could never match a note.
+func validateHome(cfg *Config) error {
+	if err := validateFolderList("home.triage_exclude", cfg.Home.TriageExclude); err != nil {
+		return err
+	}
+	for i, prop := range cfg.Home.HubProperties {
+		if containsControlRune(prop) {
+			return fmt.Errorf("config: home.hub_properties[%d] contains a control character", i)
+		}
+	}
+	if cfg.Home.Note == "" {
+		return nil
+	}
+	if err := validateHomeNoteShape(cfg.Home.Note); err != nil {
+		return err
+	}
+	return validateHomeNotePlacement(cfg)
+}
+
+// validateHomeNoteShape refuses a home.note that is not a clean vault-relative path.
+func validateHomeNoteShape(home string) error {
+	if containsControlRune(home) {
+		return fmt.Errorf("config: home.note %q contains a control character", home)
+	}
+	if strings.Contains(home, `\`) {
+		return fmt.Errorf("config: home.note %q must use forward slashes", home)
+	}
+	if isAbsolutePathLike(home) || home == "." || home == ".." || strings.HasPrefix(home, "../") {
+		return fmt.Errorf("config: home.note %q must be a vault-relative note path", home)
+	}
+	return nil
+}
+
+// validateHomeNotePlacement refuses a home.note no walk visits or triage ignores.
+func validateHomeNotePlacement(cfg *Config) error {
+	home := cfg.Home.Note
+	if pathWithinFold(home, cfg.Templates.Dir) {
+		return fmt.Errorf("config: home.note %q must not live inside the templates directory %q",
+			home, cfg.Templates.Dir)
+	}
+	for _, ignored := range cfg.Ignore {
+		if pathWithin(home, ignored) {
+			return fmt.Errorf("config: home.note %q is inside ignored path %q", home, ignored)
+		}
+	}
+	for _, excluded := range cfg.Home.TriageExclude {
+		if pathWithinFold(home, excluded) {
+			return fmt.Errorf("config: home.note %q is inside home.triage_exclude folder %q", home, excluded)
+		}
+	}
+	return nil
+}
+
+// validateFolderList checks a list of vault-relative folder prefixes the way
+// brief.exclude_folders is checked: no empty, absolute or escaping entries.
+func validateFolderList(label string, folders []string) error {
+	for i, folder := range folders {
+		if folder == "" {
+			return fmt.Errorf("config: %s[%d] must not be empty or whitespace", label, i)
+		}
+		if containsControlRune(folder) {
+			return fmt.Errorf("config: %s[%d] contains a control character", label, i)
+		}
+		if strings.Contains(folder, `\`) {
+			return fmt.Errorf("config: %s[%d] must use forward slashes", label, i)
+		}
+		if isAbsolutePathLike(folder) {
+			return fmt.Errorf("config: %s[%d]: absolute path %q is not allowed (must be vault-relative)",
+				label, i, folder)
+		}
+		cleaned := path.Clean(folder)
+		if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") {
+			return fmt.Errorf("config: %s[%d]: path %q escapes the vault", label, i, folder)
 		}
 	}
 	return nil

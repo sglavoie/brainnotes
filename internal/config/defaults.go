@@ -9,6 +9,14 @@ import (
 // when [capture].inbox_note is unset.
 const DefaultCaptureInboxNote = "Inbox.md"
 
+// DefaultHomeHubProperties are the frontmatter properties whose wikilink values
+// name hub notes when [home].hub_properties is unset.
+var DefaultHomeHubProperties = []string{"categories", "area"}
+
+// DefaultHomeTriageExclude are the folders the triage queue never lists when
+// [home].triage_exclude is unset.
+var DefaultHomeTriageExclude = []string{"Archive", "Trash", "Templates", "Threads"}
+
 // DefaultCaptureHeading is the heading captures are appended under when
 // [capture].heading is unset.
 const DefaultCaptureHeading = "## Captures"
@@ -22,7 +30,11 @@ const DefaultCaptureHeading = "## Captures"
 // section of theirs. Keeping the starter file in that order means a created
 // section lands where this template would have put it.
 func DefaultTemplate() string {
-	return `# bnotes configuration file
+	return defaultTemplateText
+}
+
+// defaultTemplateText is the starter brainnotes.toml DefaultTemplate returns.
+const defaultTemplateText = `# bnotes configuration file
 # This file marks its own directory as the vault root. All keys are optional.
 
 # Extra vault-relative paths to skip when walking notes. These are MERGED
@@ -116,6 +128,15 @@ type = "float"
 # Heading captures are appended under. Appended to the end of the note if absent.
 # heading = "` + DefaultCaptureHeading + `"
 
+[home]
+# Vault-relative Home note: the root every filed note reaches through hub notes.
+# Empty disables Home and the triage queue.
+# note = "Home.md"
+# Frontmatter properties whose wikilink values name hub notes.
+# hub_properties = ["categories", "area"]
+# Folder prefixes that never appear in the triage queue.
+# triage_exclude = ["Archive", "Trash", "Templates", "Threads"]
+
 [agent]
 # Local agent command as an argv array. The executable is launched directly;
 # arguments are never interpreted by a shell. Empty disables agent execution.
@@ -173,7 +194,6 @@ type = "float"
 # immediately either way. Defaults to "` + DefaultAutosaveMinInterval + `".
 # min_interval = "` + DefaultAutosaveMinInterval + `"
 `
-}
 
 // applyDefaults fills in every unset key and canonicalizes the ones a person can
 // spell more than one way.
@@ -187,6 +207,7 @@ func applyDefaults(cfg *Config) {
 	applyTemplateExtensionDefault(cfg)
 	applyCollectionDefaults(cfg)
 	applyCaptureAndAgentDefaults(cfg)
+	applyHomeDefaults(cfg)
 	applyOpenAndServeDefaults(cfg)
 	applyCockpitListDefaults(cfg)
 	applyCockpitScalarDefaults(cfg)
@@ -287,6 +308,20 @@ func applyCaptureAndAgentDefaults(cfg *Config) {
 		cfg.Agent.Command = []string{}
 	}
 	cfg.Agent.TimeoutSeconds = intOrDefault(cfg.Agent.TimeoutSeconds, DefaultAgentTimeoutSeconds)
+}
+
+func applyHomeDefaults(cfg *Config) {
+	cfg.Home.Note = normalizeHomeNote(cfg.Home.Note)
+	if cfg.Home.HubProperties == nil {
+		cfg.Home.HubProperties = append([]string(nil), DefaultHomeHubProperties...)
+	} else {
+		cfg.Home.HubProperties = normalizePropertyList(cfg.Home.HubProperties)
+	}
+	if cfg.Home.TriageExclude == nil {
+		cfg.Home.TriageExclude = append([]string(nil), DefaultHomeTriageExclude...)
+	} else {
+		cfg.Home.TriageExclude = normalizeBriefFolders(cfg.Home.TriageExclude)
+	}
 }
 
 func applyOpenAndServeDefaults(cfg *Config) {

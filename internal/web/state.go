@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/filing"
 	"github.com/sglavoie/brainnotes/internal/index"
 	"github.com/sglavoie/brainnotes/internal/properties"
 	"github.com/sglavoie/brainnotes/internal/query"
@@ -190,6 +191,11 @@ type vaultState struct {
 	relatedCorpus    *relatedCorpus
 	relatedCorpusKey derivedCacheKey
 
+	// filingIndex caches Home reachability for one snapshot under one
+	// configuration generation.
+	filingIndex    *filing.Index
+	filingIndexKey derivedCacheKey
+
 	// redactor takes the vault root out of the error text a snapshot carries. A
 	// parse failure names the note by its absolute path, and the snapshot's
 	// diagnostics reach every page that reports them (Health, Daily Fixes,
@@ -353,6 +359,22 @@ func (s *vaultState) relatedCorpusFor(snapshot vaultSnapshot, metadataProperties
 	s.relatedCorpus = corpus
 	s.relatedCorpusKey = key
 	return corpus, nil
+}
+
+// filingIndexFor returns the Home reachability index for snapshot under one
+// configuration generation, building it at most once per (load, generation).
+func (s *vaultState) filingIndexFor(snapshot vaultSnapshot, opts filing.Options, generation int64) *filing.Index {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	key := derivedCacheKey{snapshot: snapshot.serial, generation: generation}
+	if s.filingIndex != nil && s.filingIndexKey == key {
+		return s.filingIndex
+	}
+	ix := filing.Build(snapshot.notes, snapshot.graph, opts)
+	s.filingIndex = ix
+	s.filingIndexKey = key
+	return ix
 }
 
 func (s *vaultState) invalidate() {

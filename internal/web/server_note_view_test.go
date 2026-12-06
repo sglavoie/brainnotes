@@ -189,7 +189,7 @@ func TestNotePropertySummarySkipsOnlyMatchingScalarTitle(t *testing.T) {
 	tpl, err := template.New("").Funcs(template.FuncMap{
 		"readOnly": func() bool { return true }, "processLaunch": func() bool { return false },
 		"browserOpen": func() bool { return true }, "serveMode": func() string { return "read-only" },
-		"vaultID": func() string { return "test" }, "captureContext": func() rootPageData { return rootPageData{} },
+		"vaultID": func() string { return "test" }, "homeHref": func() string { return "" }, "briefHref": func() string { return "/" }, "captureContext": func() rootPageData { return rootPageData{} },
 	}).ParseFS(embeddedFiles, "templates/*.html")
 	if err != nil {
 		t.Fatal(err)

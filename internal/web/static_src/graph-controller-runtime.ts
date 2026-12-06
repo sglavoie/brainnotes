@@ -35,6 +35,7 @@ export type GraphDom = {
   collapseInput: HTMLInputElement | null;
   collapseValue: HTMLElement | null;
   fitButton: HTMLButtonElement | null;
+  homeButton?: HTMLButtonElement | null;
   zoomMatchesButton: HTMLButtonElement | null;
   resetLayoutButton: HTMLButtonElement | null;
   labelModeInputs: HTMLInputElement[];
@@ -124,6 +125,7 @@ export const createGraphRuntime = (
     matchIDs: new Set<string>(),
     lastMeaningfulViewport: null,
     layoutRunID: 0,
+    homeCentrePending: true,
   },
   debounceToken: 0,
   publishToken: 0,

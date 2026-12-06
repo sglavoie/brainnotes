@@ -53,8 +53,11 @@ var graphFields = map[string]reservedField{
 // duplicate name, which can only be a programming error: two tables claiming
 // one field name would make which lowering runs depend on map merge order.
 func withGraphFields(base map[string]reservedField) map[string]reservedField {
-	out := make(map[string]reservedField, len(base)+len(graphFields))
+	out := make(map[string]reservedField, len(base)+len(graphFields)+len(filingFields))
 	for name, field := range base {
+		out[name] = field
+	}
+	for name, field := range filingFields {
 		out[name] = field
 	}
 	for name, field := range graphFields {

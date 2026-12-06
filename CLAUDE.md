@@ -58,6 +58,7 @@ Use the justfile's filtered Go package list: npm dependencies can contain Go fil
 | Related notes, context and recall state | [Recall](docs/internals/recall-context.md) |
 | Graph behavior and layout | [Graph](docs/internals/graph-view.md) |
 | Synthesis routes and frontend | [Synthesis](docs/internals/synthesis.md) |
+| Home note, filing index, query blocks, triage writers | [Home and triage](docs/internals/home-triage.md) |
 | Complexity thresholds and baseline | [Refactor baseline](docs/internals/refactor-baseline.md) |
 | Restore and enrollment | [Restore reenrollment](docs/internals/restore-reenrollment.md) |
 | Synchronization protocol and workers | [Architecture package map](docs/internals/architecture.md) |

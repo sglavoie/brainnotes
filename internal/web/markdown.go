@@ -24,6 +24,9 @@ import (
 
 type markdownRenderer struct {
 	state *vaultState
+	// queries builds the runner live query blocks use for one snapshot. Nil
+	// leaves `bn-query` fences as code.
+	queries func(snapshot vaultSnapshot) queryBlockRunner
 }
 
 func newMarkdownRenderer(state *vaultState) (*markdownRenderer, error) {
@@ -66,9 +69,15 @@ func newMarkdownPipeline(resolver wikilinkResolver, nested bool) goldmark.Markdo
 	if nested {
 		footnote = extension.NewFootnote(extension.WithFootnoteIDPrefixFunction(noteEmbedFootnotePrefix))
 	} else {
+		// Query blocks are top-level only: inside an embed a `bn-query`
+		// fence stays code, which keeps an embed's cost bounded.
 		parserOptions = append(parserOptions,
 			parser.WithAutoHeadingID(),
-			parser.WithASTTransformers(util.Prioritized(headingAnchorTransformer{}, 100), util.Prioritized(sourceLineTransformer{}, 110)),
+			parser.WithASTTransformers(
+				util.Prioritized(queryBlockTransformer{}, 95),
+				util.Prioritized(headingAnchorTransformer{}, 100),
+				util.Prioritized(sourceLineTransformer{}, 110),
+			),
 		)
 	}
 	md := goldmark.New(
@@ -99,7 +108,10 @@ func newMarkdownPipeline(resolver wikilinkResolver, nested bool) goldmark.Markdo
 			},
 		),
 	)
-	md.Renderer().AddOptions(renderer.WithNodeRenderers(util.Prioritized(noteEmbedRenderer{}, 199)))
+	md.Renderer().AddOptions(renderer.WithNodeRenderers(
+		util.Prioritized(noteEmbedRenderer{}, 199),
+		util.Prioritized(queryBlockRenderer{}, 199),
+	))
 	return md
 }
 
@@ -107,7 +119,7 @@ func newMarkdownPipeline(resolver wikilinkResolver, nested bool) goldmark.Markdo
 // draft) against the vault's current snapshot, loaded only if a link or embed
 // needs it.
 func (r *markdownRenderer) render(source string) (template.HTML, error) {
-	return r.renderWith(newStateRenderNotes(r.state), source, "")
+	return r.renderWith(newStateRenderNotes(r.state), source, "", nil)
 }
 
 // renderNote renders the body of the note hostKey (empty for an unsaved or
@@ -117,13 +129,21 @@ func (r *markdownRenderer) renderNote(source string, snapshot vaultSnapshot, hos
 	if snapshot.graph == nil {
 		return "", errorsf("nil graph for markdown render")
 	}
-	return r.renderWith(newSnapshotRenderNotes(snapshot), source, hostKey)
+	var queries *queryBlockSession
+	if r.queries != nil {
+		queries = newQueryBlockSession(r.queries(snapshot))
+		defer queries.close()
+	}
+	return r.renderWith(newSnapshotRenderNotes(snapshot), source, hostKey, queries)
 }
 
-func (r *markdownRenderer) renderWith(notes *renderNotes, source, hostKey string) (template.HTML, error) {
+func (r *markdownRenderer) renderWith(notes *renderNotes, source, hostKey string, queries *queryBlockSession) (template.HTML, error) {
 	resolver := wikilinkResolver{notes: notes, root: r.state.vault.Root}
 	pc := parser.NewContext()
 	pc.Set(noteEmbedCtxKey, newNoteEmbedSession(resolver, hostKey))
+	if queries != nil {
+		pc.Set(queryBlockCtxKey, queries)
+	}
 	var buf bytes.Buffer
 	if err := newMarkdownPipeline(resolver, false).Convert([]byte(source), &buf, parser.WithContext(pc)); err != nil {
 		return "", fmt.Errorf("web: render markdown: %w", err)

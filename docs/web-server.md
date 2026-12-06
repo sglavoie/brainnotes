@@ -376,6 +376,13 @@ first/last note; Escape clears selection. **Open note** follows the selected
 note. Choosing a collapsed folder in the list expands it. Both the list and
 keyboard navigation respect filtering, isolation, and folder collapsing.
 
+When `[home] note` is set, the Home note is drawn as a labelled star and the
+whole-graph view opens framed on Home and its neighbours; a search, filter or
+isolation opens on the fitted graph as before. **Centre on Home** in the
+viewport controls returns to that framing. See
+[Home and triage](workflows.md#home-and-triage) for the `/triage` page and
+live `bn-query` blocks.
+
 ## Reference
 
 - [Server commands](web-server-commands.md)
@@ -384,6 +391,12 @@ keyboard navigation respect filtering, isolation, and folder collapsing.
 - [Contributor setup and browser verification](development.md)
 
 ## Daily Brief
+
+The Brief lives at `/brief`. It is also the landing page at `/` until
+`[home] note` names a Home note; from then on `/` opens Home, the navigation
+leads with a **Home** link (`g` then `h`), and **Brief** (`g` then `b`) goes to
+`/brief`. Removing or renaming Home outside bn makes Brief the landing page
+again.
 
 On writable servers, **Quick capture** appears above the recommendations, with
 the input and Capture button visible on entry on phones. Keyboard and wikilink

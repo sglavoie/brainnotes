@@ -4,11 +4,13 @@ import { formatSettingValue } from "./settings-model";
 
 const groups: Record<string, string> = {
   capture: "Quick capture", templates: "Note templates", attachments: "Attachments",
-  brief: "Daily Brief", related: "Related notes", cockpit: "Daily Fixes", autosave: "History", ignore: "Vault",
+  brief: "Daily Brief", related: "Related notes", cockpit: "Daily Fixes", autosave: "History", ignore: "Vault", home: "Home and triage",
 };
 const names: Record<string, string> = {
   "capture.inbox_note": "Inbox note", "capture.heading": "Capture heading",
   "templates.dir": "Templates folder", "templates.default_extension": "Default file extension",
+  "home.note": "Home note", "home.hub_properties": "Hub properties",
+  "home.triage_exclude": "Folders left out of triage",
   "attachments.dir": "Attachments folder", "attachments.max_file_bytes": "Maximum upload size",
   "autosave.min_interval": "Minimum time between history snapshots",
   "related.metadata_properties": "Properties used to find related notes",

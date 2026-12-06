@@ -148,6 +148,20 @@ inbox_note = "Inbox.md"
 # absent. One to six '#' characters followed by a title.
 heading = "## Captures"
 
+[home]
+# Vault-relative Home note: the root every filed note reaches through hub
+# notes. Empty (the default) disables Home, the `filed:` field's matches, the
+# triage queue and the unfiled_notes cockpit rule. Normalized like
+# inbox_note; a path inside triage_exclude is a configuration error.
+# See "Home and triage" in workflows.md.
+note = "Home.md"
+# Frontmatter properties whose wikilink values name hub notes, and the
+# properties /triage may add a hub to.
+hub_properties = ["categories", "area"]
+# Folders whose notes never appear in the triage queue, matched by path
+# component and case-insensitively.
+triage_exclude = ["Archive", "Trash", "Templates", "Threads"]
+
 [attachments]
 # Vault-relative directory files uploaded from the web editor are filed in.
 # Must be relative, must not escape the vault, and must not be hidden: an
@@ -209,7 +223,7 @@ stale_status_days = 30
 # fires. 0 (the default) disables the rule.
 max_captures = 0
 # Frontmatter type/kind values identifying hub/MOC notes. Empty disables the
-# hub-synthesis rule.
+# hub-synthesis rule. [home] reads the same list to recognise hubs.
 hub_type_values = []
 # Headings that, when present but empty in a hub note, mark it as needing
 # synthesis. Empty disables the hub-synthesis rule.

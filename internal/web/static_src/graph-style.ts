@@ -148,6 +148,21 @@ const baseNodeRules = (palette: GraphPalette): GraphStyleRule[] => [
       "background-blacken": -0.12,
     },
   },
+  // Home is the root of the filing tree: a star, always labelled, above its
+  // neighbours. Before the state rules so selection and hover still win.
+  {
+    selector: "node.is-home",
+    style: {
+      shape: "star",
+      label: "data(title)",
+      "font-weight": 700,
+      width: 44,
+      height: 44,
+      "border-width": 3,
+      "border-color": palette.selected,
+      "z-index": 9,
+    },
+  },
 ];
 
 const nodeStateRules = (palette: GraphPalette): GraphStyleRule[] => [

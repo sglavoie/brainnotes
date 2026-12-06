@@ -34,6 +34,8 @@ export type GraphState = {
   matchIDs: Set<string>;
   lastMeaningfulViewport: GraphViewportSnapshot | null;
   layoutRunID: number;
+  /** The first full layout centres on Home instead of fitting everything. */
+  homeCentrePending?: boolean;
 };
 
 export type GraphSelectionOptions = {

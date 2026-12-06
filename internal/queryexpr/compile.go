@@ -27,6 +27,9 @@ type Env struct {
 	// it nil, so supplying it is an optimization for callers that already have
 	// one, not an obligation.
 	Metrics *query.GraphMetrics
+	// Filing is required by the filed and hub fields whenever
+	// Plan.NeedsFiling reports true.
+	Filing FilingIndex
 	// Now pins the clock. It is unused by the fields this package lowers today
 	// — query.Age reads time.Now itself — and exists for the relative date
 	// literals typed frontmatter comparison introduces.
@@ -109,6 +112,12 @@ func (p *Plan) Predicate(env Env) (query.Predicate, error) {
 // build one lazily the way findFlags.needsGraph does for the flag surface.
 func (p *Plan) NeedsGraph() bool {
 	return p.anyField(func(f reservedField) bool { return f.needsGraph })
+}
+
+// NeedsFiling reports whether any term reads the Home filing index, so a
+// caller builds one only when a query asks for it.
+func (p *Plan) NeedsFiling() bool {
+	return p.anyField(func(f reservedField) bool { return f.needsFiling })
 }
 
 // needsMetrics reports whether any term needs GraphMetrics on top of the graph.

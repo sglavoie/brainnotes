@@ -10,8 +10,8 @@ The Health page starts with Daily Fixes: the same hygiene queue as `bn doctor`
 covering frontmatter parse errors, schema violations, broken wikilink targets,
 duplicate titles, orphan notes, dead-end notes, long-tail property values, and —
 when their `[cockpit]` keys are configured — the advisory rules `sensitive_content`,
-`missing_review_date`, `stale_status`, `wip_limit`, `hub_needs_synthesis`, and
-`capture_backlog`.
+`missing_review_date`, `stale_status`, `wip_limit`, `hub_needs_synthesis`,
+`capture_backlog`, and — when `[home] note` is set — `unfiled_notes`.
 Tasks are grouped by issue and affected note, sorted by priority, and identified
 with content-aware hashes over the issue kind, detail, affected relative paths,
 locations, and file content. Marking a task Done hides that exact issue until its

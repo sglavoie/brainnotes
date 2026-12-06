@@ -45,11 +45,10 @@ func (srv *Server) routes(staticRoot fs.FS) http.Handler {
 	mux.HandleFunc(propertyValueAPIRoutePath, srv.handlePropertyValue)
 	mux.HandleFunc(propertyPreviewAPIRoutePath, srv.handlePropertiesPreview)
 	mux.HandleFunc(propertyApplyAPIRoutePath, srv.handlePropertiesApply)
+	srv.registerTriageRoutes(mux)
 	mux.HandleFunc(propertySchemaPreviewAPIRoutePath, srv.handlePropertySchemaPreview)
 	mux.HandleFunc(propertySchemaApplyAPIRoutePath, srv.handlePropertySchemaApply)
-	mux.HandleFunc(viewsAPIRoutePath, srv.handleViews)
-	mux.HandleFunc(viewsPreviewAPIRoutePath, srv.handleViewsPreview)
-	mux.HandleFunc(viewsApplyAPIRoutePath, srv.handleViewsApply)
+	srv.registerViewRoutes(mux)
 	srv.registerSettingsRoutes(mux)
 	srv.registerTemplateRoutes(mux)
 	srv.registerSynthesisRoutes(mux)
@@ -59,8 +58,28 @@ func (srv *Server) routes(staticRoot fs.FS) http.Handler {
 	mux.HandleFunc(configStatusRoutePath, srv.handleConfigStatus)
 	mux.HandleFunc(mediaRoutePrefix, srv.handleMedia)
 	mux.HandleFunc("/", srv.handleIndex)
+	mux.HandleFunc(briefRoutePath, srv.handleBrief)
 
 	return srv.requestGuard(mux)
+}
+
+// registerViewRoutes groups the saved-view list and its previewed writes.
+func (srv *Server) registerViewRoutes(mux *http.ServeMux) {
+	mux.HandleFunc(viewsAPIRoutePath, srv.handleViews)
+	mux.HandleFunc(viewsPreviewAPIRoutePath, srv.handleViewsPreview)
+	mux.HandleFunc(viewsApplyAPIRoutePath, srv.handleViewsApply)
+}
+
+// registerTriageRoutes groups the triage APIs /triage drives: filing a note
+// under a hub, and splitting inbox captures. All are refused on a read-only
+// replica by its route allowlist.
+func (srv *Server) registerTriageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc(filingSuggestAPIRoutePath, srv.handleFilingSuggestions)
+	mux.HandleFunc(filingPreviewAPIRoutePath, srv.handleFilingPreview)
+	mux.HandleFunc(filingApplyAPIRoutePath, srv.handleFilingApply)
+	mux.HandleFunc(inboxEntriesAPIRoutePath, srv.handleInboxEntries)
+	mux.HandleFunc(inboxPreviewAPIRoutePath, srv.handleInboxPreview)
+	mux.HandleFunc(inboxApplyAPIRoutePath, srv.handleInboxApply)
 }
 
 // registerPageRoutes groups the routes that render a page, for the reason
@@ -77,6 +96,7 @@ func (srv *Server) registerPageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc(propertiesRoutePath, srv.handlePropertiesPage)
 	mux.HandleFunc(propertiesRoutePrefix, srv.handlePropertyPage)
 	mux.HandleFunc(pinnedRoutePath, srv.handlePinnedPage)
+	mux.HandleFunc(triageRoutePath, srv.handleTriagePage)
 	mux.HandleFunc(settingsRoutePath, srv.handleSettingsPage)
 	mux.HandleFunc(libraryRoutePath, srv.handleLibrary)
 	mux.HandleFunc(healthRoutePath, srv.handleHealth)

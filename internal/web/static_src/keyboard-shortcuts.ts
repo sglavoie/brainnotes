@@ -2,7 +2,7 @@ import { openKeyboardTools } from "./keyboard-tools-loader";
 import { allowsSingleKey } from "./keyboard-guard";
 import { initShortcutPreference } from "./keyboard-preference";
 
-const destinations: Record<string, string> = { b: "/", l: "/library", t: "/threads", p: "/pinned", g: "/graph" };
+const destinations: Record<string, string> = { h: "/", b: "/brief", l: "/library", t: "/threads", p: "/pinned", g: "/graph" };
 const listSelector = ".overview-result-link, .pinned-note-title, [data-thread-link]";
 export type ShortcutMatch = { action: string; prefix: number | null };
 

@@ -1,0 +1,78 @@
+{{define "triage"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/static/favicon.svg">
+  <title>{{ .Title }}</title>
+  {{template "themeBoot" .}}
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/triage.css">
+</head>
+<body>
+  {{template "workspaceSkip" .}}
+  <main class="index-main triage-main" data-triage-root data-triage-csrf="{{ .CSRFToken }}">
+    <header class="site-header focused-workspace-header">
+      <h1>Triage</h1>
+      {{template "workspaceMenu" "triage"}}
+    </header>
+    <p class="page-subtitle">Notes that do not reach {{if .HomePath}}<a href="{{ .HomePath }}">Home</a>{{else}}Home{{end}} yet, and captures waiting in the inbox. File each one and it leaves the list.</p>
+
+    <section id="workspace-content" tabindex="-1" class="panel triage-panel" aria-labelledby="triage-unfiled-heading">
+      <div class="panel-header">
+        <h2 id="triage-unfiled-heading">Unfiled notes <span class="triage-count" data-triage-unfiled-count>{{len .Unfiled}}</span></h2>
+      </div>
+      {{if .Diagnostic}}
+        <p class="triage-diagnostic" role="note">{{ .Diagnostic }}</p>
+      {{else}}
+        <p class="triage-hint">A note is filed once it links to a hub Home reaches, or such a hub links to it. Pick a suggested hub, check the change, then apply it.</p>
+        <ul class="triage-list" data-triage-unfiled>
+          {{range .Unfiled}}
+            <li class="triage-row" data-triage-note="{{.RelPath}}">
+              <div class="triage-row-main">
+                <a class="triage-title" href="{{.Path}}">{{.Title}}</a>
+                {{if .Folder}}<span class="triage-folder">{{.Folder}}</span>{{end}}
+                {{if .Excerpt}}<p class="triage-excerpt">{{.Excerpt}}</p>{{end}}
+              </div>
+              <div class="triage-actions" data-triage-actions>
+                <span class="triage-suggestions" data-triage-suggestions aria-live="polite"><span class="triage-muted">Finding hubs…</span></span>
+                <label class="triage-other">
+                  <span class="visually-hidden">Other hub for {{.Title}}</span>
+                  <select data-triage-other-hub disabled><option value="">Other hub…</option></select>
+                </label>
+              </div>
+              <div class="triage-preview" data-triage-preview hidden></div>
+            </li>
+          {{end}}
+        </ul>
+        <p class="triage-empty workspace-empty" data-triage-unfiled-empty {{if .Unfiled}}hidden{{end}}>Everything reaches Home.</p>
+        {{if .Disconnected}}
+          <details class="triage-disconnected">
+            <summary>Hubs Home does not reach ({{len .Disconnected}})</summary>
+            <p class="triage-hint">Linking one of these from Home files its notes at once.</p>
+            <ul>
+              {{range .Disconnected}}
+                <li><a href="{{.Path}}">{{.Title}}</a> <span class="triage-muted">would file {{.WouldFile}}</span></li>
+              {{end}}
+            </ul>
+          </details>
+        {{end}}
+      {{end}}
+    </section>
+
+    <section class="panel triage-panel" aria-labelledby="triage-inbox-heading" data-triage-inbox>
+      <div class="panel-header">
+        <h2 id="triage-inbox-heading">Inbox captures <span class="triage-count" data-triage-inbox-count></span></h2>
+      </div>
+      <p class="triage-hint">Turn a capture into its own note, or add it to a note you already have. Either way it leaves {{ .InboxNote }}.</p>
+      <ul class="triage-list" data-triage-inbox-list></ul>
+      <p class="triage-empty workspace-empty" data-triage-inbox-empty hidden>The inbox is empty.</p>
+    </section>
+    <p class="triage-status" data-triage-status role="status" aria-live="polite"></p>
+  </main>
+  <script src="/static/app.js" defer></script>
+  <script src="/static/triage-page.js" defer></script>
+</body>
+</html>
+{{end}}

@@ -124,7 +124,7 @@ func (s *Server) handleQueryValidate(w http.ResponseWriter, r *http.Request) {
 	cfg := s.config()
 	// Compiling through the same door /api/search uses means validate accepts a
 	// query exactly when the search endpoint would, rather than approximating.
-	if _, err := compileFilterExpr(expr, s.vault.Root, snapshot.graph, &cfg.Frontmatter); err != nil {
+	if _, err := compileFilterExpr(expr, s.vault.Root, snapshot.graph, &cfg.Frontmatter, s.filingIndex(snapshot)); err != nil {
 		payload.Error = buildQueryValidateError(expr, err)
 		writeManagementJSON(w, http.StatusOK, payload)
 		return

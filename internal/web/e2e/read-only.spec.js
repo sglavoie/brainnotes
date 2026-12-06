@@ -119,3 +119,17 @@ test("read-only keyboard navigation leaves absent writing controls inert", async
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
 });
+
+test("the read-only replica refuses Triage and its write routes", async ({ page, request }) => {
+  for (const route of ["/triage", "/api/inbox/entries", "/api/filing/suggestions?note=Alpha.md"]) {
+    const response = await request.get(route);
+    expect(response.status(), route).toBe(403);
+  }
+  for (const route of ["/api/filing/preview", "/api/filing/apply", "/api/inbox/preview", "/api/inbox/apply"]) {
+    const response = await request.post(route, { data: {} });
+    expect(response.status(), route).toBe(403);
+  }
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Triage", exact: true })).toHaveCount(0);
+  expect(gitStatus(manifest.peerVault)).toBe("");
+});

@@ -79,7 +79,7 @@ func validateExternalState(root, stateDir string) error {
 // Use an allowlist: a future mutating route is unavailable until reviewed here.
 func replicaReadPath(path string) bool {
 	switch path {
-	case "/", "/library", "/pinned", "/properties", "/health", "/broken", "/graph",
+	case "/", briefRoutePath, "/library", "/pinned", "/properties", "/health", "/broken", "/graph",
 		"/api/ready", "/api/facets", "/api/search", searchSuggestAPIRoutePath, "/api/query/validate", "/api/query/completions",
 		"/api/graph.json", "/api/properties", "/api/properties/detail", "/api/views",
 		"/api/related", "/api/note/peek", "/api/cockpit", "/api/config/status",

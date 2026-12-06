@@ -37,7 +37,7 @@ func TestParseNoteFiltersParams(t *testing.T) {
 	params.Set("min_links", "3")
 	params.Set("max_links", "8")
 
-	filters, err := parseNoteFilters(params, "/vault", graph, nil)
+	filters, err := parseNoteFilters(params, "/vault", graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -79,7 +79,7 @@ func assertParsedFilterFields(t *testing.T, flags query.Flags) {
 }
 
 func TestParseNoteFiltersCountSentinels(t *testing.T) {
-	filters, err := parseNoteFilters(url.Values{}, "", nil, nil)
+	filters, err := parseNoteFilters(url.Values{}, "", nil, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestParseNoteFiltersInvalidParams(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseNoteFilters(tc.params, "", query.BuildGraph(nil), nil); err == nil {
+			if _, err := parseNoteFilters(tc.params, "", query.BuildGraph(nil), nil, nil); err == nil {
 				t.Fatal("expected parse error")
 			}
 		})
@@ -142,7 +142,7 @@ func TestMatchNoteWithFiltersANDSemantics(t *testing.T) {
 	params.Set("has", "status")
 	params.Set("missing", "done")
 
-	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil)
+	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestMatchNoteWithFiltersSupportsFilterOnlyQueries(t *testing.T) {
 	})
 	params := url.Values{"tag": {"foo"}}
 
-	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil)
+	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -183,7 +183,7 @@ func TestParseNoteFiltersGraphRequiredFilters(t *testing.T) {
 		{name: "max links", params: url.Values{"max_links": {"0"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := parseNoteFilters(tc.params, "", nil, nil); err == nil {
+			if _, err := parseNoteFilters(tc.params, "", nil, nil, nil); err == nil {
 				t.Fatal("expected graph-required filter to fail without graph")
 			}
 		})
@@ -202,7 +202,7 @@ func TestMatchNoteWithFiltersGraphFilters(t *testing.T) {
 	orphanDeadEnd, err := parseNoteFilters(url.Values{
 		"orphan":   {"1"},
 		"dead_end": {"1"},
-	}, v.Root, snapshot.graph, nil)
+	}, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parse orphan/dead_end filters: %v", err)
 	}
@@ -212,13 +212,13 @@ func TestMatchNoteWithFiltersGraphFilters(t *testing.T) {
 	assertMatch(t, orphanDeadEnd, notes["Target.md"], false)
 	assertMatch(t, orphanDeadEnd, notes["Exempt.md"], false)
 
-	maxLinksZero, err := parseNoteFilters(url.Values{"max_links": {"0"}}, v.Root, snapshot.graph, nil)
+	maxLinksZero, err := parseNoteFilters(url.Values{"max_links": {"0"}}, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parse max_links filter: %v", err)
 	}
 	assertMatch(t, maxLinksZero, notes["Exempt.md"], true)
 
-	broken, err := parseNoteFilters(url.Values{"broken": {"1"}}, v.Root, snapshot.graph, nil)
+	broken, err := parseNoteFilters(url.Values{"broken": {"1"}}, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parse broken filter: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestParseNoteFiltersExprComposesWithFacets(t *testing.T) {
 	})
 
 	params := url.Values{"tag": {"foo"}, "expr": {"status:wip"}}
-	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil)
+	filters, err := parseNoteFilters(params, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -302,7 +302,7 @@ func TestParseNoteFiltersExprComposesWithFacets(t *testing.T) {
 func TestNoteFiltersExprCountsAsNonTextFilter(t *testing.T) {
 	graph := query.BuildGraph(nil)
 
-	exprOnly, err := parseNoteFilters(url.Values{"expr": {"tag:foo"}}, "/vault", graph, nil)
+	exprOnly, err := parseNoteFilters(url.Values{"expr": {"tag:foo"}}, "/vault", graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestNoteFiltersExprCountsAsNonTextFilter(t *testing.T) {
 		t.Fatal("an expression-only request must report non-text filters, or search and graph early-return an empty set")
 	}
 
-	blank, err := parseNoteFilters(url.Values{"expr": {"   "}}, "/vault", graph, nil)
+	blank, err := parseNoteFilters(url.Values{"expr": {"   "}}, "/vault", graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters blank expr: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestNoteFiltersWithoutQueryKeepsExpr(t *testing.T) {
 	filters, err := parseNoteFilters(url.Values{
 		"q":    {"needle"},
 		"expr": {"status:wip"},
-	}, v.Root, snapshot.graph, nil)
+	}, v.Root, snapshot.graph, nil, nil)
 	if err != nil {
 		t.Fatalf("parseNoteFilters: %v", err)
 	}
@@ -351,7 +351,7 @@ func TestNoteFiltersWithoutQueryKeepsExpr(t *testing.T) {
 func TestParseNoteFiltersInvalidExprIsTyped(t *testing.T) {
 	graph := query.BuildGraph(nil)
 
-	_, err := parseNoteFilters(url.Values{"expr": {"statuz:wip"}}, "/vault", graph, nil)
+	_, err := parseNoteFilters(url.Values{"expr": {"statuz:wip"}}, "/vault", graph, nil, nil)
 	if err == nil {
 		t.Fatal("expected an unknown-field error")
 	}
@@ -389,7 +389,7 @@ func assertUnknownFieldPayload(t *testing.T, err error) {
 }
 
 func TestBuildFilterErrorResponseNonExprError(t *testing.T) {
-	_, err := parseNoteFilters(url.Values{"min_backlinks": {"many"}}, "", query.BuildGraph(nil), nil)
+	_, err := parseNoteFilters(url.Values{"min_backlinks": {"many"}}, "", query.BuildGraph(nil), nil, nil)
 	if err == nil {
 		t.Fatal("expected an integer parse error")
 	}

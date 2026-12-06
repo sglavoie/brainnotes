@@ -33,6 +33,9 @@ type graphJSONNodeData struct {
 	IsOrphan          bool   `json:"isOrphan"`
 	IsDeadEnd         bool   `json:"isDeadEnd"`
 	MatchesQuery      bool   `json:"matchesQuery"`
+	// Home marks the configured Home note so the graph can draw it apart and
+	// centre on it. Omitted for every other node.
+	Home bool `json:"home,omitempty"`
 }
 
 type graphJSONEdge struct {
@@ -91,6 +94,20 @@ func buildGraphResponse(snapshot vaultSnapshot, root string, filters noteFilters
 		Nodes: nodes,
 		Edges: edges,
 	}, nil
+}
+
+// markGraphHome flags the node whose key is homeKey. A filtered-out Home is
+// simply absent; nothing is added back.
+func markGraphHome(payload *graphJSON, homeKey string) {
+	if homeKey == "" {
+		return
+	}
+	for i := range payload.Nodes {
+		if payload.Nodes[i].Data.ID == homeKey {
+			payload.Nodes[i].Data.Home = true
+			return
+		}
+	}
 }
 
 func graphNotesByKey(snapshot vaultSnapshot) map[string]*vault.Note {

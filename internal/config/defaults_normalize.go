@@ -48,6 +48,29 @@ func normalizeCaptureInbox(p string) string {
 	return p
 }
 
+// normalizeHomeNote canonicalizes [home].note. Unlike the capture inbox it has
+// no default: empty disables the feature, and a value that escapes the vault is
+// kept as written so validate can refuse it instead of quietly pointing Home at
+// some other note.
+func normalizeHomeNote(p string) string {
+	p = strings.TrimSpace(textnorm.NFC(p))
+	if p == "" {
+		return ""
+	}
+	p = normalizeSlashSeparators(p)
+	p = strings.TrimRight(p, "/")
+	if p == "" {
+		return ""
+	}
+	if !isAbsolutePathLike(p) {
+		p = path.Clean(p)
+	}
+	if p != "." && p != ".." && !strings.EqualFold(path.Ext(p), ".md") {
+		p += ".md"
+	}
+	return p
+}
+
 func normalizeRoutes(routes map[string]string) {
 	for name, dest := range routes {
 		p := normalizeRouteDest(dest)

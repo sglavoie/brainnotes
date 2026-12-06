@@ -122,6 +122,9 @@ func buildQueueFromData(data vaultData, cfg *config.Config, root string, now tim
 	// configured synthesis headings are present but empty. Lower priority than
 	// safety and status findings (priority 80).
 	tasks = append(tasks, hubSynthesisTasks(data.loaded, cfg)...)
+	// Unfiled-notes advisory rule: notes outside the tree home.note reaches.
+	// Off unless home.note is set and resolves.
+	tasks = append(tasks, unfiledTasks(data.loaded, data.graph, cfg, root)...)
 
 	if disabled := disabledRuleSet(cfg); disabled != nil {
 		kept := tasks[:0]

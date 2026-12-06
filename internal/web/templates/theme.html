@@ -86,17 +86,19 @@
   <div class="workspace-navigation">
     {{if and (not readOnly) (ne . "library") (ne . "brief")}}<a class="bn-button new-note-action{{if and (ne . "note") (ne . "editor") (ne . "new") (ne . "threads")}} bn-primary{{end}}" href="/new"{{if eq . "new"}} aria-current="page"{{end}}>New note</a>{{end}}
     <nav class="site-nav" aria-label="Primary">
-      <a href="/" aria-keyshortcuts="g b" title="Go to Brief (g then b)"{{if eq . "brief"}} aria-current="page"{{end}}>Brief</a>
+      {{with homeHref}}<a href="{{.}}" data-nav-home aria-keyshortcuts="g h" title="Go to Home (g then h)"{{if eq $ "home"}} aria-current="page"{{end}}>Home</a>{{end}}
+      <a href="{{briefHref}}" aria-keyshortcuts="g b" title="Go to Brief (g then b)"{{if eq . "brief"}} aria-current="page"{{end}}>Brief</a>
       <a href="/library" aria-keyshortcuts="g l" title="Go to Library (g then l)"{{if eq . "library"}} aria-current="page"{{end}}>Library</a>
       {{if not readOnly}}<a href="/threads" aria-keyshortcuts="g t" title="Go to Threads (g then t)"{{if eq . "threads"}} aria-current="page"{{end}}>Threads</a>{{end}}
       <a href="/pinned" aria-keyshortcuts="g p" title="Go to Pinned (g then p)"{{if eq . "pinned"}} aria-current="page"{{end}}>Pinned</a>
       <a href="/graph" aria-keyshortcuts="g g" title="Go to Graph (g then g)"{{if eq . "graph"}} aria-current="page"{{end}}>Graph</a>
-      <details class="manage-nav"{{if or (eq . "properties") (eq . "health") (eq . "settings") (eq . "sync") (eq . "history")}} open{{end}}>
+      <details class="manage-nav"{{if or (eq . "properties") (eq . "health") (eq . "triage") (eq . "settings") (eq . "sync") (eq . "history")}} open{{end}}>
         <summary>Manage</summary>
         <div class="manage-nav-links">
           <a href="/properties"{{if eq . "properties"}} aria-current="page"{{end}}>Properties</a>
           <a href="/health"{{if eq . "health"}} aria-current="page"{{end}}>Health</a>
           {{if not readOnly}}
+            <a href="/triage"{{if eq . "triage"}} aria-current="page"{{end}}>Triage</a>
             <a href="/settings"{{if eq . "settings"}} aria-current="page"{{end}}>Settings</a>
             <a href="/sync"{{if eq . "sync"}} aria-current="page"{{end}}>Sync</a>
             <a href="/history"{{if eq . "history"}} aria-current="page"{{end}}>History</a>
@@ -117,7 +119,8 @@
 
 {{define "desktopWorkspaceNav"}}
   <nav class="desktop-workspace-nav" aria-label="Main destinations">
-    <a href="/" aria-keyshortcuts="g b" title="Go to Brief (g then b)"{{if eq . "brief"}} aria-current="page"{{end}}>Brief</a>
+    {{with homeHref}}<a href="{{.}}" data-nav-home aria-keyshortcuts="g h" title="Go to Home (g then h)"{{if eq $ "home"}} aria-current="page"{{end}}>Home</a>{{end}}
+    <a href="{{briefHref}}" aria-keyshortcuts="g b" title="Go to Brief (g then b)"{{if eq . "brief"}} aria-current="page"{{end}}>Brief</a>
     <a href="/library" aria-keyshortcuts="g l" title="Go to Library (g then l)"{{if eq . "library"}} aria-current="page"{{end}}>Library</a>
     {{if not readOnly}}<a href="/threads" aria-keyshortcuts="g t" title="Go to Threads (g then t)"{{if eq . "threads"}} aria-current="page"{{end}}>Threads</a>{{end}}
       <a href="/pinned" aria-keyshortcuts="g p" title="Go to Pinned (g then p)"{{if eq . "pinned"}} aria-current="page"{{end}}>Pinned</a>

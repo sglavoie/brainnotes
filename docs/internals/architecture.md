@@ -8,7 +8,7 @@ contracts rather than reproducing ranking, capability or configuration rules.
 Start with the package you are changing. Each link contains its invariants,
 important entry points and the reasons behind its boundaries. For cross-cutting
 rules, read [locking](locking.md), [serving modes](serving-modes.md),
-[web write classes](web-write-classes.md) and [CLI shape](cli-command-shape.md).
+[web write classes](web-write-classes.md), [CLI shape](cli-command-shape.md) and [Home and triage](home-triage.md).
 
 | Package | Responsibility |
 | --- | --- |
@@ -36,6 +36,7 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/web/server.go](packages/web-server-go.md) | Embedded and local static serving |
 | [internal/attachments](../../internal/attachments) | Private staging for uploads that precede their note |
 | [internal/cockpit](packages/cockpit.md) | Daily Fixes queue and review context |
+| [internal/filing](home-triage.md) | Home reachability: hubs, filed and unfiled notes, disconnected hubs |
 | [internal/brief](../../internal/brief) | Daily Brief selection, state and service contracts |
 | [internal/noteops](packages/noteops.md) | Shared note mutation plans and operations |
 | [internal/journal](../../internal/journal) | Undo journal entries, listing, pruning and restore (`bn history`, `bn undo`) |

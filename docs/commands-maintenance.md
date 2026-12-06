@@ -43,10 +43,12 @@ Detected rule kinds:
 | `wip_limit` | more concurrent `wip_statuses` notes than `max_wip` allows |
 | `hub_needs_synthesis` | hub/MOC notes (by `hub_type_values`) with a `hub_empty_headings` heading present but empty |
 | `capture_backlog` | more unprocessed captures under `[capture].heading` in the inbox note than `max_captures` allows; off unless `max_captures` is set |
+| `unfiled_notes` | notes the `[home]` note does not reach through hub links, and hubs it does not reach (one task: "N unfiled notes, M disconnected hubs"); off unless `[home] note` is set and resolves |
 
-The last six kinds are **advisory / triage-only**: they carry no automatic
+The last seven kinds are **advisory / triage-only**: they carry no automatic
 fix and are resolved by editing notes yourself, then marking the task done or
 snoozed. Each is disabled by default until you configure its `[cockpit]` keys
+(`unfiled_notes` reads `[home]` instead; file its notes on the web `/triage` page)
 (an empty gating list, or `sensitive_scan = false`, means the rule is off).
 `sensitive_content` never surfaces a matched value — a task shows only the
 line number and detector category, so secrets are never echoed into the queue,

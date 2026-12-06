@@ -33,9 +33,25 @@ import {
   setLabelMode,
   updateDisplayControls,
   updateZoomMatchesButton,
+  centreOnHome,
   zoomToMatches,
 } from "./graph-controller-visual";
 import { THEME_EVENT } from "./theme";
+
+// The viewport group: fit everything, centre on Home, zoom to matches.
+const bindViewportButtons = (runtime: GraphRuntime): void => {
+  const actions: [HTMLButtonElement | null | undefined, () => void][] = [
+    [runtime.dom.fitButton, () => fitCurrentGraph(runtime)],
+    [runtime.dom.homeButton, () => void centreOnHome(runtime)],
+    [runtime.dom.zoomMatchesButton, () => zoomToMatches(runtime)],
+  ];
+  for (const [button, action] of actions) {
+    if (button instanceof HTMLButtonElement) {
+      button.addEventListener("click", action);
+    }
+  }
+  updateZoomMatchesButton(runtime);
+};
 
 const bindControls = (runtime: GraphRuntime): void => {
   const { canvas, dom } = runtime;
@@ -70,18 +86,7 @@ const bindControls = (runtime: GraphRuntime): void => {
 
   bindDisplayControls(runtime);
 
-  if (dom.fitButton instanceof HTMLButtonElement) {
-    dom.fitButton.addEventListener("click", () => {
-      fitCurrentGraph(runtime);
-    });
-  }
-
-  if (dom.zoomMatchesButton instanceof HTMLButtonElement) {
-    dom.zoomMatchesButton.addEventListener("click", () => {
-      zoomToMatches(runtime);
-    });
-  }
-  updateZoomMatchesButton(runtime);
+  bindViewportButtons(runtime);
 
   if (dom.resetLayoutButton instanceof HTMLButtonElement) {
     dom.resetLayoutButton.addEventListener("click", () => {
@@ -209,6 +214,7 @@ export const initGraph = (): void => {
     collapseInput: getElementByID("graph-collapse-input", HTMLInputElement),
     collapseValue: getElementByID("graph-collapse-value", HTMLElement),
     fitButton: getElementByID("graph-fit-button", HTMLButtonElement),
+    homeButton: getElementByID("graph-home-button", HTMLButtonElement),
     zoomMatchesButton: getElementByID("graph-zoom-matches-button", HTMLButtonElement),
     resetLayoutButton: getElementByID("graph-reset-layout-button", HTMLButtonElement),
     labelModeInputs: queryAllElements(document, 'input[name="graph-label-mode"]', HTMLInputElement),

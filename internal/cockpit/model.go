@@ -47,6 +47,9 @@ const (
 	// RuleHubNeedsSynthesis flags a hub/MOC note that appears to need synthesis
 	// (for example, an empty synthesis heading).
 	RuleHubNeedsSynthesis RuleKind = "hub_needs_synthesis"
+	// RuleUnfiledNotes reports the notes the Home note does not reach through
+	// hub links, and the hubs it does not reach. Off unless home.note is set.
+	RuleUnfiledNotes RuleKind = "unfiled_notes"
 	// RuleAIDailyReview surfaces the optional AI-assisted daily review prompt.
 	RuleAIDailyReview RuleKind = "ai_daily_review"
 )
@@ -54,40 +57,30 @@ const (
 // rulePriority orders rule kinds in the queue. Lower sorts first. Unknown kinds
 // fall to the end so new rules stay visible until they are given a weight.
 func rulePriority(kind RuleKind) int {
-	switch kind {
-	case RuleFrontmatterError:
-		return 10
-	case RuleSensitiveContent:
-		// Safety findings surface near the top, just after unparseable notes.
-		return 15
-	case RuleSchemaViolation:
-		return 20
-	case RuleBrokenTarget:
-		return 30
-	case RuleDuplicateTitle:
-		return 40
-	case RuleCaptureBacklog:
-		return 42
-	case RuleMissingReviewDate:
-		return 44
-	case RuleStaleStatus:
-		return 46
-	case RuleWIPLimit:
-		return 48
-	case RuleOrphanNote:
-		return 50
-	case RuleDeadEndNote:
-		return 60
-	case RuleLongTailValue:
-		return 70
-	case RuleHubNeedsSynthesis:
-		return 80
-	case RuleAIDailyReview:
-		// AI review tasks sort last so mechanical findings are cleared first.
-		return 90
-	default:
-		return 100
+	if weight, ok := rulePriorities[kind]; ok {
+		return weight
 	}
+	return 100
+}
+
+var rulePriorities = map[RuleKind]int{
+	RuleFrontmatterError: 10,
+	// Safety findings surface near the top, just after unparseable notes.
+	RuleSensitiveContent:  15,
+	RuleSchemaViolation:   20,
+	RuleBrokenTarget:      30,
+	RuleDuplicateTitle:    40,
+	RuleCaptureBacklog:    42,
+	RuleMissingReviewDate: 44,
+	RuleStaleStatus:       46,
+	RuleWIPLimit:          48,
+	RuleOrphanNote:        50,
+	RuleUnfiledNotes:      55,
+	RuleDeadEndNote:       60,
+	RuleLongTailValue:     70,
+	RuleHubNeedsSynthesis: 80,
+	// AI review tasks sort last so mechanical findings are cleared first.
+	RuleAIDailyReview: 90,
 }
 
 // ruleTriageOnly reports whether a rule kind only ever produces triage tasks —
