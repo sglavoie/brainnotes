@@ -176,6 +176,13 @@ func (g *Graph) resolveLink(link wikilink.Link) []string {
 	return append([]string(nil), g.NoteKeysByTitle[titleKey]...)
 }
 
+// ResolveLink resolves a parsed wikilink to note keys using the same semantics
+// as graph construction: a folder-qualified target matches its exact path
+// first, then falls back to its title only when that title is unique.
+func (g *Graph) ResolveLink(link wikilink.Link) []string {
+	return g.resolveLink(link)
+}
+
 // ResolveTarget resolves a raw wikilink target to note keys using the same
 // semantics as graph construction.
 func (g *Graph) ResolveTarget(target string) []string {

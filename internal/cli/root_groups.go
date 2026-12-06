@@ -13,7 +13,7 @@ func addRootCommandGroups(root *cobra.Command) {
 	addCommandGroup(root, "maintenance", "Maintain and recover:",
 		NewBackupCmd(), NewCheckpointCmd(), NewDoctorCmd(), NewHistoryCmd(), NewIndexCmd(),
 		NewLintCmd(), NewRepairCmd(), NewRestoreCmd(), NewSchemaCmd(), NewUndoCmd())
-	addCommandGroup(root, "setup", "Setup and browser:", NewInitCmd(), NewConfigCmd(), NewServeCmd())
+	addCommandGroup(root, "setup", "Setup and browser:", NewInitCmd(), NewConfigCmd(), NewServeCmd(), NewLspCmd())
 	root.AddGroup(&cobra.Group{ID: "help", Title: "Help and shell integration:"})
 	root.SetHelpCommandGroupID("help")
 	root.SetCompletionCommandGroupID("help")

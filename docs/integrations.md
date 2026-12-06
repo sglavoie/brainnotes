@@ -102,6 +102,51 @@ absolute path their plain output prints; `search` adds `count` and `matches`.
 
 ## Editor integration
 
+### Language server (`bn lsp`)
+
+`bn lsp` speaks the Language Server Protocol over stdin and stdout. Point an
+editor at it and Markdown notes in the vault get:
+
+| Feature | What it does |
+| --- | --- |
+| Go to definition | Opens the note a `[[Note]]` names, in the body or in frontmatter. `[[Note#Heading]]` lands on the heading, matched the way `![[Note#Heading]]` embeds match it. An ambiguous title offers every candidate. |
+| Find references | Lists every link to the note under the caret's link, or to the current note: a backlinks panel. Unsaved edits count. |
+| Completion | Note titles after `[[` (folder-qualified when a title is shared), headings after `[[Note#`, frontmatter property names on a new line, a property's allowed values (or note titles for a `wikilink` property, or values other notes use) after its colon, and fields and values inside a ```` ```bn-query ```` block. |
+| Hover | A linked note's properties, backlink count and opening lines, or just the section a heading names; a query block's match count and first matches, run as the note page runs it. |
+| Diagnostics | Broken links (with `bn find --broken-links`'s media exemption), links to a heading the note lacks, what `bn lint` reports for the note's frontmatter, and query blocks that would show an error. They follow unsaved edits, and notes created or renamed elsewhere. |
+| Rename | F2 inside a note, or on a link to it, renames the note and rewrites every link: the same operation as `bn rename`, journaled for `bn undo`. |
+| Quick fixes | On a broken link, create the note it names (the browser's broken-link create). On a schema problem `bn repair` can fix, run `bn repair` on the note. Each fix's title names the exact change. |
+
+Its writes are bn's own, never text edits handed to the editor: a rename, a
+created note and a repair go through the same guard, lock, journal and Git
+snapshot as the CLI. Rename and repair are refused while a note they would
+rewrite has unsaved changes in the editor; save, then try again.
+
+The vault is the one `bn` would use from the editor's working directory, or
+the one `--vault` names. The server rereads `brainnotes.toml` when the editor
+reports it changed, and notices notes changed outside the editor within two
+seconds, or at once when the editor watches files.
+
+**VS Code.** The client lives in
+[`editors/vscode`](../editors/vscode/README.md). Build it once with
+`npm install && npx @vscode/vsce package`, then install the `.vsix`. It
+activates in a workspace with `brainnotes.toml` at its root, and closes or
+opens tabs when a rename or a created note changes the files.
+
+**Neovim** (0.11 or later):
+
+```lua
+vim.lsp.config("bn", {
+  cmd = { "bn", "lsp" },
+  filetypes = { "markdown" },
+  root_markers = { "brainnotes.toml" },
+})
+vim.lsp.enable("bn")
+```
+
+Any other editor with an LSP client works the same way: run `bn lsp` for
+Markdown files under a directory holding `brainnotes.toml`.
+
 ### Neovim
 
 ```lua
@@ -123,10 +168,11 @@ vim.keymap.set("n", "<leader>nr", function()
 end)
 ```
 
-### VS Code
+### VS Code tasks
 
-A `.vscode/tasks.json` snippet that can pick a related note, inspect a context
-packet or optional local research brief, and rename the current note:
+The language server covers links, backlinks and renames. For related notes and
+context packets, a `.vscode/tasks.json` snippet can pick a related note, inspect
+a context packet or optional local research brief, and rename the current note:
 
 ```jsonc
 {

@@ -140,31 +140,9 @@ func TestQueryBlock_PageCapsTheNumberOfBlocks(t *testing.T) {
 	}
 }
 
-func TestParseQueryBlock(t *testing.T) {
-	spec := parseQueryBlock("status:wip\nand tag:x\nSort: -modified\nlimit: 500\ntitle: Work\n")
-	if spec.Expr != "status:wip and tag:x" || spec.Sort != "-modified" || spec.Limit != queryBlockMaxLimit || spec.Title != "Work" || spec.Err != "" {
-		t.Fatalf("spec = %+v", spec)
-	}
-	if spec := parseQueryBlock("view: X\nstatus:wip"); spec.Err == "" {
-		t.Fatal("a query and a view together should be refused")
-	}
-}
-
 // A note says "modified desc"; the CLI says "modified:desc" or "-modified".
 // A block accepts all three, and still refuses a key it does not know.
 func TestQueryBlock_SortAcceptsADirectionWord(t *testing.T) {
-	for in, want := range map[string]string{
-		"modified desc": "modified:desc",
-		"title ASC":     "title:asc",
-		"-title":        "-title",
-		"title:desc":    "title:desc",
-		"title":         "title",
-		"made up words": "made up words",
-	} {
-		if got := blockSortSpelling(in); got != want {
-			t.Errorf("blockSortSpelling(%q) = %q, want %q", in, got, want)
-		}
-	}
 	base := queryBlockServer(t, map[string]string{
 		"Home.md":  fence("status:wip\nsort: title desc\ntitle: Work") + "\n" + fence("status:wip\nsort: wibble desc"),
 		"Alpha.md": "---\nstatus: wip\n---\n",

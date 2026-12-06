@@ -1,0 +1,180 @@
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/schema"
+)
+
+// codeAction offers the two fixes the server can make, each titled with the
+// exact change it will write, which is the preview: "create note" names the
+// file it will create, and "repair" lists the values it will change.
+func (s *Server) codeAction(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[codeActionParams](params)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.contextFor(p.TextDocument.URI)
+	if err != nil || c == nil {
+		return nil, err
+	}
+	return c.actionsFor(p.Context.Diagnostics, s.opts.Repair != nil), nil
+}
+
+// actionsFor lists the fixes for the diagnostics in range. One repair covers
+// every repairable property, so it is offered once however many it fixes.
+func (c *docContext) actionsFor(diags []Diagnostic, canRepair bool) []codeAction {
+	actions := []codeAction{}
+	repairOffered := !canRepair
+	for _, d := range diags {
+		var a codeAction
+		var ok bool
+		switch {
+		case d.Code == codeBrokenLink:
+			a, ok = c.createNoteAction(d)
+		case strings.HasPrefix(d.Code, codeSchemaPrefix) && !repairOffered:
+			a, ok = c.repairAction(d)
+			repairOffered = ok
+		}
+		if ok {
+			actions = append(actions, a)
+		}
+	}
+	return actions
+}
+
+func (c *docContext) createNoteAction(d Diagnostic) (codeAction, bool) {
+	var data brokenLinkData
+	if err := json.Unmarshal(d.Data, &data); err != nil || data.Target == "" {
+		return codeAction{}, false
+	}
+	preview, err := noteops.PreviewStubFromBrokenTarget(c.snap.root, c.snap.relPath(c.path), data.Target)
+	if err != nil {
+		return codeAction{}, false
+	}
+	return codeAction{
+		Title:       fmt.Sprintf("Create note %s", preview.Destination.RelPath),
+		Kind:        "quickfix",
+		Diagnostics: []Diagnostic{d},
+		Command: &command{
+			Title: "Create note", Command: commandCreateNote,
+			Arguments: []any{c.doc.uri, data.Target},
+		},
+	}, true
+}
+
+func (c *docContext) repairAction(d Diagnostic) (codeAction, bool) {
+	if c.front == nil {
+		return codeAction{}, false
+	}
+	result := schema.PlanRepairs(c.front, c.snap.cfg.Frontmatter.Properties)
+	if len(result.Actions) == 0 {
+		return codeAction{}, false
+	}
+	changes := make([]string, 0, len(result.Actions))
+	for _, a := range result.Actions {
+		changes = append(changes, fmt.Sprintf("%s: %s -> %s", a.Property,
+			noteops.FormatPreviewValue(a.OldValue), noteops.FormatPreviewValue(a.NewValue)))
+	}
+	return codeAction{
+		Title:       "Repair frontmatter (" + strings.Join(changes, "; ") + ")",
+		Kind:        "quickfix",
+		Diagnostics: []Diagnostic{d},
+		Command: &command{
+			Title: "Repair frontmatter", Command: commandRepair,
+			Arguments: []any{c.doc.uri},
+		},
+	}, true
+}
+
+func (s *Server) executeCommand(ctx context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[executeCommandParams](params)
+	if err != nil {
+		return nil, err
+	}
+	switch p.Command {
+	case commandCreateNote:
+		return nil, s.runCreateNote(p.Arguments)
+	case commandRepair:
+		return nil, s.runRepair(ctx, p.Arguments)
+	}
+	return nil, errorf(codeInvalidParams, "unknown command %q", p.Command)
+}
+
+func stringArgs(args []json.RawMessage, n int) ([]string, error) {
+	if len(args) != n {
+		return nil, errorf(codeInvalidParams, "want %d arguments, got %d", n, len(args))
+	}
+	out := make([]string, n)
+	for i, raw := range args {
+		if err := json.Unmarshal(raw, &out[i]); err != nil {
+			return nil, errorf(codeInvalidParams, "argument %d: %v", i+1, err)
+		}
+	}
+	return out, nil
+}
+
+// runCreateNote creates the note a broken link names, through the writer the
+// browser's broken-link "create" uses.
+func (s *Server) runCreateNote(args []json.RawMessage) error {
+	a, err := stringArgs(args, 2)
+	if err != nil {
+		return err
+	}
+	source, ok := uriToPath(a[0])
+	if !ok {
+		return errorf(codeInvalidParams, "not a file URI: %s", a[0])
+	}
+	rel := relTo(s.ws.root(), s.ws.canonical(source))
+	command := fmt.Sprintf("%s create %q from %q", s.opts.Command, a[1], rel)
+	result, err := noteops.CreateStubFromBrokenTarget(s.ws.root(), rel, a[1], noteops.WithCreateCommand(command))
+	s.afterWrite()
+	if err != nil {
+		return writeFailure(err)
+	}
+	if err := s.out.notify("bn/noteCreated", noteCreatedParams{URI: pathToURI(result.Destination.AbsPath)}); err != nil {
+		s.logf("lsp: notify create: %v", err)
+	}
+	s.showMessage(messageInfo, "Created "+result.Destination.RelPath)
+	return nil
+}
+
+// runRepair runs `bn repair` on one note. It refuses while the note has
+// unsaved changes: repair rewrites the file on disk, and the editor's buffer
+// would then disagree with it.
+func (s *Server) runRepair(ctx context.Context, args []json.RawMessage) error {
+	if s.opts.Repair == nil {
+		return errorf(codeRequestFailed, "repair is not available")
+	}
+	a, err := stringArgs(args, 1)
+	if err != nil {
+		return err
+	}
+	path, ok := uriToPath(a[0])
+	if !ok {
+		return errorf(codeInvalidParams, "not a file URI: %s", a[0])
+	}
+	if doc := s.docs.byFilePath(path); doc != nil {
+		if onDisk, err := os.ReadFile(path); err != nil || string(onDisk) != doc.text {
+			return errorf(codeRequestFailed, "save %s before repairing it", noteTitle(path))
+		}
+	}
+	output, err := s.opts.Repair(ctx, relTo(s.ws.root(), s.ws.canonical(path)))
+	s.afterWrite()
+	if err != nil {
+		return writeFailure(err)
+	}
+	if summary := strings.TrimSpace(output); summary != "" {
+		s.showMessage(messageInfo, summary)
+	}
+	return nil
+}
+
+func relTo(root, path string) string {
+	return (&snapshot{root: root}).relPath(path)
+}

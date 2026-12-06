@@ -1,0 +1,132 @@
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path"
+	"sort"
+	"strings"
+)
+
+// completion offers, by where the caret is:
+//   - inside a `bn-query` block: query fields and their values;
+//   - after an unclosed `[[`: note titles, or a note's headings after `#`;
+//   - in the frontmatter: property names, then a property's values.
+func (s *Server) completion(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[textDocumentPositionParams](params)
+	if err != nil {
+		return nil, err
+	}
+	c, err := s.contextFor(p.TextDocument.URI)
+	if err != nil || c == nil {
+		return nil, err
+	}
+	offset := c.li.offset(p.Position)
+	items := c.completionsAt(offset)
+	if items == nil {
+		return nil, nil
+	}
+	return completionList{Items: items}, nil
+}
+
+func (c *docContext) completionsAt(offset int) []CompletionItem {
+	for _, f := range queryFences(c.text, c.layout.bodyStart) {
+		if f.inContent(offset) {
+			return c.queryCompletions(offset)
+		}
+	}
+	if open, ok := openLinkStart(c.text, offset); ok {
+		return c.linkCompletions(open, offset)
+	}
+	if c.inFrontmatter(offset) {
+		return c.frontmatterCompletions(offset)
+	}
+	return nil
+}
+
+// openLinkStart returns the offset just after the `[[` the caret is typing
+// inside of, on the same line, with no `]]` closing it before the caret.
+func openLinkStart(text string, offset int) (int, bool) {
+	lineStart := strings.LastIndexByte(text[:offset], '\n') + 1
+	before := text[lineStart:offset]
+	open := strings.LastIndex(before, "[[")
+	if open < 0 || strings.Contains(before[open:], "]]") {
+		return 0, false
+	}
+	return lineStart + open + 2, true
+}
+
+// linkCompletions offers note titles, or after `#` the target's headings. The
+// edit replaces what has been typed since `[[` and closes the link when it is
+// not closed already.
+func (c *docContext) linkCompletions(start, offset int) []CompletionItem {
+	typed := c.text[start:offset]
+	closing := "]]"
+	if strings.HasPrefix(c.text[offset:], "]]") || strings.HasPrefix(c.text[offset:], "|") {
+		closing = ""
+	}
+	if hash := strings.IndexByte(typed, '#'); hash >= 0 {
+		return c.headingCompletions(typed[:hash], start+hash+1, offset, closing)
+	}
+	if strings.Contains(typed, "|") {
+		return nil // typing an alias: nothing to suggest
+	}
+	r := c.li.rangeOf(start, offset)
+	return c.snap.titleItems(r, closing)
+}
+
+// titleItems lists every note as a link target. A title two notes share is
+// offered folder-qualified, which is the spelling that resolves to one note.
+func (s *snapshot) titleItems(r Range, closing string) []CompletionItem {
+	keys := make([]string, 0, len(s.graph.Titles))
+	for key := range s.graph.Titles {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	items := make([]CompletionItem, 0, len(keys))
+	for _, key := range keys {
+		title := s.title(key)
+		target := title
+		if s.titleAmbiguous(title) {
+			target = strings.TrimSuffix(s.relPath(s.graph.PathsByTitle[key]), path.Ext(s.graph.PathsByTitle[key]))
+		}
+		items = append(items, CompletionItem{
+			Label:      title,
+			Kind:       completionKindFile,
+			Detail:     s.relPath(s.graph.PathsByTitle[key]),
+			FilterText: target,
+			TextEdit:   &textEdit{Range: r, NewText: target + closing},
+		})
+	}
+	return items
+}
+
+// titleAmbiguous reports whether a bare link to title would resolve to more
+// than one note.
+func (s *snapshot) titleAmbiguous(title string) bool {
+	return len(s.graph.ResolveTarget(title)) > 1
+}
+
+func (c *docContext) headingCompletions(target string, start, offset int, closing string) []CompletionItem {
+	link, ok := linkFor(target)
+	if !ok {
+		return nil
+	}
+	paths := c.snap.resolve(link)
+	if len(paths) != 1 {
+		return nil
+	}
+	r := c.li.rangeOf(start, offset)
+	var items []CompletionItem
+	for i, h := range c.snap.headings(paths[0]) {
+		items = append(items, CompletionItem{
+			Label:    h.Text,
+			Kind:     completionKindReference,
+			Detail:   strings.Repeat("#", h.Level),
+			SortText: fmt.Sprintf("%05d", i),
+			TextEdit: &textEdit{Range: r, NewText: h.Text + closing},
+		})
+	}
+	return items
+}

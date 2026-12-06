@@ -1,0 +1,45 @@
+{
+  "name": "brainnotes",
+  "displayName": "Brain Notes",
+  "description": "Wikilinks, backlinks, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "version": "0.1.0",
+  "publisher": "sglavoie",
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sglavoie/brainnotes"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Programming Languages", "Linters"],
+  "activationEvents": ["workspaceContains:brainnotes.toml"],
+  "main": "./extension.js",
+  "contributes": {
+    "configuration": {
+      "title": "Brain Notes",
+      "properties": {
+        "brainnotes.path": {
+          "type": "string",
+          "default": "bn",
+          "description": "The bn executable that runs the language server."
+        },
+        "brainnotes.vault": {
+          "type": "string",
+          "default": "",
+          "description": "Vault root to pass as --vault. Empty uses the first workspace folder."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "brainnotes.restartServer",
+        "title": "Brain Notes: Restart Language Server"
+      }
+    ]
+  },
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  }
+}

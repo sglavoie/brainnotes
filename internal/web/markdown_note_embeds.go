@@ -5,15 +5,12 @@ import (
 	"fmt"
 	"html"
 	"html/template"
-	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/sglavoie/brainnotes/internal/mdsection"
 	"github.com/sglavoie/brainnotes/internal/query"
-	"github.com/sglavoie/brainnotes/internal/textnorm"
 	"github.com/sglavoie/brainnotes/internal/vault"
-	bnwikilink "github.com/sglavoie/brainnotes/internal/wikilink"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
@@ -277,7 +274,7 @@ func (s *noteEmbedSession) load(graph *query.Graph, key, fragment string) (noteE
 	}
 	target := noteEmbedTarget{key: key, revision: note.SourceHash(), title: noteEmbedTitle(graph, note, key), body: body}
 	if strings.TrimSpace(fragment) != "" {
-		section, heading, ok := markdownSection(body, fragment)
+		section, heading, ok := mdsection.Section(body, fragment)
 		if !ok {
 			return noteEmbedTarget{}, "This note has no heading by that name.", nil
 		}
@@ -317,7 +314,7 @@ func writeNoteEmbed(w util.BufWriter, n *noteEmbedNode, target noteEmbedTarget, 
 	href := target.path
 	if target.heading != "" {
 		label += " › " + target.heading
-		href = notePathWithFragment(target.path, headingSlug(target.heading))
+		href = notePathWithFragment(target.path, mdsection.Slug(target.heading))
 	}
 	lines := strings.Count(strings.TrimRight(target.body, "\n"), "\n") + 1
 	long := lines > noteEmbedFoldLines
@@ -400,63 +397,4 @@ func noteEmbedFootnotePrefix(node ast.Node) []byte {
 		}
 	}
 	return nil
-}
-
-var atxHeadingLine = regexp.MustCompile(`^ {0,3}(#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*\r?$`)
-
-// markdownSection returns the body under the first ATX heading, outside fenced
-// code, whose text matches fragment, up to the next heading of the same or a
-// higher level. The heading line itself is left out: the embed's header names
-// it. Matching ignores case and surrounding space, and also accepts the
-// heading's slug, so `#Key ideas` and `#key-ideas` both find `## Key ideas`.
-func markdownSection(body, fragment string) (section, heading string, ok bool) {
-	want := sectionKey(fragment)
-	lines := strings.SplitAfter(body, "\n")
-	start, level := -1, 0
-	var fence bnwikilink.FenceScanner
-	for i, line := range lines {
-		if fence.Line(line) {
-			continue
-		}
-		m := atxHeadingLine.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
-		if m == nil {
-			continue
-		}
-		if start >= 0 && len(m[1]) <= level {
-			return strings.Join(lines[start:i], ""), heading, true
-		}
-		if start < 0 && headingMatches(m[2], want) {
-			start, level, heading = i+1, len(m[1]), strings.TrimSpace(m[2])
-		}
-	}
-	if start < 0 {
-		return "", "", false
-	}
-	return strings.Join(lines[start:], ""), heading, true
-}
-
-func headingMatches(text, want string) bool {
-	if want == "" {
-		return false
-	}
-	return sectionKey(text) == want || headingSlug(text) == want
-}
-
-func sectionKey(s string) string {
-	return strings.ToLower(strings.Join(strings.Fields(textnorm.NFC(s)), " "))
-}
-
-// headingSlug approximates goldmark's auto heading id for a plain heading, so
-// an embed header can link to the section on the target's page.
-func headingSlug(heading string) string {
-	md := goldmark.New(goldmark.WithParserOptions(parser.WithAutoHeadingID()))
-	doc := md.Parser().Parse(text.NewReader([]byte("# " + strings.TrimSpace(heading))))
-	if h := doc.FirstChild(); h != nil {
-		if id, ok := h.AttributeString("id"); ok {
-			if b, ok := id.([]byte); ok {
-				return string(b)
-			}
-		}
-	}
-	return url.PathEscape(strings.ToLower(heading))
 }

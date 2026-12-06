@@ -241,30 +241,6 @@ func TestNoteEmbed_EscapesTitlesAndKeepsRawHTMLOut(t *testing.T) {
 	}
 }
 
-func TestMarkdownSection(t *testing.T) {
-	t.Parallel()
-	body := "# Top\nintro\n## A ##\na1\n### A.1\na2\n## B\nb\n"
-	cases := []struct {
-		fragment, section, heading string
-		ok                         bool
-	}{
-		{"A", "a1\n### A.1\na2\n", "A", true},
-		{"  a  ", "a1\n### A.1\na2\n", "A", true},
-		{"A.1", "a2\n", "A.1", true},
-		{"B", "b\n", "B", true},
-		{"Top", "intro\n## A ##\na1\n### A.1\na2\n## B\nb\n", "Top", true},
-		{"Nope", "", "", false},
-		{"", "", "", false},
-	}
-	for _, tc := range cases {
-		section, heading, ok := markdownSection(body, tc.fragment)
-		if section != tc.section || heading != tc.heading || ok != tc.ok {
-			t.Fatalf("markdownSection(%q) = %q, %q, %v; want %q, %q, %v",
-				tc.fragment, section, heading, ok, tc.section, tc.heading, tc.ok)
-		}
-	}
-}
-
 func TestNoteEmbed_LongBodiesFoldBehindShowAll(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("line\n\n", noteEmbedFoldLines)

@@ -3,6 +3,7 @@
 Contract for the configurable Home note, the filing index behind `filed:` and
 `hub:`, live `bn-query` blocks, and the `/triage` writers. Read it before
 changing `internal/filing`, `internal/queryexpr/filing_terms.go`,
+`internal/queryblock`,
 `internal/web/{filing_api,inbox_split_api,triage_page,query_blocks,markdown_query_blocks}.go`,
 `internal/noteops/capture_split.go` or `internal/cockpit/unfiled.go`.
 
@@ -52,7 +53,11 @@ nothing for either field, the CLI prints a one-line note to stderr, and
 
 A fenced block whose info string is `bn-query` renders as a live list in the
 note page (`markdown_query_blocks.go`, transformer priority 95, top level
-only). Option lines `sort:`, `limit:`, `title:` and `view:` are read first;
+only). Parsing a block, compiling its query or view and selecting its notes
+live in `internal/queryblock`, which `bn lsp` also calls for its query-block
+diagnostics and hover, so a block that fails or matches on the page fails or
+matches the same way in the editor. The page-level limits below stay in
+`internal/web`. Option lines `sort:`, `limit:`, `title:` and `view:` are read first;
 every other line is the expression. A block names a query or a saved view,
 never both. Limits: 50 rows by default, 200 at most, 16 blocks per page and a
 2 s budget per page; past the budget a block renders its error state. Relevance

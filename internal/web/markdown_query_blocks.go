@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sglavoie/brainnotes/internal/queryblock"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
@@ -25,32 +26,18 @@ import (
 // Like note embeds, every limit is a refusal shown in place: a bad or
 // over-budget block never breaks the page around it.
 const (
-	queryBlockInfo = "bn-query"
+	queryBlockInfo = queryblock.Info
 	// queryBlockMaxPerPage bounds how many blocks one page runs.
 	queryBlockMaxPerPage = 16
 	// queryBlockPageBudget bounds the time every block on one page may spend
 	// selecting notes, together.
 	queryBlockPageBudget = 2 * time.Second
-	// queryBlockDefaultLimit and queryBlockMaxLimit bound the listed notes.
-	queryBlockDefaultLimit = 50
-	queryBlockMaxLimit     = 200
 )
 
 var (
 	kindQueryBlock   = ast.NewNodeKind("QueryBlock")
 	queryBlockCtxKey = parser.NewContextKey()
 )
-
-// queryBlockSpec is one parsed block.
-type queryBlockSpec struct {
-	Expr  string
-	View  string
-	Sort  string
-	Title string
-	Limit int
-	// Err is a parse failure reported in place of a result.
-	Err string
-}
 
 // queryBlockItem is one listed note.
 type queryBlockItem struct {
@@ -69,7 +56,7 @@ type queryBlockResult struct {
 
 // queryBlockRunner executes one block. The server supplies it; the renderer
 // knows nothing about configuration, saved views or the filing index.
-type queryBlockRunner func(ctx context.Context, spec queryBlockSpec) queryBlockResult
+type queryBlockRunner func(ctx context.Context, spec queryblock.Spec) queryBlockResult
 
 // queryBlockSession is the per-page state: the runner, the remaining block
 // budget, and the shared deadline.
@@ -94,7 +81,7 @@ func (s *queryBlockSession) close() {
 // queryBlockNode replaces a `bn-query` fenced code block.
 type queryBlockNode struct {
 	ast.BaseBlock
-	spec    queryBlockSpec
+	spec    queryblock.Spec
 	session *queryBlockSession
 }
 
@@ -131,7 +118,7 @@ func (queryBlockTransformer) Transform(doc *ast.Document, reader text.Reader, pc
 			seg := lines.At(i)
 			body.Write(seg.Value(source))
 		}
-		node := &queryBlockNode{spec: parseQueryBlock(body.String()), session: session}
+		node := &queryBlockNode{spec: queryblock.Parse(body.String()), session: session}
 		if fence.Info != nil {
 			start := fence.Info.Segment.Start
 			node.Lines().Append(text.NewSegment(start, start))
@@ -139,87 +126,6 @@ func (queryBlockTransformer) Transform(doc *ast.Document, reader text.Reader, pc
 		parent := fence.Parent()
 		parent.ReplaceChild(parent, fence, node)
 	}
-}
-
-// parseQueryBlock reads a block body. Lines spelled `sort:`, `limit:`,
-// `title:` or `view:` are options; every other non-blank line is part of the
-// query expression, joined with spaces.
-func parseQueryBlock(body string) queryBlockSpec {
-	spec := queryBlockSpec{Limit: queryBlockDefaultLimit}
-	var exprLines []string
-	for _, raw := range strings.Split(body, "\n") {
-		line := strings.TrimSpace(raw)
-		if line == "" {
-			continue
-		}
-		if key, value, isOption := queryBlockOption(line); isOption {
-			spec.applyOption(key, value)
-			continue
-		}
-		exprLines = append(exprLines, line)
-	}
-	spec.Expr = strings.Join(exprLines, " ")
-	spec.checkQuery()
-	return spec
-}
-
-// applyOption records one option line on spec.
-func (spec *queryBlockSpec) applyOption(key, value string) {
-	switch key {
-	case "sort":
-		spec.Sort = blockSortSpelling(value)
-	case "title":
-		spec.Title = value
-	case "view":
-		spec.View = value
-	case "limit":
-		n, err := strconv.Atoi(value)
-		if err != nil || n < 1 {
-			spec.Err = fmt.Sprintf("limit must be a whole number from 1 to %d, got %q", queryBlockMaxLimit, value)
-			return
-		}
-		spec.Limit = min(n, queryBlockMaxLimit)
-	}
-}
-
-// blockSortSpelling accepts the spelling a person writes in a note,
-// "modified desc", beside the CLI's "modified:desc" and "-modified": a trailing
-// word asc or desc becomes the colon suffix ParseSort reads.
-func blockSortSpelling(value string) string {
-	fields := strings.Fields(value)
-	if len(fields) == 2 {
-		switch strings.ToLower(fields[1]) {
-		case "asc", "desc", "ascending", "descending":
-			return fields[0] + ":" + strings.ToLower(fields[1])
-		}
-	}
-	return value
-}
-
-// checkQuery refuses a block with neither a query nor a view, or with both.
-func (spec *queryBlockSpec) checkQuery() {
-	if spec.Err != "" {
-		return
-	}
-	switch {
-	case spec.Expr == "" && spec.View == "":
-		spec.Err = "this block has no query: write an expression, or view: followed by a saved view's name"
-	case spec.Expr != "" && spec.View != "":
-		spec.Err = "write either a query or view:, not both"
-	}
-}
-
-func queryBlockOption(line string) (key, value string, ok bool) {
-	colon := strings.IndexByte(line, ':')
-	if colon <= 0 {
-		return "", "", false
-	}
-	key = strings.ToLower(strings.TrimSpace(line[:colon]))
-	switch key {
-	case "sort", "limit", "title", "view":
-		return key, strings.TrimSpace(line[colon+1:]), true
-	}
-	return "", "", false
 }
 
 // queryBlockRenderer writes a queryBlockNode.
@@ -239,7 +145,7 @@ func (queryBlockRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer)
 	})
 }
 
-func (s *queryBlockSession) execute(spec queryBlockSpec) queryBlockResult {
+func (s *queryBlockSession) execute(spec queryblock.Spec) queryBlockResult {
 	if spec.Err != "" {
 		return queryBlockResult{Err: spec.Err}
 	}
@@ -257,7 +163,7 @@ func (s *queryBlockSession) execute(spec queryBlockSpec) queryBlockResult {
 	return result
 }
 
-func queryBlockLabel(spec queryBlockSpec) string {
+func queryBlockLabel(spec queryblock.Spec) string {
 	switch {
 	case spec.Title != "":
 		return spec.Title

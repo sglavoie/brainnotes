@@ -1,0 +1,115 @@
+package lsp
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"strings"
+
+	"github.com/sglavoie/brainnotes/internal/buildinfo"
+)
+
+// Command identifiers the server executes through workspace/executeCommand.
+const (
+	commandCreateNote = "bn.createNote"
+	commandRepair     = "bn.repairNote"
+)
+
+func (s *Server) initialize(context.Context, json.RawMessage) (any, error) {
+	s.initialized = true
+	commands := []string{commandCreateNote}
+	if s.opts.Repair != nil {
+		commands = append(commands, commandRepair)
+	}
+	return map[string]any{
+		"capabilities": map[string]any{
+			"textDocumentSync": map[string]any{
+				"openClose": true,
+				"change":    1, // full text on every change
+				"save":      map[string]any{"includeText": false},
+			},
+			"definitionProvider": true,
+			"referencesProvider": true,
+			"hoverProvider":      true,
+			"completionProvider": map[string]any{
+				"triggerCharacters": []string{"[", "#", ":"},
+			},
+			"renameProvider":         map[string]any{"prepareProvider": true},
+			"codeActionProvider":     map[string]any{"codeActionKinds": []string{"quickfix"}},
+			"executeCommandProvider": map[string]any{"commands": commands},
+		},
+		"serverInfo": map[string]any{"name": "bn", "version": buildinfo.ID()},
+	}, nil
+}
+
+func (s *Server) didOpen(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[didOpenParams](params)
+	if err != nil {
+		return nil, err
+	}
+	if doc := s.docs.open(p.TextDocument.URI, p.TextDocument.Version, p.TextDocument.Text); doc != nil {
+		s.publishDiagnostics(doc)
+	}
+	return nil, nil
+}
+
+func (s *Server) didChange(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[didChangeParams](params)
+	if err != nil {
+		return nil, err
+	}
+	if doc := s.docs.change(p.TextDocument.URI, p.TextDocument.Version, p.ContentChanges); doc != nil {
+		s.publishAll()
+	}
+	return nil, nil
+}
+
+func (s *Server) didClose(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[didCloseParams](params)
+	if err != nil {
+		return nil, err
+	}
+	s.docs.close(p.TextDocument.URI)
+	// A closed note's diagnostics belong to the editor's problem list only
+	// while it is open.
+	return nil, s.out.notify("textDocument/publishDiagnostics",
+		publishDiagnosticsParams{URI: p.TextDocument.URI, Diagnostics: []Diagnostic{}})
+}
+
+func (s *Server) didSave(context.Context, json.RawMessage) (any, error) {
+	s.ws.invalidate()
+	s.publishAll()
+	return nil, nil
+}
+
+// didChangeWatchedFiles reloads the vault, and the configuration when a
+// configuration layer changed, then refreshes every open note's diagnostics:
+// a note created or renamed elsewhere can fix or break a link in any of them.
+func (s *Server) didChangeWatchedFiles(_ context.Context, params json.RawMessage) (any, error) {
+	p, err := decode[didChangeWatchedFilesParams](params)
+	if err != nil {
+		return nil, err
+	}
+	s.ws.invalidate()
+	for _, change := range p.Changes {
+		path, ok := uriToPath(change.URI)
+		if ok && isConfigFile(s.ws.root(), path) {
+			if err := s.ws.reloadConfig(); err != nil {
+				s.showMessage(messageWarning, "bn: brainnotes.toml did not load, keeping the previous configuration: "+err.Error())
+			}
+			break
+		}
+	}
+	s.publishAll()
+	return nil, nil
+}
+
+// isConfigFile reports whether path is one of the vault's configuration
+// layers: a .toml file at the vault root or directly in .bnotes/.
+func isConfigFile(root, path string) bool {
+	if !strings.EqualFold(filepath.Ext(path), ".toml") {
+		return false
+	}
+	dir := filepath.Dir(path)
+	return dir == root || dir == filepath.Join(root, ".bnotes")
+}

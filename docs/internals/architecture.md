@@ -24,12 +24,15 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/frontmatter](packages/frontmatter.md) | Ordered YAML frontmatter parsing and rewriting |
 | [internal/schema](../../internal/schema) | Property schema checks and repair planning (`bn lint`, `bn repair`) |
 | [internal/wikilink](packages/wikilink.md) | Wikilink parsing and rewriting |
+| [internal/mdsection](../../internal/mdsection) | ATX headings and the section a `[[Note#Heading]]` fragment names, shared by embeds and `bn lsp` |
 | [internal/query](packages/query.md) | Composable note predicates |
 | [internal/queryexpr](packages/queryexpr.md) | Shared query expression language |
+| [internal/queryblock](home-triage.md#query-blocks) | `bn-query` block parsing, planning and selection, shared by the note page and `bn lsp` |
 | [internal/recall](packages/recall.md) | Explainable ranking and context packets |
 | [internal/agent](packages/agent.md) | Configured argv process execution |
 | [internal/template](packages/template.md) | Note template discovery and rendering |
 | [internal/editor](../../internal/editor) | Editor command resolution and line targeting |
+| [internal/lsp](packages/lsp.md) | Language server behind `bn lsp`: editor reads over a snapshot, writes through `noteops` and `bn repair` |
 | [internal/web](packages/web.md) | HTTP handlers and write boundaries |
 | [internal/web/static_src](packages/web-static_src.md) | Browser controllers and entry bundles |
 | [internal/web/static_src/css](packages/web-static_src-css.md) | Stylesheet source and generation |
