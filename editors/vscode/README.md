@@ -15,16 +15,26 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
 - **Inlay hints** for links spelled in another case, ambiguous links and query block counts.
 - **Call hierarchy** as a hub tree: who links here and where this links, Home and hubs first.
 - **Problems** for broken links, missing headings, schema violations, failing query blocks,
-  embeds the browser would show as a link, duplicate and near-duplicate titles, and unfiled (or orphan) notes.
-- **Rename** (F2) a note, or a heading, and every link to it; renames in the file explorer
+  embeds the browser would show as a link, duplicate and near-duplicate titles, unfiled (or orphan) notes,
+  and the Daily Fixes rules (dead ends, long-tail values, review dates, WIP limit, …); hints on unlinked mentions.
+- **Semantic highlighting** of links by what they name, broken ones struck through, and
+  **expand selection** from a link to its section and note.
+- **Media**: embedded files are completed by vault path, previewed on hover, clickable, and
+  reported (with a fix) when no file is at that path.
+- **Rename** (F2) a note, or a heading, and every link to it; F2 on a frontmatter key or value
+  renames it across the vault; renames in the file explorer
   update links too. All journaled for `bn undo`.
 - **Quick fixes**: create a missing note, retarget a broken link to a close title, spell a
   title exactly, file an unfiled note under a suggested hub, add a missing required property,
-  repair frontmatter, extract a selection into a new note, set an allowed value, pin the note.
-- **Sidebar views**: Related (mark Useful, Later or Dismiss), Unfiled (File under hub…) and
-  today's Brief.
+  repair frontmatter, extract a selection into a new note, set an allowed value, pin the note,
+  link an unlinked mention, and act on a Daily Fixes finding (exempt a dead end, clean a long-tail
+  value, mark done, snooze).
+- **Sidebar views**: Related (mark Useful, Later or Dismiss), Unlinked Mentions, Unfiled
+  (File under hub…) and today's Brief.
 - **Commands**: New Note from Template…, Set Property…, Extract Selection to Note…, Pin Note,
-  File Under Hub….
+  File Under Hub…, Undo a Change… (pick an entry, review what it restores, confirm), Show
+  Unlinked Mentions, Capture to Inbox, Move Note to Folder…, Collect Selection into Thread…,
+  Show Context Packet and Search Note Text….
 
 See [docs/integrations.md](../../docs/integrations.md) for what each feature reads and writes.
 
@@ -35,7 +45,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.2.0.vsix
+code --install-extension brainnotes-0.3.0.vsix
 ```
 
 ## Settings

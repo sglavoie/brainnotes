@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/sglavoie/brainnotes/internal/cli"
+	"github.com/sglavoie/brainnotes/internal/cockpit"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/vault"
 )
 
 // lspMutations are the language server's three writes, driven through
@@ -183,6 +185,151 @@ func lspEditorMutations() []mutation {
 			overHTTP: true,
 		},
 	}
+}
+
+// lspAdviceMutations are the writes behind the unlinked-mention, cockpit
+// hygiene and undo features.
+func lspAdviceMutations() []mutation {
+	return []mutation{
+		{
+			name: "lsp/link-mention",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"Linker.md": "We discuss gamma here.\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return runLSP(t, h, "Linker.md", "workspace/executeCommand", map[string]any{
+					"command": "bn.linkMention", "arguments": []any{map[string]any{
+						"uri":   lspURI(h, "Linker.md"),
+						"range": map[string]any{"start": map[string]any{"line": 0, "character": 11}, "end": map[string]any{"line": 0, "character": 16}},
+						"text":  "gamma", "link": "[[Gamma|gamma]]",
+					}},
+				})
+			},
+			touches: []string{"Linker.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/cockpit-exempt-dead-end",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCockpit(t, h, cockpit.RuleDeadEndNote, "Notes/Gamma.md", "exempt_dead_end")
+			},
+			touches: []string{"Notes/Gamma.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/cockpit-clean-long-tail",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{
+					"T1.md": "---\ntopic: common\n---\nT\n", "T2.md": "---\ntopic: common\n---\nT\n",
+					"T3.md": "---\ntopic: common\n---\nT\n", "T4.md": "---\ntopic: rare\n---\nT\n",
+				})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCockpit(t, h, cockpit.RuleLongTailValue, "T4.md", "clean_long_tail")
+			},
+			touches: []string{"T4.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/cockpit-mark-done",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCockpit(t, h, cockpit.RuleDeadEndNote, "Notes/Gamma.md", "mark_done")
+			},
+			touches: []string{".bnotes/cockpit.json"}, overHTTP: true,
+		},
+		{
+			name: "lsp/undo",
+			prepare: func(t *testing.T, h *harness) any {
+				result, err := noteops.SetFrontmatter(h.root, "Alpha.md", statusMutations(t, h, "done"),
+					&h.cfg.Frontmatter, noteops.WithFrontmatterCommand("bn set Alpha.md status=done"))
+				if err != nil || result.Journal == nil {
+					t.Fatalf("prepare an entry to undo: %v", err)
+				}
+				return result.Journal.ID
+			},
+			apply: func(t *testing.T, h *harness, state any) error {
+				return lspCommand(t, h, "bn.undo", map[string]any{"entryId": state.(string)})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+	}
+}
+
+// lspCLIMutations are the writes the language server delegates to the CLI
+// (property renames, capture, move) or makes through noteops (threads).
+func lspCLIMutations() []mutation {
+	areaAlpha := func(t *testing.T, h *harness) any {
+		commitFiles(h, map[string]string{"Alpha.md": "---\nstatus: draft\ntitle: Alpha\narea: work\n---\n\nAlpha body.\n"})
+		return nil
+	}
+	renameAt := func(character int, newName string) func(t *testing.T, h *harness, _ any) error {
+		return func(t *testing.T, h *harness, _ any) error {
+			params := lspPosition(h, "Alpha.md", 3, character)
+			params["newName"] = newName
+			return runLSP(t, h, "Alpha.md", "textDocument/rename", params)
+		}
+	}
+	return []mutation{
+		{name: "lsp/rename-key", prepare: areaAlpha, apply: renameAt(1, "areas"), touches: []string{"Alpha.md"}, journaled: true, overHTTP: true},
+		{name: "lsp/replace-value", prepare: areaAlpha, apply: renameAt(8, "home"), touches: []string{"Alpha.md"}, journaled: true, overHTTP: true},
+		{
+			name: "lsp/capture",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.capture", map[string]any{"text": "an editor thought"})
+			},
+			touches: []string{"Inbox.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/move",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return runLSP(t, h, "Notes/Gamma.md", "workspace/executeCommand", map[string]any{
+					"command": "bn.moveNote", "arguments": []any{map[string]any{"uri": lspURI(h, "Notes/Gamma.md"), "folder": "Archive"}},
+				})
+			},
+			touches: []string{"Notes/Gamma.md", "Archive/Gamma.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/add-to-thread",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"Question.md": "# Question\n\n<!-- bn:thread:v1 -->\n\n<!-- bn:thread:end -->\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.addToThread", map[string]any{
+					"uri":    lspURI(h, "Alpha.md"),
+					"range":  map[string]any{"start": map[string]any{"line": 5, "character": 0}, "end": map[string]any{"line": 5, "character": 10}},
+					"thread": lspURI(h, "Question.md"), "group": "Evidence",
+				})
+			},
+			touches: []string{"Question.md"}, journaled: true, overHTTP: true,
+		},
+	}
+}
+
+// lspCockpit runs one cockpit action through bn lsp on the task of kind that
+// names rel, as the server's queue (the cockpit's own) identifies it.
+func lspCockpit(t *testing.T, h *harness, kind cockpit.RuleKind, rel, action string) error {
+	t.Helper()
+	v, err := vault.Open(h.cfg)
+	if err != nil {
+		t.Fatalf("open vault: %v", err)
+	}
+	queue, err := cockpit.BuildQueue(v, h.cfg)
+	if err != nil {
+		t.Fatalf("build cockpit queue: %v", err)
+	}
+	for _, task := range queue.Tasks {
+		for _, a := range task.Affected {
+			if task.Kind == kind && a.RelPath == rel {
+				return runLSP(t, h, rel, "workspace/executeCommand", map[string]any{
+					"command": "bn.cockpitTask", "arguments": []any{map[string]any{
+						"uri": lspURI(h, rel), "taskId": task.ID, "action": action,
+					}},
+				})
+			}
+		}
+	}
+	t.Fatalf("no %s task names %s", kind, rel)
+	return nil
 }
 
 func lspURI(h *harness, rel string) string {

@@ -43,7 +43,10 @@ type Server struct {
 	handlers map[string]handler
 
 	initialized bool
-	shutdown    bool
+	// pull is the client's pull-diagnostics support (see pulldiag.go).
+	pull       pullMode
+	requestSeq int
+	shutdown   bool
 }
 
 // NewServer opens the vault and prepares a session. Nothing is read from the
@@ -60,6 +63,7 @@ func NewServer(opts Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{opts: opts, docs: newDocuments(), ws: ws}
+	ws.logf = s.logf
 	s.handlers = s.routes()
 	return s, nil
 }
@@ -101,6 +105,16 @@ func (s *Server) routes() map[string]handler {
 		"bn/brief":                          s.handleBrief,
 		"bn/filingSuggestions":              s.handleFilingSuggestions,
 		"bn/templates":                      s.handleTemplates,
+		"bn/mentions":                       s.handleMentions,
+		"bn/history":                        s.handleHistory,
+		"bn/undoPreview":                    s.handleUndoPreview,
+		"textDocument/diagnostic":           s.handleDocumentDiagnostic,
+		"workspace/diagnostic":              s.handleWorkspaceDiagnostic,
+		"textDocument/semanticTokens/full":  s.handleSemanticTokens,
+		"textDocument/selectionRange":       s.handleSelectionRange,
+		"bn/threads":                        s.handleThreads,
+		"bn/context":                        s.handleContext,
+		"bn/search":                         s.handleSearch,
 	}
 }
 

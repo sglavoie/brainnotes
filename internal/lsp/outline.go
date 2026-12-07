@@ -23,6 +23,10 @@ func (s *Server) documentLinks(_ context.Context, params json.RawMessage) (any, 
 	}
 	out := []documentLink{}
 	for _, dl := range c.links() {
+		if abs, rel, ok := c.snap.resolveMedia(dl); ok && isMediaLink(dl) {
+			out = append(out, documentLink{Range: c.li.rangeOf(dl.start, dl.end), Target: pathToURI(abs), Tooltip: rel})
+			continue
+		}
 		paths := c.snap.resolve(dl.link)
 		if len(paths) != 1 {
 			continue

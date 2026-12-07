@@ -66,7 +66,7 @@ func TestDiagnosticsReportLinksSchemaAndQueryBlocks(t *testing.T) {
 	}
 
 	checkSchemaDiagnostic(t, c.diagnostics("Beta.md"))
-	hub := c.diagnostics("Hub.md")
+	hub := withoutAdvice(c.diagnostics("Hub.md"))
 	if len(hub) != 1 || hub[0].Code != codeQueryBlock || hub[0].Range.Start.Line != 6 {
 		t.Fatalf("Hub diagnostics = %+v, want the second query block refused", hub)
 	}
@@ -265,9 +265,22 @@ func TestConfigReloadPicksUpNewSchema(t *testing.T) {
 	c.openFromDisk("Beta.md")
 	c.vault.Write(t, "brainnotes.toml", "")
 	c.notify("workspace/didChangeWatchedFiles", map[string]any{"changes": []map[string]any{{"uri": c.uri("brainnotes.toml"), "type": 2}}})
-	if d := c.diagnostics("Beta.md"); len(d) != 0 {
+	if d := withoutAdvice(c.diagnostics("Beta.md")); len(d) != 0 {
 		t.Fatalf("with no schema there is nothing to report, got %+v", d)
 	}
+}
+
+// withoutAdvice drops cockpit hygiene and unlinked-mention diagnostics, which
+// the fixture vault triggers incidentally (a note with no outgoing links is a
+// dead end), for tests about other problems.
+func withoutAdvice(ds []Diagnostic) []Diagnostic {
+	var out []Diagnostic
+	for _, d := range ds {
+		if !strings.HasPrefix(d.Code, codeHygienePrefix) && d.Code != codeUnlinkedMention {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 func diagnosticCodes(ds []Diagnostic) map[string]int {

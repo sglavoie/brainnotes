@@ -15,15 +15,19 @@ const (
 	commandRepair     = "bn.repairNote"
 )
 
-func (s *Server) initialize(context.Context, json.RawMessage) (any, error) {
+func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, error) {
 	s.initialized = true
+	if p, err := decode[initializeParams](params); err == nil {
+		s.pull = p.pullMode()
+	}
 	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
-		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed}
+		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
+		commandAddToThread}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
 	}
 	if s.opts.Bn != nil {
-		commands = append(commands, commandPinNote, commandNewNote)
+		commands = append(commands, commandPinNote, commandNewNote, commandCapture, commandMoveNote)
 	}
 	return map[string]any{
 		"capabilities": map[string]any{
@@ -50,6 +54,11 @@ func (s *Server) initialize(context.Context, json.RawMessage) (any, error) {
 			"codeLensProvider":          map[string]any{"resolveProvider": false},
 			"inlayHintProvider":         true,
 			"callHierarchyProvider":     true,
+			"semanticTokensProvider":    semanticLegend(),
+			"selectionRangeProvider":    true,
+			"diagnosticProvider": map[string]any{
+				"identifier": "bn", "interFileDependencies": true, "workspaceDiagnostics": true,
+			},
 			"workspace": map[string]any{"fileOperations": map[string]any{
 				"didRename": map[string]any{"filters": []any{
 					map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*.md"}},
@@ -77,7 +86,10 @@ func (s *Server) didChange(_ context.Context, params json.RawMessage) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	if doc := s.docs.change(p.TextDocument.URI, p.TextDocument.Version, p.ContentChanges); doc != nil {
+	// A pulling client asks again for what a keystroke changes (the server
+	// declares inter-file dependencies), so only a pushed-to one is sent
+	// fresh diagnostics here.
+	if doc := s.docs.change(p.TextDocument.URI, p.TextDocument.Version, p.ContentChanges); doc != nil && !s.pull.enabled {
 		s.publishAll()
 	}
 	return nil, nil

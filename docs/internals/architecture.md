@@ -24,6 +24,8 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/frontmatter](packages/frontmatter.md) | Ordered YAML frontmatter parsing and rewriting |
 | [internal/schema](../../internal/schema) | Property schema checks and repair planning (`bn lint`, `bn repair`) |
 | [internal/wikilink](packages/wikilink.md) | Wikilink parsing and rewriting |
+| [internal/vaultmedia](../../internal/vaultmedia) | Which vault file a media embed names (vault-relative, contained, never private), shared by the browser's media route and `bn lsp` |
+| [internal/mentions](../../internal/mentions) | Unlinked mentions: plain-text occurrences of a note title outside code, links and URLs, as `bn lsp` reports them |
 | [internal/mdsection](../../internal/mdsection) | ATX headings, the section a `[[Note#Heading]]` fragment names, and the embed limits, shared by embeds and `bn lsp` |
 | [internal/query](packages/query.md) | Composable note predicates |
 | [internal/queryexpr](packages/queryexpr.md) | Shared query expression language |
@@ -32,7 +34,7 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/agent](packages/agent.md) | Configured argv process execution |
 | [internal/template](packages/template.md) | Note template discovery, listing and rendering |
 | [internal/editor](../../internal/editor) | Editor command resolution and line targeting |
-| [internal/lsp](packages/lsp.md) | Language server behind `bn lsp`: editor reads over a snapshot, writes through `noteops` and `bn repair` |
+| [internal/lsp](packages/lsp.md) | Language server behind `bn lsp`: editor reads over a snapshot, writes through `noteops`, `bn repair` and the cockpit state store |
 | [internal/web](packages/web.md) | HTTP handlers and write boundaries |
 | [internal/web/static_src](packages/web-static_src.md) | Browser controllers and entry bundles |
 | [internal/web/static_src/css](packages/web-static_src-css.md) | Stylesheet source and generation |

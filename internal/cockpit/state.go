@@ -468,3 +468,29 @@ func snoozeDeadline(now time.Time, option string) (time.Time, error) {
 func writeStateAtomic(vaultRoot, path string, data []byte, perm os.FileMode) error {
 	return vaultstate.Save(vaultRoot, "cockpit-state", path, data, perm)
 }
+
+// Visible returns the tasks no active done or snoozed record hides, in their
+// given order. Like CountScoped it is read-only: it never prunes or persists,
+// so a reader that must write nothing (the language server's read path) can
+// honour the triage decisions the browser and doctor recorded.
+func (s *StateStore) Visible(tasks []Task) ([]Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	state, loaded, err := s.loadLocked()
+	if err != nil {
+		return nil, err
+	}
+	if !loaded {
+		return tasks, nil
+	}
+	now := s.currentTime()
+	out := make([]Task, 0, len(tasks))
+	for _, task := range tasks {
+		if record, ok := state.Items[task.ID]; ok && record.Signature == task.Signature && record.isActiveSuppression(now) {
+			continue
+		}
+		out = append(out, task)
+	}
+	return out, nil
+}

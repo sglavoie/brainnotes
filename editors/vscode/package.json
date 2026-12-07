@@ -1,8 +1,8 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, related notes, filing, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.2.0",
+  "description": "Wikilinks, backlinks, related notes, unlinked mentions, filing, cockpit hygiene, undo, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "version": "0.3.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,
@@ -63,6 +63,38 @@
         "title": "Brain Notes: File Under Hub…"
       },
       {
+        "command": "brainnotes.undo",
+        "title": "Brain Notes: Undo a Change…"
+      },
+      {
+        "command": "brainnotes.showMentions",
+        "title": "Brain Notes: Show Unlinked Mentions"
+      },
+      {
+        "command": "brainnotes.openMention",
+        "title": "Open Mention"
+      },
+      {
+        "command": "brainnotes.captureSelection",
+        "title": "Brain Notes: Capture to Inbox"
+      },
+      {
+        "command": "brainnotes.moveNote",
+        "title": "Brain Notes: Move Note to Folder…"
+      },
+      {
+        "command": "brainnotes.collectIntoThread",
+        "title": "Brain Notes: Collect Selection into Thread…"
+      },
+      {
+        "command": "brainnotes.showContext",
+        "title": "Brain Notes: Show Context Packet"
+      },
+      {
+        "command": "brainnotes.searchNotes",
+        "title": "Brain Notes: Search Note Text…"
+      },
+      {
         "command": "brainnotes.refreshViews",
         "title": "Brain Notes: Refresh Views",
         "icon": "$(refresh)"
@@ -102,6 +134,10 @@
         {
           "id": "brainnotes.related",
           "name": "Related"
+        },
+        {
+          "id": "brainnotes.mentions",
+          "name": "Unlinked Mentions"
         },
         {
           "id": "brainnotes.unfiled",
@@ -149,6 +185,26 @@
           "when": "false"
         },
         {
+          "command": "brainnotes.openMention",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.showMentions",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.moveNote",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.collectIntoThread",
+          "when": "editorHasSelection && editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.showContext",
+          "when": "editorLangId == markdown"
+        },
+        {
           "command": "brainnotes.relatedUseful",
           "when": "false"
         },
@@ -180,6 +236,16 @@
       "editor/context": [
         {
           "command": "brainnotes.extractNote",
+          "when": "editorHasSelection && editorLangId == markdown",
+          "group": "1_modification"
+        },
+        {
+          "command": "brainnotes.collectIntoThread",
+          "when": "editorHasSelection && editorLangId == markdown",
+          "group": "1_modification"
+        },
+        {
+          "command": "brainnotes.captureSelection",
           "when": "editorHasSelection && editorLangId == markdown",
           "group": "1_modification"
         }

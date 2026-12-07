@@ -34,13 +34,17 @@ type schemaData struct {
 }
 
 func (s *Server) publishAll() {
+	if s.pull.enabled {
+		s.refreshDiagnostics()
+		return
+	}
 	for _, doc := range s.docs.all() {
 		s.publishDiagnostics(doc)
 	}
 }
 
 func (s *Server) publishDiagnostics(doc *document) {
-	if !isNotePath(doc.path) {
+	if s.pull.enabled || !isNotePath(doc.path) {
 		return
 	}
 	c, err := s.contextFor(doc.uri)
@@ -60,10 +64,13 @@ func (s *Server) publishDiagnostics(doc *document) {
 func (c *docContext) diagnostics() []Diagnostic {
 	out := []Diagnostic{}
 	out = append(out, c.linkDiagnostics()...)
+	out = append(out, c.mediaDiagnostics()...)
 	out = append(out, c.schemaDiagnostics()...)
 	out = append(out, c.queryBlockDiagnostics()...)
 	out = append(out, c.embedDiagnostics()...)
-	return append(out, c.noteDiagnostics()...)
+	out = append(out, c.noteDiagnostics()...)
+	out = append(out, c.hygieneDiagnostics()...)
+	return append(out, c.mentionDiagnostics()...)
 }
 
 // linkDiagnostics reports the links `bn find --broken-links` reports, with the

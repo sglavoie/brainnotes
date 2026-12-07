@@ -45,6 +45,9 @@ func (s *Server) prepareRename(_ context.Context, params json.RawMessage) (any, 
 	if sec, ok := c.headingAt(p.Position); ok {
 		return prepareRenameResult{Range: c.headingTextRange(sec), Placeholder: sec.heading.Text}, nil
 	}
+	if tok, ok := c.propertyAt(c.li.offset(p.Position)); ok {
+		return prepareRenameResult{Range: c.li.rangeOf(tok.start, tok.end), Placeholder: tok.placeholder()}, nil
+	}
 	t, err := c.renameTargetAt(p.Position)
 	if err != nil {
 		return nil, err
@@ -65,11 +68,8 @@ func (s *Server) rename(ctx context.Context, params json.RawMessage) (any, error
 	if err != nil || c == nil {
 		return nil, err
 	}
-	if sec, ok := c.headingAt(p.Position); ok {
-		if err := s.renameHeading(ctx, c, sec, p.NewName); err != nil {
-			return nil, err
-		}
-		return workspaceEdit{Changes: map[string][]textEdit{}}, nil
+	if handled, err := s.renameInNote(ctx, c, p.Position, p.NewName); handled || err != nil {
+		return workspaceEdit{Changes: map[string][]textEdit{}}, err
 	}
 	t, err := c.renameTargetAt(p.Position)
 	if err != nil {
@@ -94,6 +94,19 @@ func (s *Server) rename(ctx context.Context, params json.RawMessage) (any, error
 	s.showMessage(messageInfo, fmt.Sprintf("Renamed %s to %s and updated %d link(s) in %d note(s).",
 		t.title, newTitle, len(result.Plan.Changes), len(result.Plan.FileOrder)))
 	return workspaceEdit{Changes: map[string][]textEdit{}}, nil
+}
+
+// renameInNote renames what F2 names inside a note other than the note
+// itself: a heading, or a frontmatter key or value. handled is false when
+// the caret is on neither.
+func (s *Server) renameInNote(ctx context.Context, c *docContext, pos Position, newName string) (bool, error) {
+	if sec, ok := c.headingAt(pos); ok {
+		return true, s.renameHeading(ctx, c, sec, newName)
+	}
+	if tok, ok := c.propertyAt(c.li.offset(pos)); ok {
+		return true, s.renameProperty(ctx, tok, newName)
+	}
+	return false, nil
 }
 
 // unsavedNotesMentioning lists open notes with unsaved changes that a rename

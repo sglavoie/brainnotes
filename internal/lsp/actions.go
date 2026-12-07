@@ -124,6 +124,12 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandRelatedFeedback: func(_ context.Context, a []json.RawMessage) error { return s.runRelatedFeedback(a) },
 		commandNewNote:         s.runNewNote,
 		commandRelinkRenamed:   s.runRelinkRenamed,
+		commandLinkMention:     s.runLinkMention,
+		commandCockpit:         s.runCockpitTask,
+		commandUndo:            s.runUndo,
+		commandCapture:         s.runCapture,
+		commandMoveNote:        s.runMoveNote,
+		commandAddToThread:     s.runAddToThread,
 	}
 }
 

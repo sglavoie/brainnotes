@@ -32,6 +32,9 @@ func (s *Server) hover(ctx context.Context, params json.RawMessage) (any, error)
 	}
 	offset := c.li.offset(p.Position)
 	if dl, ok := linkAt(c.links(), offset); ok {
+		if isMediaLink(dl) {
+			return c.mediaHover(dl), nil
+		}
 		return c.linkHover(dl), nil
 	}
 	for _, f := range queryFences(c.text, c.layout.bodyStart) {

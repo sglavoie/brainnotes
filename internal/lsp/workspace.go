@@ -11,6 +11,7 @@ import (
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/filing"
 	"github.com/sglavoie/brainnotes/internal/index"
+	"github.com/sglavoie/brainnotes/internal/mentions"
 	"github.com/sglavoie/brainnotes/internal/properties"
 	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/vault"
@@ -35,6 +36,11 @@ type workspace struct {
 
 	snap       *snapshot
 	snapDocGen int
+
+	// hygiene is the cockpit queue over disk, rebuilt with each disk load.
+	hygiene *hygiene
+	media   *mediaFiles
+	logf    func(string, ...any)
 
 	// recall is the related-notes ranker, kept across snapshots until a note
 	// on disk changes (see relatedCorpus).
@@ -91,6 +97,8 @@ func (w *workspace) snapshot(docs *documents) (*snapshot, error) {
 			return nil, fmt.Errorf("lsp: load vault: %w", err)
 		}
 		w.disk, w.loadedAt, w.stale, reloaded = loaded.Notes, w.now(), false, true
+		w.hygiene = newHygiene(w.v.Root, w.cfg, w.disk, w.logf)
+		w.media = &mediaFiles{root: w.v.Root}
 	}
 	if reloaded || w.snap == nil || w.snapDocGen != docs.generation {
 		w.snap = w.buildSnapshot(docs)
@@ -126,6 +134,8 @@ func (w *workspace) buildSnapshot(docs *documents) *snapshot {
 		overlays: overlays,
 		graph:    query.BuildGraphForRoot(w.v.Root, notes),
 		now:      w.now,
+		hygiene:  w.hygiene,
+		media:    w.media,
 	}
 }
 
@@ -161,6 +171,8 @@ type snapshot struct {
 	overlays map[string]string
 	graph    *query.Graph
 	now      func() time.Time
+	hygiene  *hygiene
+	media    *mediaFiles
 
 	propsOnce  sync.Once
 	props      *properties.Index
@@ -169,6 +181,9 @@ type snapshot struct {
 	// pending lists broken link targets (see pendingTitles).
 	pendingOnce sync.Once
 	pending     []pendingTitle
+	// mentions finds unlinked mentions (see mentionMatcher).
+	mentionOnce sync.Once
+	mentions    *mentions.Matcher
 }
 
 // source returns a note's text: the editor's when the note is open, the

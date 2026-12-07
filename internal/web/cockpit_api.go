@@ -289,7 +289,7 @@ func (s *Server) exemptCockpitDeadEnd(write cockpitNoteWrite, task cockpit.Task)
 	result, err := noteops.SetFrontmatter(
 		s.vault.Root,
 		relPath,
-		[]noteops.FrontmatterMutation{{Key: "dead_end", Op: noteops.FrontmatterSet, Value: false}},
+		[]noteops.FrontmatterMutation{{Key: cockpit.DeadEndProperty, Op: noteops.FrontmatterSet, Value: false}},
 		&write.cfg.Frontmatter,
 		append(frontmatterConfigPinOptions(write.pin), noteops.WithFrontmatterCommand(cockpitDeadEndExemptionCommand))...,
 	)
@@ -304,7 +304,7 @@ func (s *Server) exemptCockpitDeadEnd(write cockpitNoteWrite, task cockpit.Task)
 }
 
 func (s *Server) cleanCockpitLongTail(write cockpitNoteWrite, task cockpit.Task) (cockpitItemOutcome, error) {
-	property, ok := cockpitLongTailProperty(task)
+	property, ok := cockpit.LongTailProperty(task)
 	if !ok {
 		return cockpitItemOutcome{}, noteops.Errorf(noteops.CodeInvalidRequest, "long-tail cleanup is unavailable for this task")
 	}
@@ -374,28 +374,6 @@ func verifyCockpitAffected(root string, snapshot vaultSnapshot, relPaths []strin
 		}
 	}
 	return nil
-}
-
-func cockpitLongTailProperty(task cockpit.Task) (string, bool) {
-	if task.Kind != cockpit.RuleLongTailValue || len(task.Affected) == 0 {
-		return "", false
-	}
-	property := ""
-	for _, affected := range task.Affected {
-		location := strings.TrimSpace(affected.Location)
-		candidate := strings.TrimSpace(strings.TrimPrefix(location, "frontmatter."))
-		if candidate == "" || candidate == location {
-			return "", false
-		}
-		if property == "" {
-			property = candidate
-			continue
-		}
-		if candidate != property {
-			return "", false
-		}
-	}
-	return property, property != ""
 }
 
 func pluralizeNote(count int) string {

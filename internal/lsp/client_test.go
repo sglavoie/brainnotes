@@ -63,6 +63,8 @@ type clientOptions struct {
 	files  map[string]string
 	repair func(context.Context, string) (string, error)
 	bn     func(context.Context, ...string) (string, error)
+	// capabilities are the client capabilities initialize announces.
+	capabilities map[string]any
 }
 
 func newTestClientWith(t *testing.T, o clientOptions) *testClient {
@@ -96,7 +98,7 @@ func newTestClientWith(t *testing.T, o clientOptions) *testClient {
 		_ = serverW.Close()
 	}()
 	t.Cleanup(c.close)
-	c.request("initialize", map[string]any{"rootUri": pathToURI(v.Root)}, nil)
+	c.request("initialize", map[string]any{"rootUri": pathToURI(v.Root), "capabilities": o.capabilities}, nil)
 	c.notify("initialized", map[string]any{})
 	return c
 }

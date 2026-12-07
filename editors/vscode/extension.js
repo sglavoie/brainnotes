@@ -2,8 +2,9 @@
 // the language server. This file starts it, follows the notifications it sends
 // after a write (so the editor shows the renamed or created note), implements
 // the few commands that open an editor view rather than write (the backlinks
-// peek, the file-under-hub picker), and draws the Related, Unfiled and Brief
-// views from the server's bn/* requests. Writes always go back to the server
+// peek, the file-under-hub picker, the undo confirmation), and draws the
+// Related, Unlinked Mentions, Unfiled and Brief views from the server's bn/*
+// requests. Writes always go back to the server
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
@@ -209,6 +210,158 @@ async function pinNote() {
   }
 }
 
+// undo offers the recent journal entries, newest first, shows what restoring
+// the chosen one changes (bn/undoPreview, the dry run), and only then asks the
+// server to restore that same entry.
+async function undo() {
+  const history = await client.sendRequest("bn/history", {});
+  if (history.length === 0) {
+    vscode.window.showInformationMessage("Brain Notes: nothing to undo.");
+    return;
+  }
+  const entry = await vscode.window.showQuickPick(
+    history.map((e) => ({
+      label: e.command,
+      description: new Date(e.timestamp).toLocaleString(),
+      detail: e.paths.join(", "),
+      id: e.id,
+    })),
+    { placeHolder: "Undo which change? (most recent first)", matchOnDetail: true },
+  );
+  if (!entry) {
+    return;
+  }
+  const preview = await client.sendRequest("bn/undoPreview", { entryId: entry.id });
+  if (preview.blocked) {
+    vscode.window.showWarningMessage(`Brain Notes: ${preview.blocked}`);
+    return;
+  }
+  const lines = preview.changes.map((c) => `${c.path}: ${c.current} → ${c.restored}`);
+  const choice = await vscode.window.showWarningMessage(
+    `Undo "${preview.command}"?`,
+    { modal: true, detail: lines.join("\n") },
+    "Undo",
+  );
+  if (choice === "Undo") {
+    await runCommand("bn.undo", { entryId: preview.entryId });
+  }
+}
+
+// showMentions lists the places other notes name the active note without
+// linking to it; picking one opens it on the mention, where a quick fix links it.
+async function showMentions() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  const mentions = await client.sendRequest("bn/mentions", { uri });
+  if (mentions.length === 0) {
+    vscode.window.showInformationMessage("Brain Notes: no unlinked mentions of this note.");
+    return;
+  }
+  const pick = await vscode.window.showQuickPick(
+    mentions.map((m) => ({ label: m.title, detail: m.line.trim(), mention: m })),
+    { placeHolder: "Unlinked mentions of this note", matchOnDetail: true },
+  );
+  if (pick) {
+    await openMention(pick.mention);
+  }
+}
+
+function selectionRange(editor) {
+  const s = editor.selection;
+  return { start: { line: s.start.line, character: s.start.character }, end: { line: s.end.line, character: s.end.character } };
+}
+
+async function captureSelection() {
+  const editor = vscode.window.activeTextEditor;
+  const selected = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
+  const text = selected || (await vscode.window.showInputBox({ prompt: "Capture to the inbox" }));
+  if (text) {
+    await runCommand("bn.capture", { text });
+  }
+}
+
+async function moveNote() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  const folder = await vscode.window.showInputBox({ prompt: "Move to which folder? (vault-relative, empty for the root)" });
+  if (folder !== undefined) {
+    await runCommand("bn.moveNote", { uri, folder });
+  }
+}
+
+// collectIntoThread adds the selection to an idea thread as a quoted passage.
+async function collectIntoThread() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.selection.isEmpty) {
+    vscode.window.showInformationMessage("Brain Notes: select the passage to collect first.");
+    return;
+  }
+  const threads = await client.sendRequest("bn/threads", {});
+  if (threads.length === 0) {
+    vscode.window.showInformationMessage("Brain Notes: the vault has no idea threads yet.");
+    return;
+  }
+  const thread = await vscode.window.showQuickPick(threads.map((t) => ({ label: t.title, uri: t.uri })), { placeHolder: "Collect into which thread?" });
+  if (!thread) {
+    return;
+  }
+  const group = await vscode.window.showQuickPick(["Evidence", "Counterexamples", "Still unclear"], { placeHolder: "As" });
+  if (!group) {
+    return;
+  }
+  const commentary = await vscode.window.showInputBox({ prompt: "Commentary (optional)" });
+  if (commentary === undefined) {
+    return;
+  }
+  await runCommand("bn.addToThread", {
+    uri: editor.document.uri.toString(), range: selectionRange(editor), thread: thread.uri, group, commentary,
+  });
+}
+
+// showContext opens the research packet `bn context` exports, read only.
+async function showContext() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  try {
+    const { markdown } = await client.sendRequest("bn/context", { uri });
+    const doc = await vscode.workspace.openTextDocument({ language: "markdown", content: markdown });
+    await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });
+  } catch (err) {
+    vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+  }
+}
+
+// searchNotes runs `bn search` over note bodies and opens the chosen match.
+async function searchNotes() {
+  const query = await vscode.window.showInputBox({ prompt: "Search note text" });
+  if (!query) {
+    return;
+  }
+  const hits = await client.sendRequest("bn/search", { query });
+  if (hits.length === 0) {
+    vscode.window.showInformationMessage(`Brain Notes: no note mentions "${query}".`);
+    return;
+  }
+  const pick = await vscode.window.showQuickPick(
+    hits.map((h) => ({ label: h.title, description: `line ${h.line + 1}`, detail: h.text.trim(), hit: h })),
+    { placeHolder: `${hits.length} matching line(s)`, matchOnDetail: true },
+  );
+  if (pick) {
+    const position = new vscode.Position(pick.hit.line, 0);
+    await vscode.window.showTextDocument(vscode.Uri.parse(pick.hit.uri), { selection: new vscode.Range(position, position) });
+  }
+}
+
+async function openMention(m) {
+  await vscode.window.showTextDocument(vscode.Uri.parse(m.uri), { selection: toRange(m.range) });
+}
+
 // --- Views -------------------------------------------------------------------
 
 function noteItem(note, description, contextValue) {
@@ -270,6 +423,23 @@ async function loadRelated() {
   });
 }
 
+async function loadMentions() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return [messageItem("Open a note to see where it is mentioned.")];
+  }
+  const mentions = await client.sendRequest("bn/mentions", { uri });
+  return mentions.map((m) => {
+    const item = new vscode.TreeItem(m.title, vscode.TreeItemCollapsibleState.None);
+    item.description = m.line.trim();
+    item.tooltip = m.line;
+    item.resourceUri = vscode.Uri.parse(m.uri);
+    item.contextValue = "mention";
+    item.command = { command: "brainnotes.openMention", title: "Open", arguments: [m] };
+    return item;
+  });
+}
+
 async function loadUnfiled() {
   const result = await client.sendRequest("bn/unfiled", {});
   if (!result.active) {
@@ -324,12 +494,17 @@ function registerViews(context) {
   const related = new NoteView(loadRelated);
   const unfiled = new NoteView(loadUnfiled);
   const brief = new NoteView(loadBrief);
-  views.push(related, unfiled, brief);
+  const mentions = new NoteView(loadMentions);
+  views.push(related, unfiled, brief, mentions);
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider("brainnotes.related", related),
+    vscode.window.registerTreeDataProvider("brainnotes.mentions", mentions),
     vscode.window.registerTreeDataProvider("brainnotes.unfiled", unfiled),
     vscode.window.registerTreeDataProvider("brainnotes.brief", brief),
-    vscode.window.onDidChangeActiveTextEditor(() => related.refresh()),
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      related.refresh();
+      mentions.refresh();
+    }),
     vscode.workspace.onDidSaveTextDocument(() => refreshViews()),
   );
 }
@@ -349,6 +524,14 @@ async function activate(context) {
     "brainnotes.setProperty": setProperty,
     "brainnotes.extractNote": extractNote,
     "brainnotes.pinNote": pinNote,
+    "brainnotes.undo": undo,
+    "brainnotes.showMentions": showMentions,
+    "brainnotes.openMention": openMention,
+    "brainnotes.captureSelection": captureSelection,
+    "brainnotes.moveNote": moveNote,
+    "brainnotes.collectIntoThread": collectIntoThread,
+    "brainnotes.showContext": showContext,
+    "brainnotes.searchNotes": searchNotes,
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
@@ -360,7 +543,7 @@ async function activate(context) {
   registerViews(context);
   await start();
   // The API other extensions (and the in-editor tests) can read: the running
-  // client and the three views, in the order Related, Unfiled, Brief.
+  // client and the views, in the order Related, Unfiled, Brief, Unlinked Mentions.
   return { client: () => client, views };
 }
 

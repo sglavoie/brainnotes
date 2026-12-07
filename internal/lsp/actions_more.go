@@ -24,23 +24,40 @@ const (
 func (s *Server) moreActions(c *docContext, p codeActionParams) []codeAction {
 	var out []codeAction
 	for _, d := range p.Context.Diagnostics {
-		switch {
-		case d.Code == codeBrokenLink:
-			out = append(out, c.retargetActions(d)...)
-		case d.Code == codeLinkSpelling:
-			out = append(out, c.spellingAction(d)...)
-		case d.Code == codeUnfiled:
-			out = append(out, s.filingActions(c, d)...)
-		case d.Code == codeSchemaPrefix+"missing":
-			out = append(out, c.missingPropertyActions(d)...)
-		}
+		out = append(out, s.fixesFor(c, d)...)
 	}
 	out = append(out, c.extractActions(p.Range)...)
+	out = append(out, c.threadActions(p.Range)...)
+	if s.opts.Bn != nil {
+		out = append(out, c.captureAction(p.Range)...)
+	}
 	out = append(out, c.propertyValueActions(p.Range.Start)...)
 	if a, ok := c.pinAction(); ok {
 		out = append(out, a)
 	}
 	return out
+}
+
+// fixesFor lists the quick fixes for one diagnostic, by its code.
+func (s *Server) fixesFor(c *docContext, d Diagnostic) []codeAction {
+	if strings.HasPrefix(d.Code, codeHygienePrefix) {
+		return c.hygieneActions(d)
+	}
+	switch d.Code {
+	case codeBrokenLink:
+		return c.retargetActions(d)
+	case codeLinkSpelling:
+		return c.spellingAction(d)
+	case codeUnfiled:
+		return s.filingActions(c, d)
+	case codeSchemaPrefix + "missing":
+		return c.missingPropertyActions(d)
+	case codeMissingMedia:
+		return c.mediaActions(d)
+	case codeUnlinkedMention:
+		return c.linkMentionAction(d)
+	}
+	return nil
 }
 
 func diagnosticRange(c *docContext, d Diagnostic) (docLink, bool) {

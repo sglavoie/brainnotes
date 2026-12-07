@@ -76,7 +76,8 @@ func (c *docContext) linkCompletions(start, offset int) []CompletionItem {
 		return nil // typing an alias: nothing to suggest
 	}
 	r := c.li.rangeOf(start, offset)
-	return append(c.snap.titleItems(r, closing), c.snap.pendingTitleItems(r, closing)...)
+	out := append(c.snap.titleItems(r, closing), c.snap.pendingTitleItems(r, closing)...)
+	return append(out, c.snap.mediaItems(r, closing)...)
 }
 
 // pendingTitleItems offers the titles other notes already link to that no

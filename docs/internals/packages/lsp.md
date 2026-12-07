@@ -39,6 +39,14 @@ graph; its own diagnostics still come from the editor's text.
   The related lens, `bn/related` and the filing suggestions all read it.
 - Broken link targets for completion (`pendingTitles`) come from the bodies
   the index already holds in memory, once per snapshot.
+- The cockpit queue (`hygiene`) is built at most once per disk load, from the
+  notes as saved, and shared by every snapshot built from that load: the
+  cockpit judges files and its task signatures hash them, so unsaved text has
+  no say. Done and snoozed tasks are dropped through
+  `cockpit.StateStore.Visible`, which reads `.bnotes/cockpit.json` without
+  pruning it, so the read path still writes nothing.
+- The unlinked-mention matcher (`mentionMatcher`) indexes every title that
+  names one note, once per snapshot.
 
 ## Positions
 
@@ -69,6 +77,12 @@ Nothing here re-decides what something means:
 | When does an embed show as a link? | the `mdsection.Embed*` limits the browser renders with; a block embed is a non-media `![[...]]` on a line holding only embeds, cycles are found along the chain of notes being expanded |
 | Which notes are related? | `recall.Ranker.Rank` in balanced mode, as `bn related` |
 | Do two titles collide? | `query.Graph.ResolveTarget` for a shared title; `textnorm.EditDistance` over folded titles for a near one |
+| What is an unlinked mention? | `internal/mentions`: a title (at least four runes, holding a letter, starting and ending on a letter or digit) matched ignoring case and Unicode form at word boundaries (a one-word title only in its own case, only when it holds an uppercase letter, and, when that is just its first letter, not at a sentence start, since most one-word titles are also ordinary words), outside code, wikilinks, embeds, Markdown links, bare URLs and HTML comments; the longest title wins an overlap. The server reports the first mention of each note the document does not already link to, at most twenty, and leaves out titles several notes share |
+| Which hygiene rules apply beyond the server's own? | `cockpit.BuildQueueFromSnapshot`, the Daily Fixes queue, with its `disabled_rules` and thresholds; rules the server already words itself (broken links, schema, duplicate titles, orphans, unfiled) and the AI review prompt are left out |
+| What does the dead-end exemption set, which property does a long-tail cleanup remove? | `cockpit.DeadEndProperty` and `cockpit.LongTailProperty`, which the browser's cockpit item actions also use |
+| Which file does a media embed name? | `internal/vaultmedia`: the target as a vault-relative path, contained in the vault and never a private path, the resolution the browser's media route serves; the file list completion and fixes read is walked once per disk load |
+| Is a frontmatter token a key or a value, and what renames it? | `bn rename-key <key> <new>` for a key, `bn replace <key> <value> <new>` for a scalar or list element, through `Options.Bn`, vault-wide like the CLI |
+| What would an undo restore? | `noteops.Undo` with `DryRun`, the plan `bn undo --dry-run` prints |
 | What may `bn new` take? | `template.List`, the names `template.Find` resolves; completed as `[new.routes]` keys in `brainnotes.toml`, the only non-Markdown document the server answers (and only for completion) |
 
 Query-value candidates are drawn from `properties.Index` rather than the web
@@ -97,6 +111,15 @@ argv:
 | `bn.extractNote` | `noteops.RewriteNoteTexts` (`extract-note`): the new note (exclusive create, same folder) and the source with a link or embed in place of the selection, in one transaction | the note has unsaved changes; the selection is in the frontmatter or empty; the destination exists |
 | `workspace/didRenameFiles`, `bn.relinkRenamed` | `noteops.RewriteNoteTexts` (`relink-renamed`): links that no longer resolve and named the moved note by its old title or path | (skips and names) notes with unsaved changes; (skips) a move into a folder the vault does not index |
 | `bn.relatedFeedback` | `recall.StateStore.SetFeedback`, as `bn related feedback`; sidecar state, not journaled | the pair is not in the vault |
+| `bn.linkMention` | `noteops.RewriteNoteTexts` (`link-mention`): one mention becomes `[[Title]]`, or `[[Title\|as written]]` when the text spells it otherwise | the note has unsaved changes; the text is no longer there; the link does not name exactly one note |
+| `bn.cockpitTask` (`exempt_dead_end`) | `noteops.SetFrontmatter`, `dead_end: false` on the task's note, as the browser's cockpit item action | the task is gone from a queue rebuilt from disk; an affected note has unsaved changes or no longer holds the hashed revision |
+| `bn.cockpitTask` (`clean_long_tail`) | `noteops.BulkUnsetFrontmatter`, the flagged property off every affected note, one journal entry | as above |
+| `bn.cockpitTask` (`mark_done`, `snooze`) | `cockpit.StateStore.MarkDone` / `Snooze` (tomorrow); sidecar state, not journaled | the task is gone from a queue rebuilt from disk |
+| `textDocument/rename` on a frontmatter key or value | `bn rename-key` / `bn replace` through `Options.Bn`, across the vault | any open note has unsaved changes; what the CLI refuses |
+| `bn.capture` | `bn capture <text>` through `Options.Bn` (offered on a body selection) | the inbox note is open with unsaved changes; what the CLI refuses |
+| `bn.moveNote` | `bn move <note> <folder>` through `Options.Bn`, then `bn/noteRenamed` | any open note has unsaved changes; what the CLI refuses |
+| `bn.addToThread` | `noteops.RewriteNoteTexts` (`thread-add`): the thread note rewritten through `threads.Document.Add`, the browser's passage format, with the source's saved revision as provenance | the source or thread has unsaved changes; the thread does not parse; the thread is full |
+| `bn.undo` | `noteops.Undo`, unforced, for the entry `bn/undoPreview` showed; journaled itself | no entry ID; a path it restores is open with unsaved changes; a path moved on since the entry (the restore's own conflict check) |
 
 `noteops.RewriteNoteTexts` is the shared writer for span edits: callers
 replace spans of a note's saved text (so every other byte, frontmatter
@@ -119,12 +142,44 @@ filters actions by kind. Rename answers an empty `WorkspaceEdit` and sends
 A write that landed but failed its snapshot still invalidates the snapshot,
 because the change is on disk.
 
+## Pull diagnostics, tokens and selection
+
+A client that announces `textDocument.diagnostic` at initialize pulls instead
+of being pushed to, so no problem shows twice. `textDocument/diagnostic`
+answers for an open note; `workspace/diagnostic` answers for every note, from
+disk for the ones not open, which makes a vault-wide problems list. Each
+report's result ID is the fingerprint of every note's content (open text
+included) plus a generation that advances on every server write and
+configuration reload, so a repeat pull with nothing changed is answered
+`unchanged` without recomputing a note. After a write, a reload or a file
+event the server sends `workspace/diagnostic/refresh` when the client
+supports it; a keystroke does not, since the server declares inter-file
+dependencies and the client pulls again itself.
+
+Semantic tokens mark each link with a standard token type, so themes colour
+them without configuration: `class` for a note, `namespace` for a hub or
+Home, `enumMember` for a media file, with the `deprecated` modifier (struck
+through) when it names nothing and `abstract` when it names several notes.
+
+Selection ranges grow from the link under the caret to its line, each
+enclosing heading section, the frontmatter or body, and the whole note.
+
+Formatting, linked editing and `willRenameFiles` are deliberately not offered:
+each works by handing the editor text edits to apply, which would bypass the
+journal and locks every write here goes through.
+
 ## Client-side commands and side views
 
 Code lenses name `brainnotes.showBacklinks`, `brainnotes.showRelated` and
 `brainnotes.fileNote`, which are not in `executeCommandProvider`: each opens
 an editor view, so the client implements it (`editors/vscode/extension.js`).
-The `bn/related`, `bn/unfiled`, `bn/brief`, `bn/filingSuggestions` and
-`bn/templates` requests read only. `bn/brief` reads today's saved selection
+The `bn/related`, `bn/unfiled`, `bn/brief`, `bn/filingSuggestions`,
+`bn/templates`, `bn/threads` (the idea threads), `bn/context` (the Markdown
+packet `bn context` exports), `bn/search` (`bn search --json` matches),
+`bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries) and `bn/undoPreview` (the dry
+run of `bn undo` for an entry, or why it would refuse) requests read only. An
+undo client previews first and sends `bn.undo` with the previewed entry ID,
+so what runs is what was shown; the restore is unforced, so a path that moved
+on since the preview stops it. `bn/brief` reads today's saved selection
 from `.bnotes/brief.json` and never chooses one, because choosing records
 state.

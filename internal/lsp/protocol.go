@@ -73,6 +73,7 @@ const (
 	severityError   = 1
 	severityWarning = 2
 	severityInfo    = 3
+	severityHint    = 4
 )
 
 // Diagnostic is one problem reported on a document.

@@ -32,10 +32,16 @@ func (s *Server) contextFor(uri string) (*docContext, error) {
 	if err != nil {
 		return nil, err
 	}
+	return newDocContext(snap, doc, s.ws.canonical(doc.path)), nil
+}
+
+// newDocContext builds the context for a document: an open one, or a note
+// on disk wrapped as one (workspace diagnostics read every note).
+func newDocContext(snap *snapshot, doc *document, path string) *docContext {
 	c := &docContext{
 		snap:   snap,
 		doc:    doc,
-		path:   s.ws.canonical(doc.path),
+		path:   path,
 		text:   doc.text,
 		li:     newLineIndex(doc.text),
 		layout: noteLayout(doc.text),
@@ -46,7 +52,7 @@ func (s *Server) contextFor(uri string) (*docContext, error) {
 	} else {
 		c.front = &parsed.Front
 	}
-	return c, nil
+	return c
 }
 
 func (c *docContext) links() []docLink { return parseDocLinks(c.text) }

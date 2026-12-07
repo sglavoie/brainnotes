@@ -387,3 +387,16 @@ func skipBlockIndent(line string) int {
 func (l Link) WithHeading(heading string) string {
 	return formatLink(l.Target, heading, l.Alias, l.EscapedPipe)
 }
+
+// CodeSpans returns the [start, end) byte ranges of s that Parse skips:
+// fenced code blocks, indented code blocks, and inline code spans. A scanner
+// looking for other prose structure (a plain-text mention of a title, for
+// instance) masks the same bytes the link parser masks.
+func CodeSpans(s string) [][2]int {
+	mask := buildCodeMask(s)
+	out := make([][2]int, len(mask))
+	for i, r := range mask {
+		out[i] = [2]int{r.start, r.end}
+	}
+	return out
+}
