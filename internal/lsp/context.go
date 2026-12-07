@@ -28,6 +28,9 @@ func (s *Server) contextFor(uri string) (*docContext, error) {
 	if doc == nil || !isNotePath(doc.path) {
 		return nil, nil // brainnotes.toml is open only for its own completion
 	}
+	if !s.inVault(doc.path) {
+		return nil, nil // a Markdown file in another folder of the window
+	}
 	snap, err := s.ws.snapshot(s.docs)
 	if err != nil {
 		return nil, err

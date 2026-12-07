@@ -70,6 +70,7 @@ func (c *docContext) diagnostics() []Diagnostic {
 	out = append(out, c.embedDiagnostics()...)
 	out = append(out, c.noteDiagnostics()...)
 	out = append(out, c.hygieneDiagnostics()...)
+	out = append(out, c.footnoteDiagnostics()...)
 	return append(out, c.mentionDiagnostics()...)
 }
 

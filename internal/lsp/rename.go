@@ -88,9 +88,7 @@ func (s *Server) rename(ctx context.Context, params json.RawMessage) (any, error
 		return nil, writeFailure(err)
 	}
 	newPath := result.Destination.AbsPath
-	if err := s.out.notify("bn/noteRenamed", noteRenamedParams{OldURI: pathToURI(t.path), NewURI: pathToURI(newPath)}); err != nil {
-		s.logf("lsp: notify rename: %v", err)
-	}
+	s.noteRenamed(pathToURI(t.path), pathToURI(newPath))
 	s.showMessage(messageInfo, fmt.Sprintf("Renamed %s to %s and updated %d link(s) in %d note(s).",
 		t.title, newTitle, len(result.Plan.Changes), len(result.Plan.FileOrder)))
 	return workspaceEdit{Changes: map[string][]textEdit{}}, nil

@@ -1,10 +1,11 @@
 // Brain Notes for VS Code: a thin client for `bn lsp`. Every feature comes from
 // the language server. This file starts it, follows the notifications it sends
-// after a write (so the editor shows the renamed or created note), implements
-// the few commands that open an editor view rather than write (the backlinks
-// peek, the file-under-hub picker, the undo confirmation), and draws the
-// Related, Unlinked Mentions, Unfiled and Brief views from the server's bn/*
-// requests. Writes always go back to the server
+// after a write (so the editor shows the renamed, created or removed note),
+// implements the few commands that open an editor view rather than write (the
+// backlinks peek, the file-under-hub picker, the undo, relink and synthesis
+// confirmations, the attachment file picker), draws the Related, Unlinked
+// Mentions, Unfiled, Brief and Saved Views views from the server's bn/*
+// requests, and shows the vault's write status in the status bar. Writes always go back to the server
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
@@ -14,6 +15,21 @@ const { LanguageClient } = require("vscode-languageclient/node");
 
 let client;
 const views = [];
+let statusItem;
+
+// noteEventsFeature tells the server this client follows bn/noteRenamed,
+// bn/noteCreated and bn/noteRemoved itself, so it does not also send
+// window/showDocument and open each note twice.
+const noteEventsFeature = {
+  fillClientCapabilities(capabilities) {
+    capabilities.experimental = { ...(capabilities.experimental || {}), bnNoteEvents: true };
+  },
+  initialize() {},
+  getState() {
+    return { kind: "static" };
+  },
+  dispose() {},
+};
 
 function serverOptions() {
   const config = vscode.workspace.getConfiguration("brainnotes");
@@ -82,6 +98,11 @@ async function onNoteRenamed({ oldUri, newUri }) {
 
 async function onNoteCreated({ uri }) {
   await vscode.window.showTextDocument(vscode.Uri.parse(uri), { preview: false });
+  refreshViews();
+}
+
+async function onNoteRemoved({ uri }) {
+  await closeTabsFor(uri);
   refreshViews();
 }
 
@@ -362,6 +383,163 @@ async function openMention(m) {
   await vscode.window.showTextDocument(vscode.Uri.parse(m.uri), { selection: toRange(m.range) });
 }
 
+// today opens today's daily note, creating it from its template first.
+async function today() {
+  await runCommand("bn.today", {});
+}
+
+async function unpinNote() {
+  const uri = activeNoteUri();
+  if (uri) {
+    await runCommand("bn.unpinNote", { uri });
+  }
+}
+
+async function unsetProperty() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  const key = await vscode.window.showInputBox({ prompt: "Remove which property?" });
+  if (key) {
+    await runCommand("bn.unsetProperty", { uri, key });
+  }
+}
+
+// removeNote moves the active note to Trash/ after a confirmation; bn undo
+// restores it.
+async function removeNote() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  const rel = vscode.workspace.asRelativePath(vscode.Uri.parse(uri), false);
+  const choice = await vscode.window.showWarningMessage(
+    `Move ${rel} to Trash/?`,
+    { modal: true, detail: "Links to it are left as they are. Brain Notes: Undo a Change… restores it." },
+    "Move to Trash",
+  );
+  if (choice === "Move to Trash") {
+    await runCommand("bn.removeNote", { uri });
+  }
+}
+
+// relinkVault shows what `bn relink` would rewrite across the vault and
+// applies exactly that preview.
+async function relinkVault() {
+  const preview = await client.sendRequest("bn/relinkPreview", {});
+  if (preview.files === 0) {
+    vscode.window.showInformationMessage(
+      `Brain Notes: no broken link has a safe rewrite${preview.skipped ? ` (${preview.skipped} need a manual fix)` : ""}.`,
+    );
+    return;
+  }
+  const choice = await vscode.window.showWarningMessage(
+    `Relink ${preview.files} note(s)?`,
+    { modal: true, detail: preview.text },
+    "Relink",
+  );
+  if (choice === "Relink") {
+    await runCommand("bn.relinkVault", { preview: preview.text });
+  }
+}
+
+// insertAttachment files a chosen file into the vault and puts a reference
+// to it at the caret, in one journaled save of the note.
+async function insertAttachment() {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== "markdown") {
+    return;
+  }
+  if (editor.document.isDirty) {
+    vscode.window.showInformationMessage("Brain Notes: save the note first; the attachment is saved with it.");
+    return;
+  }
+  const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Attach" });
+  if (!picked || picked.length === 0) {
+    return;
+  }
+  const bytes = await vscode.workspace.fs.readFile(picked[0]);
+  const position = editor.selection.active;
+  try {
+    const result = await client.sendRequest("workspace/executeCommand", {
+      command: "bn.addAttachment",
+      arguments: [{
+        uri: editor.document.uri.toString(),
+        position: { line: position.line, character: position.character },
+        filename: picked[0].path.split("/").pop(),
+        data: Buffer.from(bytes).toString("base64"),
+      }],
+    });
+    vscode.window.showInformationMessage(`Brain Notes: attached ${result.relPath}`);
+  } catch (err) {
+    vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+  }
+}
+
+// synthesize drafts a new note from the active note and related notes the
+// user picks, shows the exact note it would create, and creates that note.
+async function synthesize() {
+  const editor = vscode.window.activeTextEditor;
+  const anchor = activeNoteUri();
+  if (!anchor) {
+    return;
+  }
+  const related = await client.sendRequest("bn/related", { textDocument: { uri: anchor } });
+  const supporters = await vscode.window.showQuickPick(
+    related.notes.map((n) => ({ label: n.title, description: n.relPath, detail: n.reasons.slice(0, 2).join(", "), uri: n.uri })),
+    { canPickMany: true, placeHolder: "Draw on which related notes? (the active note is always the first source)" },
+  );
+  if (!supporters) {
+    return;
+  }
+  const title = await vscode.window.showInputBox({ prompt: "Title of the synthesis note" });
+  if (!title) {
+    return;
+  }
+  const selected = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
+  const draft = selected || (await vscode.window.showInputBox({ prompt: "Draft (select text first to use it as the draft)" }));
+  if (!draft) {
+    return;
+  }
+  const args = { title, draft, sources: [anchor, ...supporters.map((s) => s.uri)] };
+  let preview;
+  try {
+    preview = await client.sendRequest("bn/synthesisPreview", args);
+  } catch (err) {
+    vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+    return;
+  }
+  const doc = await vscode.workspace.openTextDocument({ language: "markdown", content: preview.markdown });
+  await vscode.window.showTextDocument(doc, { preview: true, viewColumn: vscode.ViewColumn.Beside });
+  const choice = await vscode.window.showInformationMessage(`Create ${preview.relPath} as shown?`, { modal: true }, "Create");
+  if (choice === "Create") {
+    await runCommand("bn.createSynthesis", { ...args, receipt: preview.receipt });
+  }
+}
+
+// --- Status bar --------------------------------------------------------------
+
+async function refreshStatus() {
+  if (!statusItem || !client || !client.isRunning()) {
+    return;
+  }
+  try {
+    const status = await client.sendRequest("bn/status", {});
+    const icon = !status.writable ? "$(lock)" : status.checkpoint ? "$(debug-pause)" : status.sync.needsPerson ? "$(warning)" : "$(notebook)";
+    statusItem.text = `${icon} bn`;
+    statusItem.tooltip = [status.summary, ...status.sync.problems || []].join("\n");
+    statusItem.backgroundColor = !status.writable || status.sync.needsPerson
+      ? new vscode.ThemeColor("statusBarItem.warningBackground")
+      : undefined;
+    statusItem.show();
+  } catch (err) {
+    statusItem.text = "$(error) bn";
+    statusItem.tooltip = err.message;
+    statusItem.show();
+  }
+}
+
 // --- Views -------------------------------------------------------------------
 
 function noteItem(note, description, contextValue) {
@@ -465,10 +643,55 @@ async function loadBrief() {
   });
 }
 
+// SavedViewsView lists the [[views]] in brainnotes.toml; each expands to the
+// notes it selects, run by the CLI.
+class SavedViewsView {
+  constructor() {
+    this.emitter = new vscode.EventEmitter();
+    this.onDidChangeTreeData = this.emitter.event;
+  }
+
+  refresh() {
+    this.emitter.fire();
+  }
+
+  getTreeItem(item) {
+    return item;
+  }
+
+  async getChildren(parent) {
+    if (!client || !client.isRunning()) {
+      return [messageItem("The language server is not running.")];
+    }
+    try {
+      if (parent) {
+        const notes = await client.sendRequest("bn/viewNotes", { name: parent.viewName });
+        return notes.length > 0 ? notes.map((n) => noteItem(n, n.relPath, "viewNote")) : [messageItem("No notes match.")];
+      }
+      const saved = await client.sendRequest("bn/views", {});
+      if (saved.length === 0) {
+        return [messageItem("No [[views]] in brainnotes.toml.")];
+      }
+      return saved.map((v) => {
+        const broken = v.status !== "ok";
+        const item = new vscode.TreeItem(v.name, broken ? vscode.TreeItemCollapsibleState.None : vscode.TreeItemCollapsibleState.Collapsed);
+        item.description = broken ? v.error : v.description;
+        item.tooltip = v.query;
+        item.contextValue = broken ? "brokenView" : "savedView";
+        item.viewName = v.name;
+        return item;
+      });
+    } catch (err) {
+      return [messageItem(err.message)];
+    }
+  }
+}
+
 function refreshViews() {
   for (const view of views) {
     view.refresh();
   }
+  refreshStatus();
 }
 
 async function relatedFeedback(item, state) {
@@ -484,9 +707,11 @@ async function relatedFeedback(item, state) {
 
 async function start() {
   client = new LanguageClient("brainnotes", "Brain Notes", serverOptions(), clientOptions());
+  client.registerFeature(noteEventsFeature);
   await client.start();
   client.onNotification("bn/noteRenamed", onNoteRenamed);
   client.onNotification("bn/noteCreated", onNoteCreated);
+  client.onNotification("bn/noteRemoved", onNoteRemoved);
   refreshViews();
 }
 
@@ -495,12 +720,14 @@ function registerViews(context) {
   const unfiled = new NoteView(loadUnfiled);
   const brief = new NoteView(loadBrief);
   const mentions = new NoteView(loadMentions);
-  views.push(related, unfiled, brief, mentions);
+  const savedViews = new SavedViewsView();
+  views.push(related, unfiled, brief, mentions, savedViews);
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider("brainnotes.related", related),
     vscode.window.registerTreeDataProvider("brainnotes.mentions", mentions),
     vscode.window.registerTreeDataProvider("brainnotes.unfiled", unfiled),
     vscode.window.registerTreeDataProvider("brainnotes.brief", brief),
+    vscode.window.registerTreeDataProvider("brainnotes.savedViews", savedViews),
     vscode.window.onDidChangeActiveTextEditor(() => {
       related.refresh();
       mentions.refresh();
@@ -532,6 +759,13 @@ async function activate(context) {
     "brainnotes.collectIntoThread": collectIntoThread,
     "brainnotes.showContext": showContext,
     "brainnotes.searchNotes": searchNotes,
+    "brainnotes.today": today,
+    "brainnotes.unpinNote": unpinNote,
+    "brainnotes.unsetProperty": unsetProperty,
+    "brainnotes.removeNote": removeNote,
+    "brainnotes.relinkVault": relinkVault,
+    "brainnotes.insertAttachment": insertAttachment,
+    "brainnotes.synthesize": synthesize,
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
@@ -541,9 +775,14 @@ async function activate(context) {
     context.subscriptions.push(vscode.commands.registerCommand(name, fn));
   }
   registerViews(context);
+  statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
+  statusItem.command = "brainnotes.refreshViews";
+  const statusTimer = setInterval(refreshStatus, 60 * 1000);
+  context.subscriptions.push(statusItem, { dispose: () => clearInterval(statusTimer) });
   await start();
   // The API other extensions (and the in-editor tests) can read: the running
-  // client and the views, in the order Related, Unfiled, Brief, Unlinked Mentions.
+  // client and the views, in the order Related, Unfiled, Brief, Unlinked
+  // Mentions, Saved Views.
   return { client: () => client, views };
 }
 

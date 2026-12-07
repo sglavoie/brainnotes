@@ -14,7 +14,7 @@ import (
 // codeAction offers the two fixes the server can make, each titled with the
 // exact change it will write, which is the preview: "create note" names the
 // file it will create, and "repair" lists the values it will change.
-func (s *Server) codeAction(_ context.Context, params json.RawMessage) (any, error) {
+func (s *Server) codeAction(ctx context.Context, params json.RawMessage) (any, error) {
 	p, err := decode[codeActionParams](params)
 	if err != nil {
 		return nil, err
@@ -24,7 +24,43 @@ func (s *Server) codeAction(_ context.Context, params json.RawMessage) (any, err
 		return nil, err
 	}
 	actions := c.actionsFor(p.Context.Diagnostics, s.opts.Repair != nil)
-	return onlyKinds(append(actions, s.moreActions(c, p)...), p.Context.Only), nil
+	actions = onlyKinds(append(actions, s.moreActions(ctx, c, p)...), p.Context.Only)
+	actions = s.disableWrites(actions)
+	if s.client.actionResolve {
+		actions = deferCommands(actions)
+	}
+	return actions, nil
+}
+
+// deferCommands moves each action's command into its data, for a client that
+// resolves commands lazily (codeAction/resolve): the list it is sent carries
+// titles, which are the previews, and the arguments follow only for the one
+// action the user picks.
+func deferCommands(actions []codeAction) []codeAction {
+	for i := range actions {
+		if actions[i].Command != nil {
+			actions[i].Data = mustJSON(actions[i].Command)
+			actions[i].Command = nil
+		}
+	}
+	return actions
+}
+
+// resolveCodeAction answers codeAction/resolve: the command deferCommands
+// put in the action's data.
+func (s *Server) resolveCodeAction(_ context.Context, params json.RawMessage) (any, error) {
+	var action map[string]json.RawMessage
+	if err := json.Unmarshal(params, &action); err != nil {
+		return nil, errorf(codeInvalidParams, "invalid params: %v", err)
+	}
+	if raw, ok := action["data"]; ok && len(raw) > 0 && string(raw) != "null" {
+		var cmd command
+		if err := json.Unmarshal(raw, &cmd); err != nil || cmd.Command == "" {
+			return nil, errorf(codeInvalidParams, "code action data is not a command")
+		}
+		action["command"] = raw
+	}
+	return action, nil
 }
 
 // onlyKinds keeps the actions whose kind is one of only or a sub-kind of
@@ -130,6 +166,24 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandCapture:         s.runCapture,
 		commandMoveNote:        s.runMoveNote,
 		commandAddToThread:     s.runAddToThread,
+		commandToday:           s.runToday,
+		commandUnpinNote:       s.runUnpinNote,
+		commandUnsetProperty:   s.runUnsetProperty,
+		commandRemoveNote:      s.runRemoveNote,
+		commandRelinkNote:      s.runRelinkNote,
+		commandRelinkVault:     s.runRelinkVault,
+		commandToggleTask:      s.runToggleTask,
+		commandConvertMarkdown: s.runConvertMarkdownLink,
+		commandQueryLinks:      s.runWriteQueryLinks,
+		commandCreateSynthesis: s.runCreateSynthesis,
+	}
+}
+
+// resultCommands are the commands that answer with a result rather than
+// nothing.
+func (s *Server) resultCommands() map[string]func(context.Context, []json.RawMessage) (any, error) {
+	return map[string]func(context.Context, []json.RawMessage) (any, error){
+		commandAddAttachment: s.runAddAttachment,
 	}
 }
 
@@ -137,6 +191,11 @@ func (s *Server) executeCommand(ctx context.Context, params json.RawMessage) (an
 	p, err := decode[executeCommandParams](params)
 	if err != nil {
 		return nil, err
+	}
+	work := s.beginWork(params, "bn: "+strings.TrimPrefix(p.Command, "bn."))
+	defer work.end("")
+	if run, ok := s.resultCommands()[p.Command]; ok {
+		return run(ctx, p.Arguments)
 	}
 	run, ok := s.commandHandlers()[p.Command]
 	if !ok {
@@ -176,9 +235,7 @@ func (s *Server) runCreateNote(args []json.RawMessage) error {
 	if err != nil {
 		return writeFailure(err)
 	}
-	if err := s.out.notify("bn/noteCreated", noteCreatedParams{URI: pathToURI(result.Destination.AbsPath)}); err != nil {
-		s.logf("lsp: notify create: %v", err)
-	}
+	s.noteCreated(pathToURI(result.Destination.AbsPath))
 	s.showMessage(messageInfo, "Created "+result.Destination.RelPath)
 	return nil
 }

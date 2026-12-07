@@ -4,19 +4,22 @@ A thin client for `bn lsp`, the Brain Notes language server. It activates in a
 workspace whose root holds `brainnotes.toml` and gives Markdown notes:
 
 - **Go to definition**, clickable links and **find all references** for `[[Note]]`
-  and `[[Note#Heading]]`, in the body and in frontmatter, with matching links highlighted.
+  and `[[Note#Heading]]`, in the body and in frontmatter, with matching links highlighted;
+  the same for footnotes (`[^1]` and its `[^1]:` definition).
 - **Outline** of frontmatter keys and headings, **Go to Symbol in Workspace** over every
   note title and heading, and **folding** of frontmatter, sections and fenced blocks.
 - **Completion** of note titles (and titles broken links already name) after `[[`, headings
   after `[[Note#`, frontmatter property names and values (most used first), and fields and
   values inside ```` ```bn-query ```` blocks; template names under `[new.routes]` in `brainnotes.toml`.
-- **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches.
+- **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches;
+  the same note preview beside the selected completion.
 - **Code lenses** with the backlink count, the closest related notes, and filing status.
 - **Inlay hints** for links spelled in another case, ambiguous links and query block counts.
 - **Call hierarchy** as a hub tree: who links here and where this links, Home and hubs first.
 - **Problems** for broken links, missing headings, schema violations, failing query blocks,
   embeds the browser would show as a link, duplicate and near-duplicate titles, unfiled (or orphan) notes,
-  and the Daily Fixes rules (dead ends, long-tail values, review dates, WIP limit, …); hints on unlinked mentions.
+  footnotes with no definition, and the Daily Fixes rules (dead ends, long-tail values, review
+  dates, WIP limit, …); hints on unlinked mentions.
 - **Semantic highlighting** of links by what they name, broken ones struck through, and
   **expand selection** from a link to its section and note.
 - **Media**: embedded files are completed by vault path, previewed on hover, clickable, and
@@ -27,14 +30,21 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
 - **Quick fixes**: create a missing note, retarget a broken link to a close title, spell a
   title exactly, file an unfiled note under a suggested hub, add a missing required property,
   repair frontmatter, extract a selection into a new note, set an allowed value, pin the note,
-  link an unlinked mention, and act on a Daily Fixes finding (exempt a dead end, clean a long-tail
-  value, mark done, snooze).
+  link an unlinked mention, act on a Daily Fixes finding (exempt a dead end, clean a long-tail
+  value, mark done, snooze), relink a note's safe broken links as `bn relink` would, tick a task,
+  convert a `[text](Note.md)` link to a wikilink, write a query block's matches below it as links,
+  remove a property, unpin the note, and move it to Trash. While the vault takes no writes (File
+  Provider storage), every action is shown disabled with the reason.
 - **Sidebar views**: Related (mark Useful, Later or Dismiss), Unlinked Mentions, Unfiled
-  (File under hub…) and today's Brief.
+  (File under hub…), today's Brief, and Saved Views (each `[[views]]` entry expands to its notes).
+- **Status bar**: whether the vault takes writes, a checkpoint holding it, and sync state.
 - **Commands**: New Note from Template…, Set Property…, Extract Selection to Note…, Pin Note,
   File Under Hub…, Undo a Change… (pick an entry, review what it restores, confirm), Show
   Unlinked Mentions, Capture to Inbox, Move Note to Folder…, Collect Selection into Thread…,
-  Show Context Packet and Search Note Text….
+  Show Context Packet, Search Note Text…, Open Today's Note, Unpin Note, Remove Property…,
+  Move Note to Trash…, Relink Broken Links… (review the dry run, confirm), Insert Attachment…
+  (filed under `[attachments].dir` and saved with the note) and Synthesize a Note… (pick related
+  sources, review the exact note, confirm).
 
 See [docs/integrations.md](../../docs/integrations.md) for what each feature reads and writes.
 
@@ -45,7 +55,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.3.0.vsix
+code --install-extension brainnotes-0.4.0.vsix
 ```
 
 ## Settings

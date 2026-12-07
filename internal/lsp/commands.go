@@ -94,9 +94,7 @@ func (s *Server) runMoveNote(ctx context.Context, args []json.RawMessage) error 
 		return err
 	}
 	newRel := path.Join(folder, path.Base(note.rel))
-	if err := s.out.notify("bn/noteRenamed", noteRenamedParams{OldURI: pathToURI(note.path), NewURI: pathToURI(s.ws.abs(newRel))}); err != nil {
-		s.logf("lsp: notify move: %v", err)
-	}
+	s.noteRenamed(pathToURI(note.path), pathToURI(s.ws.abs(newRel)))
 	return nil
 }
 

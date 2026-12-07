@@ -19,15 +19,19 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 	s.initialized = true
 	if p, err := decode[initializeParams](params); err == nil {
 		s.pull = p.pullMode()
+		s.client = p.clientSupport()
+		s.warnForeignFolders(s.client.folders)
 	}
 	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
 		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
-		commandAddToThread}
+		commandAddToThread, commandUnsetProperty, commandToggleTask, commandConvertMarkdown, commandQueryLinks,
+		commandAddAttachment, commandCreateSynthesis}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
 	}
 	if s.opts.Bn != nil {
-		commands = append(commands, commandPinNote, commandNewNote, commandCapture, commandMoveNote)
+		commands = append(commands, commandPinNote, commandNewNote, commandCapture, commandMoveNote,
+			commandToday, commandUnpinNote, commandRemoveNote, commandRelinkNote, commandRelinkVault)
 	}
 	return map[string]any{
 		"capabilities": map[string]any{
@@ -41,11 +45,12 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 			"hoverProvider":      true,
 			"completionProvider": map[string]any{
 				"triggerCharacters": []string{"[", "#", ":"},
+				"resolveProvider":   true,
 			},
 			"renameProvider": map[string]any{"prepareProvider": true},
-			"codeActionProvider": map[string]any{"codeActionKinds": []string{
+			"codeActionProvider": map[string]any{"resolveProvider": true, "codeActionKinds": []string{
 				"quickfix", "refactor.extract", "refactor.rewrite", "source"}},
-			"executeCommandProvider":    map[string]any{"commands": commands},
+			"executeCommandProvider":    map[string]any{"commands": commands, "workDoneProgress": true},
 			"documentLinkProvider":      map[string]any{"resolveProvider": false},
 			"documentSymbolProvider":    true,
 			"workspaceSymbolProvider":   true,
@@ -57,14 +62,16 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 			"semanticTokensProvider":    semanticLegend(),
 			"selectionRangeProvider":    true,
 			"diagnosticProvider": map[string]any{
-				"identifier": "bn", "interFileDependencies": true, "workspaceDiagnostics": true,
+				"identifier": "bn", "interFileDependencies": true, "workspaceDiagnostics": true, "workDoneProgress": true,
 			},
-			"workspace": map[string]any{"fileOperations": map[string]any{
-				"didRename": map[string]any{"filters": []any{
-					map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*.md"}},
-					map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*", "matches": "folder"}},
+			"workspace": map[string]any{
+				"workspaceFolders": map[string]any{"supported": true, "changeNotifications": true},
+				"fileOperations": map[string]any{
+					"didRename": map[string]any{"filters": []any{
+						map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*.md"}},
+						map[string]any{"scheme": "file", "pattern": map[string]any{"glob": "**/*", "matches": "folder"}},
+					}},
 				}},
-			}},
 		},
 		"serverInfo": map[string]any{"name": "bn", "version": buildinfo.ID()},
 	}, nil

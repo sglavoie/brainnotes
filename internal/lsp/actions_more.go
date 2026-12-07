@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -21,11 +22,16 @@ const (
 
 // moreActions are the fixes and commands beyond create and repair. Each is
 // titled with the change it writes, which is its preview.
-func (s *Server) moreActions(c *docContext, p codeActionParams) []codeAction {
+func (s *Server) moreActions(ctx context.Context, c *docContext, p codeActionParams) []codeAction {
 	var out []codeAction
 	for _, d := range p.Context.Diagnostics {
 		out = append(out, s.fixesFor(c, d)...)
 	}
+	out = append(out, s.relinkNoteAction(ctx, c, p.Context.Diagnostics)...)
+	out = append(out, c.taskAction(p.Range.Start)...)
+	out = append(out, c.markdownLinkAction(p.Range.Start)...)
+	out = append(out, c.queryLinkActions(ctx, p.Range.Start)...)
+	out = append(out, c.unsetPropertyAction(p.Range.Start)...)
 	out = append(out, c.extractActions(p.Range)...)
 	out = append(out, c.threadActions(p.Range)...)
 	if s.opts.Bn != nil {
@@ -34,6 +40,14 @@ func (s *Server) moreActions(c *docContext, p codeActionParams) []codeAction {
 	out = append(out, c.propertyValueActions(p.Range.Start)...)
 	if a, ok := c.pinAction(); ok {
 		out = append(out, a)
+	}
+	if s.opts.Bn != nil {
+		if a, ok := c.unpinAction(); ok {
+			out = append(out, a)
+		}
+		if a, ok := c.removeAction(); ok {
+			out = append(out, a)
+		}
 	}
 	return out
 }

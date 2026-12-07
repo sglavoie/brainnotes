@@ -106,9 +106,7 @@ func (s *Server) runExtractNote(ctx context.Context, args []json.RawMessage) err
 	if err := s.commitTexts(ctx, "extract-note", s.command("extract %q from %q", title, note.rel), writes); err != nil {
 		return err
 	}
-	if err := s.out.notify("bn/noteCreated", noteCreatedParams{URI: pathToURI(s.ws.abs(newRel))}); err != nil {
-		s.logf("lsp: notify create: %v", err)
-	}
+	s.noteCreated(pathToURI(s.ws.abs(newRel)))
 	return nil
 }
 

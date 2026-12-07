@@ -1,8 +1,8 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, related notes, unlinked mentions, filing, cockpit hygiene, undo, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.3.0",
+  "description": "Wikilinks, backlinks, related notes, unlinked mentions, filing, saved views, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "version": "0.4.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,
@@ -118,6 +118,34 @@
       {
         "command": "brainnotes.relatedLater",
         "title": "Later (7 days)"
+      },
+      {
+        "command": "brainnotes.today",
+        "title": "Brain Notes: Open Today's Note"
+      },
+      {
+        "command": "brainnotes.unpinNote",
+        "title": "Brain Notes: Unpin Note"
+      },
+      {
+        "command": "brainnotes.unsetProperty",
+        "title": "Brain Notes: Remove Property…"
+      },
+      {
+        "command": "brainnotes.removeNote",
+        "title": "Brain Notes: Move Note to Trash…"
+      },
+      {
+        "command": "brainnotes.relinkVault",
+        "title": "Brain Notes: Relink Broken Links…"
+      },
+      {
+        "command": "brainnotes.insertAttachment",
+        "title": "Brain Notes: Insert Attachment…"
+      },
+      {
+        "command": "brainnotes.synthesize",
+        "title": "Brain Notes: Synthesize a Note…"
       }
     ],
     "viewsContainers": {
@@ -146,6 +174,10 @@
         {
           "id": "brainnotes.brief",
           "name": "Brief"
+        },
+        {
+          "id": "brainnotes.savedViews",
+          "name": "Saved Views"
         }
       ]
     },
@@ -230,6 +262,26 @@
         },
         {
           "command": "brainnotes.fileNote",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.unpinNote",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.unsetProperty",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.removeNote",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.insertAttachment",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.synthesize",
           "when": "editorLangId == markdown"
         }
       ],

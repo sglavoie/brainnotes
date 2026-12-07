@@ -5,7 +5,9 @@
 `internal/lsp` is the language server `bn lsp` runs: JSON-RPC 2.0 with
 Content-Length framing over stdio, hand-written rather than a dependency,
 answering one request at a time in arrival order so no handler races the
-document store. The user-facing description is in
+document store. A reader goroutine queues messages ahead of the loop that
+answers them (`transport.go`), only so that a `$/cancelRequest` reaches the
+request it names while that request runs. The user-facing description is in
 [docs/integrations.md](../../integrations.md#language-server-bn-lsp).
 
 ## Snapshot
@@ -83,6 +85,12 @@ Nothing here re-decides what something means:
 | Which file does a media embed name? | `internal/vaultmedia`: the target as a vault-relative path, contained in the vault and never a private path, the resolution the browser's media route serves; the file list completion and fixes read is walked once per disk load |
 | Is a frontmatter token a key or a value, and what renames it? | `bn rename-key <key> <new>` for a key, `bn replace <key> <value> <new>` for a scalar or list element, through `Options.Bn`, vault-wide like the CLI |
 | What would an undo restore? | `noteops.Undo` with `DryRun`, the plan `bn undo --dry-run` prints |
+| Which note does a Markdown link `[text](path)` name? | `snapshot.noteAtLinkPath`: the path relative to the linking note's folder (or the vault root for `/path`), with or without `.md`; a `#fragment` must be a heading `mdsection.Find` resolves, and the wikilink is spelled by `linkTarget` |
+| What is a task, a footnote? | a list item opening `[ ]` or `[x]`; `[^label]` outside code, a definition when `[^label]:` starts its line. Both are judged in the body only, outside fenced blocks |
+| Which notes does a saved view select? | `bn find --view <name> --json` through `Options.Bn`, the CLI's own view execution; the list is `bn views --json` |
+| What does a synthesis write? | `noteops.PlanSynthesisNote`, the browser's planner; the receipt is a hash of the destination, the planned bytes and every requirement (source revisions, `brainnotes.toml` and `brainnotes.local.toml` pinned to their bytes or absence) |
+| What does an attachment reference look like? | `attachmentLinkText`, a port of the browser's `source-attachment-link.ts`: `![name](path)` for an image, `[name](path)` otherwise, the path percent-encoded one segment at a time |
+| May the vault be written at all? | `vault.GuardMutation(root)`, the storage-location guard every write runs, asked with no target; `checkpoint.Status` and `vaultsyncd.Read` for the status bar, both lock-free and writing nothing |
 | What may `bn new` take? | `template.List`, the names `template.Find` resolves; completed as `[new.routes]` keys in `brainnotes.toml`, the only non-Markdown document the server answers (and only for completion) |
 
 Query-value candidates are drawn from `properties.Index` rather than the web
@@ -120,6 +128,16 @@ argv:
 | `bn.moveNote` | `bn move <note> <folder>` through `Options.Bn`, then `bn/noteRenamed` | any open note has unsaved changes; what the CLI refuses |
 | `bn.addToThread` | `noteops.RewriteNoteTexts` (`thread-add`): the thread note rewritten through `threads.Document.Add`, the browser's passage format, with the source's saved revision as provenance | the source or thread has unsaved changes; the thread does not parse; the thread is full |
 | `bn.undo` | `noteops.Undo`, unforced, for the entry `bn/undoPreview` showed; journaled itself | no entry ID; a path it restores is open with unsaved changes; a path moved on since the entry (the restore's own conflict check) |
+| `bn.today` | `bn today --print [--template]` through `Options.Bn`, then `noteCreated` | what the CLI refuses |
+| `bn.unpinNote` | `bn unpin <note>` through `Options.Bn` | the note has unsaved changes |
+| `bn.unsetProperty` | `noteops.UnsetFrontmatter`, as `bn unset` | the note has unsaved changes |
+| `bn.removeNote` | `bn remove --yes <note>` through `Options.Bn` (the code action title, and the VS Code confirmation, are the preview), then `bn/noteRemoved {uri, trashUri}` with the destination the CLI printed | the note has unsaved changes; what the CLI refuses |
+| `bn.relinkNote` / `bn.relinkVault` | `bn relink [note]` through `Options.Bn`, after rerunning `bn relink --dry-run` and comparing it with the preview the action (or `bn/relinkPreview`) carried | the dry run changed (`conflict`); nothing to relink; the note (or, vault-wide, any open note) has unsaved changes |
+| `bn.toggleTask` | `noteops.RewriteNoteTexts` (`toggle-task`): the one state character of the task on that line | the note has unsaved changes; the line is no longer a task or is already in that state |
+| `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note |
+| `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) |
+| `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) |
+| `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit |
 
 `noteops.RewriteNoteTexts` is the shared writer for span edits: callers
 replace spans of a note's saved text (so every other byte, frontmatter
@@ -141,6 +159,39 @@ filters actions by kind. Rename answers an empty `WorkspaceEdit` and sends
 `noteops` code in `data.code`, the same code the browser's JSON errors carry.
 A write that landed but failed its snapshot still invalidates the snapshot,
 because the change is on disk.
+
+## Protocol plumbing
+
+- **Cancellation.** `$/cancelRequest` is handled by the reader goroutine: a
+  queued request is answered `RequestCancelled` (-32800) without running, and
+  the running one has its context cancelled. `workspace/diagnostic` checks the
+  context between notes; query blocks already run under it. Writes
+  (`workspace/executeCommand`, `textDocument/rename`, `didRenameFiles`) run
+  under `context.WithoutCancel` once started: noteops makes them
+  all-or-nothing, and stopping one would only lose its answer.
+- **Progress.** A request whose params carry a `workDoneToken`
+  (`workspace/diagnostic`, `workspace/executeCommand`) gets `$/progress`
+  begin, report (at most once per percent) and end. The server creates no
+  tokens of its own.
+- **Following writes.** `noteCreated` and `noteRenamed` send the
+  `bn/noteCreated` / `bn/noteRenamed` notification, and also
+  `window/showDocument` (take focus) when the client supports it and has not
+  announced `experimental.bnNoteEvents`, the flag the VS Code extension sets
+  because it follows the notifications itself. Server-to-client requests
+  are never awaited: `dispatch` drops their responses.
+- **Lazy resolve.** Completion items for notes, headings and media carry
+  `data` naming what to preview; `completionItem/resolve` adds the hover's
+  preview as documentation, so a list over the whole vault builds no
+  previews. For a client with `codeAction` `dataSupport` and `command` in
+  `resolveSupport`, actions are listed with their command moved into `data`
+  and `codeAction/resolve` restores it. Titles are still computed up front:
+  they are the preview.
+- **Workspace folders.** Declared with change notifications. `contextFor`
+  answers nothing for a document outside the vault root, and a folder that
+  neither holds nor sits inside the vault is named in a warning.
+- **Disabled actions.** While `vault.GuardMutation(root)` refuses, every
+  code action carries `disabled.reason` (LSP 3.16) instead of being offered
+  as runnable.
 
 ## Pull diagnostics, tokens and selection
 
@@ -176,8 +227,10 @@ an editor view, so the client implements it (`editors/vscode/extension.js`).
 The `bn/related`, `bn/unfiled`, `bn/brief`, `bn/filingSuggestions`,
 `bn/templates`, `bn/threads` (the idea threads), `bn/context` (the Markdown
 packet `bn context` exports), `bn/search` (`bn search --json` matches),
-`bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries) and `bn/undoPreview` (the dry
-run of `bn undo` for an entry, or why it would refuse) requests read only. An
+`bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries), `bn/undoPreview` (the dry
+run of `bn undo` for an entry, or why it would refuse), `bn/views`,
+`bn/viewNotes`, `bn/status`, `bn/relinkPreview` and `bn/synthesisPreview`
+requests read only. An
 undo client previews first and sends `bn.undo` with the previewed entry ID,
 so what runs is what was shown; the restore is unforced, so a path that moved
 on since the preview stops it. `bn/brief` reads today's saved selection

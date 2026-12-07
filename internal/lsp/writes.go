@@ -272,9 +272,7 @@ func (s *Server) runNewNote(ctx context.Context, args []json.RawMessage) error {
 		if !filepath.IsAbs(created) {
 			created = s.ws.abs(created)
 		}
-		if err := s.out.notify("bn/noteCreated", noteCreatedParams{URI: pathToURI(created)}); err != nil {
-			s.logf("lsp: notify create: %v", err)
-		}
+		s.noteCreated(pathToURI(created))
 	}
 	return nil
 }

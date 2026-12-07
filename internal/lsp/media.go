@@ -101,6 +101,7 @@ func (s *snapshot) mediaItems(r Range, closing string) []CompletionItem {
 			SortText:   fmt.Sprintf("~~%05d", i),
 			FilterText: rel,
 			TextEdit:   &textEdit{Range: r, NewText: rel + closing},
+			Data:       mustJSON(completionData{Media: rel}),
 		})
 	}
 	return items
@@ -113,6 +114,11 @@ func (c *docContext) mediaHover(dl docLink) *hover {
 	if !ok {
 		return &hover{Contents: markdown(fmt.Sprintf("No file at `%s` in the vault", dl.link.Target)), Range: &r}
 	}
+	return &hover{Contents: markdown(mediaPreview(abs, rel)), Range: &r}
+}
+
+// mediaPreview is a file's path and size, and an image inline.
+func mediaPreview(abs, rel string) string {
 	var b strings.Builder
 	size := ""
 	if info, err := os.Stat(abs); err == nil {
@@ -123,7 +129,7 @@ func (c *docContext) mediaHover(dl docLink) *hover {
 		alt := strings.NewReplacer("[", "", "]", "").Replace(path.Base(rel))
 		fmt.Fprintf(&b, "![%s](%s)\n", alt, pathToURI(abs))
 	}
-	return &hover{Contents: markdown(b.String()), Range: &r}
+	return b.String()
 }
 
 func humanSize(n int64) string {

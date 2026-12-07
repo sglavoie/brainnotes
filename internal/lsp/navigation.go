@@ -17,8 +17,12 @@ func (s *Server) definition(_ context.Context, params json.RawMessage) (any, err
 	if err != nil || c == nil {
 		return nil, err
 	}
-	dl, ok := linkAt(c.links(), c.li.offset(p.Position))
+	offset := c.li.offset(p.Position)
+	dl, ok := linkAt(c.links(), offset)
 	if !ok {
+		if locs, ok := c.footnoteDefinition(offset); ok {
+			return locs, nil
+		}
 		return nil, nil
 	}
 	var out []Location
@@ -45,7 +49,11 @@ func (s *Server) references(_ context.Context, params json.RawMessage) (any, err
 		return nil, err
 	}
 	targetKey, targetPath := c.key(), c.path
-	if dl, ok := linkAt(c.links(), c.li.offset(p.Position)); ok {
+	offset := c.li.offset(p.Position)
+	if locs, ok := c.footnoteReferences(offset, p.Context.IncludeDeclaration); ok {
+		return locs, nil
+	}
+	if dl, ok := linkAt(c.links(), offset); ok {
 		keys := c.snap.graph.ResolveLink(dl.link)
 		if len(keys) != 1 {
 			return nil, nil

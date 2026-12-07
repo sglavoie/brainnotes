@@ -7,6 +7,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/sglavoie/brainnotes/internal/vaultmedia"
 )
 
 // completion offers, by where the caret is:
@@ -120,6 +122,7 @@ func (s *snapshot) titleItems(r Range, closing string) []CompletionItem {
 			Detail:     s.relPath(s.graph.PathsByTitle[key]),
 			FilterText: target,
 			TextEdit:   &textEdit{Range: r, NewText: target + closing},
+			Data:       mustJSON(completionData{Path: s.graph.PathsByTitle[key]}),
 		})
 	}
 	return items
@@ -149,7 +152,58 @@ func (c *docContext) headingCompletions(target string, start, offset int, closin
 			Detail:   strings.Repeat("#", h.Level),
 			SortText: fmt.Sprintf("%05d", i),
 			TextEdit: &textEdit{Range: r, NewText: h.Text + closing},
+			Data:     mustJSON(completionData{Path: paths[0], Heading: h.Text}),
 		})
 	}
 	return items
+}
+
+// completionData is what a completion item carries for completionItem/resolve:
+// the note (and heading) or media file whose preview becomes its
+// documentation. Previews are built only for the item the user selects, not
+// for every note in the vault on every keystroke.
+type completionData struct {
+	Path    string `json:"path,omitempty"`
+	Heading string `json:"heading,omitempty"`
+	Media   string `json:"media,omitempty"`
+}
+
+// resolveCompletion fills in a selected item's documentation: the preview a
+// hover on the finished link would show.
+func (s *Server) resolveCompletion(_ context.Context, params json.RawMessage) (any, error) {
+	var item map[string]json.RawMessage
+	if err := json.Unmarshal(params, &item); err != nil {
+		return nil, errorf(codeInvalidParams, "invalid params: %v", err)
+	}
+	var data completionData
+	if raw, ok := item["data"]; ok {
+		_ = json.Unmarshal(raw, &data)
+	}
+	doc, err := s.completionDoc(data)
+	if err != nil || doc == "" {
+		return item, err
+	}
+	item["documentation"] = mustJSON(markdown(doc))
+	return item, nil
+}
+
+func (s *Server) completionDoc(data completionData) (string, error) {
+	if data.Path == "" && data.Media == "" {
+		return "", nil
+	}
+	snap, err := s.ws.snapshot(s.docs)
+	if err != nil {
+		return "", err
+	}
+	if data.Media != "" {
+		abs, rel, ok, err := vaultmedia.ResolveTarget(snap.root, data.Media)
+		if err != nil || !ok {
+			return "", nil
+		}
+		return mediaPreview(abs, rel), nil
+	}
+	if snap.note(data.Path) == nil {
+		return "", nil // the note left the vault since the list was made
+	}
+	return snap.notePreview(data.Path, data.Heading), nil
 }

@@ -121,6 +121,8 @@ type CompletionItem struct {
 	SortText      string         `json:"sortText,omitempty"`
 	FilterText    string         `json:"filterText,omitempty"`
 	TextEdit      *textEdit      `json:"textEdit,omitempty"`
+	// Data is echoed back by completionItem/resolve.
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 type completionList struct {
@@ -179,6 +181,10 @@ type codeAction struct {
 	Kind        string       `json:"kind"`
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 	Command     *command     `json:"command,omitempty"`
+	// Disabled explains why the action cannot run now (LSP 3.16).
+	Disabled *disabledReason `json:"disabled,omitempty"`
+	// Data carries the command to a client that resolves it lazily.
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 type executeCommandParams struct {

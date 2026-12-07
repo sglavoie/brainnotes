@@ -64,6 +64,7 @@ func mutations() []mutation {
 	all = append(all, lspEditorMutations()...)
 	all = append(all, lspAdviceMutations()...)
 	all = append(all, lspCLIMutations()...)
+	all = append(all, lspMoreMutations()...)
 	return append(all, surfaceMutations()...)
 }
 

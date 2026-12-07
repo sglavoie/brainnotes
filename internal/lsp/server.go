@@ -1,7 +1,6 @@
 package lsp
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,9 +43,15 @@ type Server struct {
 
 	initialized bool
 	// pull is the client's pull-diagnostics support (see pulldiag.go).
-	pull       pullMode
+	pull pullMode
+	// client is what else the client said it can do at initialize.
+	client     clientSupport
 	requestSeq int
 	shutdown   bool
+	// inbox queues incoming messages and tracks cancellation (transport.go).
+	inbox *inbox
+	// relinks caches relink dry runs for code actions (vaultcmds.go).
+	relinks relinkCache
 }
 
 // NewServer opens the vault and prepares a session. Nothing is read from the
@@ -70,51 +75,59 @@ func NewServer(opts Options) (*Server, error) {
 
 func (s *Server) routes() map[string]handler {
 	return map[string]handler{
-		"initialize":                        s.initialize,
-		"initialized":                       ignore,
-		"shutdown":                          s.handleShutdown,
-		"$/cancelRequest":                   ignore,
-		"$/setTrace":                        ignore,
-		"textDocument/didOpen":              s.didOpen,
-		"textDocument/didChange":            s.didChange,
-		"textDocument/didClose":             s.didClose,
-		"textDocument/didSave":              s.didSave,
-		"workspace/didChangeWatchedFiles":   s.didChangeWatchedFiles,
-		"workspace/didChangeConfiguration":  ignore,
-		"textDocument/definition":           s.definition,
-		"textDocument/references":           s.references,
-		"textDocument/completion":           s.completion,
-		"textDocument/hover":                s.hover,
-		"textDocument/prepareRename":        s.prepareRename,
-		"textDocument/rename":               s.rename,
-		"textDocument/codeAction":           s.codeAction,
-		"workspace/executeCommand":          s.executeCommand,
-		"textDocument/documentLink":         s.documentLinks,
-		"textDocument/documentSymbol":       s.documentSymbols,
-		"workspace/symbol":                  s.workspaceSymbols,
-		"textDocument/foldingRange":         s.foldingRanges,
-		"textDocument/documentHighlight":    s.documentHighlights,
-		"textDocument/codeLens":             s.codeLenses,
-		"textDocument/inlayHint":            s.inlayHints,
-		"textDocument/prepareCallHierarchy": s.prepareCallHierarchy,
-		"callHierarchy/incomingCalls":       s.incomingCalls,
-		"callHierarchy/outgoingCalls":       s.outgoingCalls,
-		"workspace/didRenameFiles":          s.didRenameFiles,
-		"bn/related":                        s.handleRelated,
-		"bn/unfiled":                        s.handleUnfiled,
-		"bn/brief":                          s.handleBrief,
-		"bn/filingSuggestions":              s.handleFilingSuggestions,
-		"bn/templates":                      s.handleTemplates,
-		"bn/mentions":                       s.handleMentions,
-		"bn/history":                        s.handleHistory,
-		"bn/undoPreview":                    s.handleUndoPreview,
-		"textDocument/diagnostic":           s.handleDocumentDiagnostic,
-		"workspace/diagnostic":              s.handleWorkspaceDiagnostic,
-		"textDocument/semanticTokens/full":  s.handleSemanticTokens,
-		"textDocument/selectionRange":       s.handleSelectionRange,
-		"bn/threads":                        s.handleThreads,
-		"bn/context":                        s.handleContext,
-		"bn/search":                         s.handleSearch,
+		"initialize":                          s.initialize,
+		"initialized":                         ignore,
+		"shutdown":                            s.handleShutdown,
+		"$/cancelRequest":                     ignore,
+		"$/setTrace":                          ignore,
+		"textDocument/didOpen":                s.didOpen,
+		"textDocument/didChange":              s.didChange,
+		"textDocument/didClose":               s.didClose,
+		"textDocument/didSave":                s.didSave,
+		"workspace/didChangeWatchedFiles":     s.didChangeWatchedFiles,
+		"workspace/didChangeConfiguration":    ignore,
+		"workspace/didChangeWorkspaceFolders": s.didChangeWorkspaceFolders,
+		"textDocument/definition":             s.definition,
+		"textDocument/references":             s.references,
+		"textDocument/completion":             s.completion,
+		"completionItem/resolve":              s.resolveCompletion,
+		"textDocument/hover":                  s.hover,
+		"textDocument/prepareRename":          s.prepareRename,
+		"textDocument/rename":                 s.rename,
+		"textDocument/codeAction":             s.codeAction,
+		"workspace/executeCommand":            s.executeCommand,
+		"textDocument/documentLink":           s.documentLinks,
+		"textDocument/documentSymbol":         s.documentSymbols,
+		"workspace/symbol":                    s.workspaceSymbols,
+		"textDocument/foldingRange":           s.foldingRanges,
+		"textDocument/documentHighlight":      s.documentHighlights,
+		"textDocument/codeLens":               s.codeLenses,
+		"textDocument/inlayHint":              s.inlayHints,
+		"textDocument/prepareCallHierarchy":   s.prepareCallHierarchy,
+		"callHierarchy/incomingCalls":         s.incomingCalls,
+		"callHierarchy/outgoingCalls":         s.outgoingCalls,
+		"workspace/didRenameFiles":            s.didRenameFiles,
+		"bn/related":                          s.handleRelated,
+		"bn/unfiled":                          s.handleUnfiled,
+		"bn/brief":                            s.handleBrief,
+		"bn/filingSuggestions":                s.handleFilingSuggestions,
+		"bn/templates":                        s.handleTemplates,
+		"bn/mentions":                         s.handleMentions,
+		"bn/history":                          s.handleHistory,
+		"bn/undoPreview":                      s.handleUndoPreview,
+		"textDocument/diagnostic":             s.handleDocumentDiagnostic,
+		"workspace/diagnostic":                s.handleWorkspaceDiagnostic,
+		"textDocument/semanticTokens/full":    s.handleSemanticTokens,
+		"textDocument/selectionRange":         s.handleSelectionRange,
+		"bn/threads":                          s.handleThreads,
+		"bn/context":                          s.handleContext,
+		"bn/search":                           s.handleSearch,
+		"codeAction/resolve":                  s.resolveCodeAction,
+		"bn/views":                            s.handleViews,
+		"bn/viewNotes":                        s.handleViewNotes,
+		"bn/status":                           s.handleStatus,
+		"bn/relinkPreview":                    s.handleRelinkPreview,
+		"bn/synthesisPreview":                 s.handleSynthesisPreview,
 	}
 }
 
@@ -122,22 +135,24 @@ func ignore(context.Context, json.RawMessage) (any, error) { return nil, nil }
 
 // Serve reads requests from in and writes responses to out until the client
 // sends exit or closes the stream. Requests are answered one at a time, in the
-// order they arrive, so a handler never races the document store.
+// order they arrive, so a handler never races the document store; a goroutine
+// reads ahead so a $/cancelRequest reaches the request it names while it runs.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	s.out = &connWriter{w: out}
-	r := bufio.NewReader(in)
+	s.inbox = newInbox()
+	go s.inbox.readLoop(in)
 	for {
-		msg, err := readMessage(r)
-		if errors.Is(err, io.EOF) {
+		next := s.inbox.next()
+		if errors.Is(next.err, io.EOF) {
 			return nil
 		}
-		if err != nil {
-			return err
+		if next.err != nil {
+			return next.err
 		}
-		if msg.Method == "exit" {
+		if next.msg.Method == "exit" {
 			return nil
 		}
-		if err := s.dispatch(ctx, msg); err != nil {
+		if err := s.dispatch(ctx, next.msg); err != nil {
 			return err
 		}
 	}
@@ -150,7 +165,12 @@ func (s *Server) dispatch(ctx context.Context, msg *rpcMessage) error {
 	if msg.Method == "" {
 		return nil // a response to a request the server sent; nothing waits on it
 	}
-	result, rerr := s.call(ctx, msg)
+	reqCtx, done, ok := s.requestContext(ctx, msg)
+	if !ok {
+		return s.out.respond(msg.ID, nil, cancelledError())
+	}
+	result, rerr := s.call(reqCtx, msg)
+	done()
 	if msg.ID == nil {
 		if rerr != nil {
 			s.logf("lsp: %s: %v", msg.Method, rerr)
@@ -174,6 +194,9 @@ func (s *Server) call(ctx context.Context, msg *rpcMessage) (any, *rpcError) {
 	result, err := h(ctx, msg.Params)
 	if err == nil {
 		return result, nil
+	}
+	if isCancellation(ctx, err) {
+		return nil, cancelledError()
 	}
 	var rerr *rpcError
 	if errors.As(err, &rerr) {

@@ -97,6 +97,11 @@ func WithSynthesisJournalOptions(opts ...journal.RecorderOption) SynthesisOption
 	}
 }
 
+// WithSynthesisCommand sets the command stored in the undo journal entry.
+func WithSynthesisCommand(command string) SynthesisOption {
+	return func(o *synthesisOptions) { o.command = command }
+}
+
 // newSynthesisOptions folds the variadic options onto the defaults, skipping the
 // nil ones a conditional caller passes.
 func newSynthesisOptions(opts []SynthesisOption) synthesisOptions {

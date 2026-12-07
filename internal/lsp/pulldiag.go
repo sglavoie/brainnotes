@@ -22,23 +22,29 @@ type pullMode struct {
 }
 
 type initializeParams struct {
-	Capabilities struct {
-		TextDocument struct {
-			Diagnostic json.RawMessage `json:"diagnostic"`
-		} `json:"textDocument"`
-		Workspace struct {
-			Diagnostics struct {
-				RefreshSupport bool `json:"refreshSupport"`
-			} `json:"diagnostics"`
-		} `json:"workspace"`
-	} `json:"capabilities"`
+	RawCapabilities  json.RawMessage   `json:"capabilities"`
+	RootURI          string            `json:"rootUri"`
+	WorkspaceFolders []workspaceFolder `json:"workspaceFolders"`
+}
+
+type pullCapabilities struct {
+	TextDocument struct {
+		Diagnostic json.RawMessage `json:"diagnostic"`
+	} `json:"textDocument"`
+	Workspace struct {
+		Diagnostics struct {
+			RefreshSupport bool `json:"refreshSupport"`
+		} `json:"diagnostics"`
+	} `json:"workspace"`
 }
 
 func (p initializeParams) pullMode() pullMode {
-	raw := p.Capabilities.TextDocument.Diagnostic
+	var caps pullCapabilities
+	_ = json.Unmarshal(p.RawCapabilities, &caps)
+	raw := caps.TextDocument.Diagnostic
 	return pullMode{
 		enabled: len(raw) > 0 && string(raw) != "null",
-		refresh: p.Capabilities.Workspace.Diagnostics.RefreshSupport,
+		refresh: caps.Workspace.Diagnostics.RefreshSupport,
 	}
 }
 
@@ -84,7 +90,10 @@ type workspaceReportItem struct {
 // from (every note's content, open text included, and the write generation),
 // so a client that asks again with nothing changed gets "unchanged" back
 // without the server recomputing a note.
-func (s *Server) handleWorkspaceDiagnostic(_ context.Context, params json.RawMessage) (any, error) {
+//
+// It is the one request that reads every note, so it checks for cancellation
+// between notes and reports progress when the client passed a token.
+func (s *Server) handleWorkspaceDiagnostic(ctx context.Context, params json.RawMessage) (any, error) {
 	p, err := decode[workspaceDiagnosticParams](params)
 	if err != nil {
 		return nil, err
@@ -99,7 +108,13 @@ func (s *Server) handleWorkspaceDiagnostic(_ context.Context, params json.RawMes
 		previous[r.URI] = r.Value
 	}
 	items := make([]workspaceReportItem, 0, len(snap.notes))
-	for _, n := range snap.notes {
+	work := s.beginWork(params, "Checking the vault")
+	defer work.end("")
+	for i, n := range snap.notes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		work.report(i, len(snap.notes), relTo(s.ws.root(), n.Path))
 		uri := pathToURI(n.Path)
 		doc := s.docs.byFilePath(n.Path)
 		var version *int
@@ -132,9 +147,5 @@ func (s *Server) refreshDiagnostics() {
 	if !s.pull.refresh {
 		return
 	}
-	s.requestSeq++
-	id, _ := json.Marshal(fmt.Sprintf("bn-refresh-%d", s.requestSeq))
-	if err := s.out.write(&rpcMessage{ID: id, Method: "workspace/diagnostic/refresh"}); err != nil {
-		s.logf("lsp: diagnostic refresh: %v", err)
-	}
+	s.sendRequest("workspace/diagnostic/refresh", nil)
 }
