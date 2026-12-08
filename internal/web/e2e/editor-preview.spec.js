@@ -103,15 +103,16 @@ test("preview shows note embeds in place, folds long ones, and stays accessible"
   await openEditor(page);
   await page.getByLabel("Writing layout").selectOption("split");
   await caretToEnd(page);
-  await page.keyboard.insertText("\n\n![[Beta]]\n\n![[Writing#Sketches]]\n\n![[Reading]]\n\n![[Nowhere to be found]]\n");
+  // The attachment journeys edit Beta. Unrelated keeps its seeded body across the suite.
+  await page.keyboard.insertText("\n\n![[Unrelated]]\n\n![[Writing#Sketches]]\n\n![[Reading]]\n\n![[Nowhere to be found]]\n");
 
   const preview = page.locator("[data-source-preview]");
   const embeds = preview.locator(".note-embed");
   await expect(embeds).toHaveCount(3);
 
-  const beta = embeds.nth(0);
-  await expect(beta.locator(".note-embed-title")).toHaveText("Beta");
-  await expect(beta.locator(".note-embed-body")).toHaveText("Beta body.");
+  const wholeNote = embeds.nth(0);
+  await expect(wholeNote.locator(".note-embed-title")).toHaveText("Unrelated");
+  await expect(wholeNote.locator(".note-embed-body")).toHaveText("Nobody under test writes this.");
 
   const sketches = embeds.nth(1);
   await expect(sketches.locator(".note-embed-title")).toHaveText("Writing");
@@ -130,5 +131,5 @@ test("preview shows note embeds in place, folds long ones, and stays accessible"
 
   const audit = await new AxeBuilder({ page }).include("[data-source-preview]").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(audit.violations).toEqual([]);
-  expect(readFileSync(join(manifest.localVault, NOTE), "utf8")).not.toContain("![[Beta]]");
+  expect(readFileSync(join(manifest.localVault, NOTE), "utf8")).not.toContain("![[Unrelated]]");
 });
