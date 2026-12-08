@@ -27,14 +27,21 @@ func (c *docContext) queryCompletions(offset int) []CompletionItem {
 	}
 	comp := queryexpr.CompletionAt(line, offset-lineStart)
 	r := c.li.rangeOf(lineStart+comp.Span.Start, lineStart+comp.Span.End)
+	return items(c.snap.queryCandidates(comp), r, func(cd candidate) string { return queryInsert(cd, comp) })
+}
+
+func (s *snapshot) queryCandidates(comp queryexpr.Completion) []candidate {
 	if comp.Kind == queryexpr.CompleteField {
-		return items(c.snap.fieldCandidates(), r, func(cd candidate) string { return cd.value + ":" })
+		return s.fieldCandidates()
 	}
-	return items(c.snap.queryValueCandidates(comp), r, func(cd candidate) string { return queryInsert(cd, comp) })
+	return s.queryValueCandidates(comp)
 }
 
 // queryInsert spells a value the way the browser's query bar inserts it.
 func queryInsert(cd candidate, comp queryexpr.Completion) string {
+	if comp.Kind == queryexpr.CompleteField {
+		return cd.value + ":"
+	}
 	if cd.wikilink || comp.Wikilink {
 		return queryexpr.Atom{Text: cd.value, Wikilink: true}.String()
 	}

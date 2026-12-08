@@ -155,6 +155,8 @@ selects, as `bn views` and `bn find --view` give them), `bn/status` (whether
 the vault takes writes, a checkpoint holding it, sync state) and
 `bn/relinkPreview` (the `bn relink --dry-run` of the whole vault),
 `bn/todayPanel` (the daily note, today's touched notes, WIP notes and configured inbox count),
+`bn/query` (up to 500 matching notes with facet counts) and `bn/queryCompletions`
+(field and value suggestions at a UTF-16 caret offset),
 `bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
 note, the capture inbox, and each query block in Home with its matches,
 titled by its `title:` option or the heading above it), `bn/fixes` (the

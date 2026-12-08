@@ -1,34 +1,32 @@
-package web
+package query
 
 import (
+	"errors"
 	"fmt"
 	"path"
 	"sort"
-	"strconv"
 	"strings"
-	"time"
 
-	"github.com/sglavoie/brainnotes/internal/frontmatter"
-	"github.com/sglavoie/brainnotes/internal/query"
+	"github.com/sglavoie/brainnotes/internal/vault"
 	"github.com/sglavoie/brainnotes/internal/wikilink"
 )
 
-type facetsResponse struct {
-	Tags       []facetOption      `json:"tags"`
-	Categories []facetOption      `json:"categories"`
-	Status     []facetOption      `json:"status"`
-	Types      []facetOption      `json:"types"`
-	Folders    []facetOption      `json:"folders"`
-	Properties []facetOption      `json:"properties"`
-	Issues     []facetIssueOption `json:"issues"`
+type Facets struct {
+	Tags       []FacetOption      `json:"tags"`
+	Categories []FacetOption      `json:"categories"`
+	Status     []FacetOption      `json:"status"`
+	Types      []FacetOption      `json:"types"`
+	Folders    []FacetOption      `json:"folders"`
+	Properties []FacetOption      `json:"properties"`
+	Issues     []FacetIssueOption `json:"issues"`
 }
 
-type facetOption struct {
+type FacetOption struct {
 	Value string `json:"value"`
 	Count int    `json:"count"`
 }
 
-type facetIssueOption struct {
+type FacetIssueOption struct {
 	Param string `json:"param"`
 	Value string `json:"value"`
 	Label string `json:"label"`
@@ -36,13 +34,13 @@ type facetIssueOption struct {
 }
 
 type facetCounter struct {
-	entries         map[string]*facetOption
+	entries         map[string]*FacetOption
 	caseInsensitive bool
 }
 
 func newFacetCounter(caseInsensitive bool) facetCounter {
 	return facetCounter{
-		entries:         make(map[string]*facetOption),
+		entries:         make(map[string]*FacetOption),
 		caseInsensitive: caseInsensitive,
 	}
 }
@@ -59,9 +57,6 @@ func (c facetCounter) addValuesForNote(values []string) {
 		if c.caseInsensitive {
 			key = strings.ToLower(value)
 		}
-		if key == "" {
-			continue
-		}
 		if _, ok := seen[key]; ok {
 			continue
 		}
@@ -69,18 +64,18 @@ func (c facetCounter) addValuesForNote(values []string) {
 
 		entry := c.entries[key]
 		if entry == nil {
-			c.entries[key] = &facetOption{Value: value, Count: 1}
+			c.entries[key] = &FacetOption{Value: value, Count: 1}
 			continue
 		}
 		entry.Count++
-		if facetDisplayLess(value, entry.Value) {
+		if FacetDisplayLess(value, entry.Value) {
 			entry.Value = value
 		}
 	}
 }
 
-func (c facetCounter) options() []facetOption {
-	options := make([]facetOption, 0, len(c.entries))
+func (c facetCounter) options() []FacetOption {
+	options := make([]FacetOption, 0, len(c.entries))
 	for _, entry := range c.entries {
 		options = append(options, *entry)
 	}
@@ -88,12 +83,13 @@ func (c facetCounter) options() []facetOption {
 	return options
 }
 
-func buildFacetsResponse(snapshot vaultSnapshot, root string) (facetsResponse, error) {
-	if snapshot.graph == nil {
-		return facetsResponse{}, errorsf("nil graph")
+// CountFacets counts each selected note once per value. Link issues use the full vault graph.
+func CountFacets(root string, notes []*vault.Note, graph *Graph) (Facets, error) {
+	if graph == nil {
+		return Facets{}, errors.New("nil graph")
 	}
 	if strings.TrimSpace(root) == "" {
-		return facetsResponse{}, errorsf("empty vault root")
+		return Facets{}, errors.New("empty vault root")
 	}
 
 	tags := newFacetCounter(true)
@@ -103,28 +99,25 @@ func buildFacetsResponse(snapshot vaultSnapshot, root string) (facetsResponse, e
 	folders := newFacetCounter(false)
 	properties := newFacetCounter(false)
 
-	orphan := query.Orphan(snapshot.graph)
-	deadEnd := query.DeadEnd(snapshot.graph)
+	orphan := Orphan(graph)
+	deadEnd := DeadEnd(graph)
 	var orphanCount, brokenCount, deadEndCount int
 
-	for _, note := range snapshot.notes {
-		if note == nil {
-			continue
-		}
-		if snapshot.graph.KeyForNote(note) == "" {
+	for _, note := range notes {
+		if graph.KeyForNote(note) == "" {
 			continue
 		}
 
 		folder, err := note.Folder(root)
 		if err != nil {
-			return facetsResponse{}, fmt.Errorf("folder for %q: %w", note.Path, err)
+			return Facets{}, fmt.Errorf("folder for %q: %w", note.Path, err)
 		}
 		folders.addValuesForNote(folderFacetValues(folder))
 
 		if orphan(note) {
 			orphanCount++
 		}
-		if len(query.UnresolvedLinks(note, snapshot.graph)) > 0 {
+		if len(UnresolvedLinks(note, graph)) > 0 {
 			brokenCount++
 		}
 		if deadEnd(note) {
@@ -137,34 +130,25 @@ func buildFacetsResponse(snapshot vaultSnapshot, root string) (facetsResponse, e
 		}
 		properties.addValuesForNote(fm.Keys())
 
-		if raw, ok := fm.Get("tags"); ok {
-			tags.addValuesForNote(normalizeLinkedFacetValues(flattenFacetValues(raw)))
-		}
-		if raw, ok := fm.Get("categories"); ok {
-			categories.addValuesForNote(linkedFacetValues(raw))
-		}
-		if raw, ok := fm.Get("status"); ok {
-			status.addValuesForNote(flattenFacetValues(raw))
-		}
-
-		var typeValues []string
-		if raw, ok := fm.Get("type"); ok {
-			typeValues = append(typeValues, flattenFacetValues(raw)...)
-		}
-		if raw, ok := fm.Get("kind"); ok {
-			typeValues = append(typeValues, flattenFacetValues(raw)...)
-		}
-		types.addValuesForNote(typeValues)
+		rawTags, _ := fm.Get("tags")
+		tags.addValuesForNote(normalizeLinkedFacetValues(flattenFacetValues(rawTags)))
+		rawCategories, _ := fm.Get("categories")
+		categories.addValuesForNote(linkedFacetValues(rawCategories))
+		rawStatus, _ := fm.Get("status")
+		status.addValuesForNote(flattenFacetValues(rawStatus))
+		rawType, _ := fm.Get("type")
+		rawKind, _ := fm.Get("kind")
+		types.addValuesForNote(append(flattenFacetValues(rawType), flattenFacetValues(rawKind)...))
 	}
 
-	issues := []facetIssueOption{
+	issues := []FacetIssueOption{
 		{Param: "broken", Value: "1", Label: "Broken links", Count: brokenCount},
 		{Param: "dead_end", Value: "1", Label: "Dead ends", Count: deadEndCount},
 		{Param: "orphan", Value: "1", Label: "Orphans", Count: orphanCount},
 	}
 	sortIssueOptions(issues)
 
-	return facetsResponse{
+	return Facets{
 		Tags:       tags.options(),
 		Categories: categories.options(),
 		Status:     status.options(),
@@ -192,18 +176,8 @@ func flattenFacetValues(value any) []string {
 			out = append(out, vv...)
 		case map[string]any:
 			return
-		case time.Time:
-			out = append(out, frontmatter.FormatTimestamp(vv))
-		case bool:
-			out = append(out, strconv.FormatBool(vv))
-		case int:
-			out = append(out, strconv.Itoa(vv))
-		case int64:
-			out = append(out, strconv.FormatInt(vv, 10))
-		case float64:
-			out = append(out, formatFacetFloat(vv))
 		default:
-			out = append(out, fmt.Sprintf("%v", vv))
+			out = append(out, stringifyTag(vv))
 		}
 	}
 	walk(value)
@@ -288,33 +262,26 @@ func stripMarkdownExt(value string) string {
 	return strings.TrimSuffix(value, ext)
 }
 
-func formatFacetFloat(value float64) string {
-	formatted := strconv.FormatFloat(value, 'g', -1, 64)
-	if !strings.ContainsAny(formatted, ".eE") {
-		formatted += ".0"
-	}
-	return formatted
-}
-
-func sortFacetOptions(options []facetOption) {
+func sortFacetOptions(options []FacetOption) {
 	sort.Slice(options, func(i, j int) bool {
 		if options[i].Count != options[j].Count {
 			return options[i].Count > options[j].Count
 		}
-		return facetDisplayLess(options[i].Value, options[j].Value)
+		return FacetDisplayLess(options[i].Value, options[j].Value)
 	})
 }
 
-func sortIssueOptions(options []facetIssueOption) {
+func sortIssueOptions(options []FacetIssueOption) {
 	sort.Slice(options, func(i, j int) bool {
 		if options[i].Count != options[j].Count {
 			return options[i].Count > options[j].Count
 		}
-		return facetDisplayLess(options[i].Label, options[j].Label)
+		return FacetDisplayLess(options[i].Label, options[j].Label)
 	})
 }
 
-func facetDisplayLess(left, right string) bool {
+// FacetDisplayLess orders display values case-insensitively with a stable spelling tie-break.
+func FacetDisplayLess(left, right string) bool {
 	leftFolded := strings.ToLower(left)
 	rightFolded := strings.ToLower(right)
 	if leftFolded != rightFolded {

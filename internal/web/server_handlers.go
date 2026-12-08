@@ -220,7 +220,7 @@ func (s *Server) handleFacets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	payload, err := buildFacetsResponse(snapshot, s.vault.Root)
+	payload, err := query.CountFacets(s.vault.Root, snapshot.notes, snapshot.graph)
 	if err != nil {
 		writeInternalError(w, "facets failed", err)
 		return

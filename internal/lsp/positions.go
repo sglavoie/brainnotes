@@ -46,14 +46,18 @@ func (li *lineIndex) offset(p Position) int {
 	if p.Line+1 < len(li.starts) {
 		end = li.starts[p.Line+1] - 1
 	}
+	return start + byteOffsetUTF16(li.text[start:end], p.Character)
+}
+
+func byteOffsetUTF16(text string, offset int) int {
 	units := 0
-	for i, r := range li.text[start:end] {
-		if units >= p.Character {
-			return start + i
+	for i, r := range text {
+		if units >= offset {
+			return i
 		}
 		units += utf16.RuneLen(r)
 	}
-	return end
+	return len(text)
 }
 
 func (li *lineIndex) rangeOf(start, end int) Range {

@@ -288,15 +288,7 @@ func dedupeCandidates(in []candidate) []candidate {
 // items turns candidates into completion items replacing r, the most used
 // first. insert spells each candidate's replacement text.
 func items(cands []candidate, r Range, insert func(candidate) string) []CompletionItem {
-	sort.SliceStable(cands, func(i, j int) bool {
-		if cands[i].count != cands[j].count {
-			return cands[i].count > cands[j].count
-		}
-		return strings.ToLower(cands[i].value) < strings.ToLower(cands[j].value)
-	})
-	if len(cands) > maxCandidates {
-		cands = cands[:maxCandidates]
-	}
+	cands = rankedCandidates(cands)
 	out := make([]CompletionItem, 0, len(cands))
 	for i, c := range cands {
 		detail := c.detail
@@ -310,4 +302,17 @@ func items(cands []candidate, r Range, insert func(candidate) string) []Completi
 		})
 	}
 	return out
+}
+
+func rankedCandidates(cands []candidate) []candidate {
+	sort.SliceStable(cands, func(i, j int) bool {
+		if cands[i].count != cands[j].count {
+			return cands[i].count > cands[j].count
+		}
+		return strings.ToLower(cands[i].value) < strings.ToLower(cands[j].value)
+	})
+	if len(cands) > maxCandidates {
+		return cands[:maxCandidates]
+	}
+	return cands
 }

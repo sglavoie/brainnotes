@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
 	"github.com/sglavoie/brainnotes/internal/textnorm"
 )
@@ -40,7 +41,7 @@ func rankQueryCompletions(candidates []candidate, c queryexpr.Completion) []quer
 		if matches[i].count != matches[j].count {
 			return matches[i].count > matches[j].count
 		}
-		return facetDisplayLess(matches[i].value, matches[j].value)
+		return query.FacetDisplayLess(matches[i].value, matches[j].value)
 	})
 
 	if len(matches) > queryCompletionLimit {

@@ -5,6 +5,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/properties"
+	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
 )
 
@@ -16,15 +17,15 @@ type queryValueSource struct {
 	server   *Server
 	snapshot vaultSnapshot
 
-	facets    *facetsResponse
+	facets    *query.Facets
 	propIndex *properties.Index
 }
 
-func (s *queryValueSource) facetOptions() *facetsResponse {
+func (s *queryValueSource) facetOptions() *query.Facets {
 	if s.facets == nil {
-		payload, err := buildFacetsResponse(s.snapshot, s.server.vault.Root)
+		payload, err := query.CountFacets(s.server.vault.Root, s.snapshot.notes, s.snapshot.graph)
 		if err != nil {
-			payload = facetsResponse{}
+			payload = query.Facets{}
 		}
 		s.facets = &payload
 	}
@@ -221,7 +222,7 @@ func (s *queryValueSource) noteTitleCandidates() []candidate {
 	return dedupeCandidates(out)
 }
 
-func facetCandidates(options []facetOption, kind string) []candidate {
+func facetCandidates(options []query.FacetOption, kind string) []candidate {
 	out := make([]candidate, 0, len(options))
 	for _, option := range options {
 		out = append(out, candidate{value: option.Value, kind: kind, count: option.Count})
@@ -238,7 +239,7 @@ func dedupeCandidates(in []candidate) []candidate {
 		key := foldQueryValue(c.value)
 		if i, ok := seen[key]; ok {
 			out[i].count += c.count
-			if facetDisplayLess(c.value, out[i].value) {
+			if query.FacetDisplayLess(c.value, out[i].value) {
 				out[i].value = c.value
 			}
 			continue

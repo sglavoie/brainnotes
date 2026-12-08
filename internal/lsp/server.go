@@ -112,6 +112,8 @@ func (s *Server) routes() map[string]handler {
 		"bn/unfiled":                          s.handleUnfiled,
 		"bn/pinned":                           s.handlePinned,
 		"bn/todayPanel":                       s.handleTodayPanel,
+		"bn/query":                            s.handleQuery,
+		"bn/queryCompletions":                 s.handleQueryCompletions,
 		"bn/home":                             s.handleHome,
 		"bn/fixes":                            s.handleFixes,
 		"bn/backlinks":                        s.handleBacklinks,

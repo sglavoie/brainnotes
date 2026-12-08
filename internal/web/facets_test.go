@@ -1,11 +1,12 @@
 package web
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
 	"testing"
+
+	"github.com/sglavoie/brainnotes/internal/query"
 )
 
 func TestBuildFacetsResponseFlattensValuesAndDeduplicatesPerNote(t *testing.T) {
@@ -14,9 +15,9 @@ func TestBuildFacetsResponseFlattensValuesAndDeduplicatesPerNote(t *testing.T) {
 		"B.md": "---\ntags: [foo, bar]\ncategories: \"[[Books]]\"\nstatus: reading\nkind: Project\n---\nBody\n",
 	})
 
-	facets, err := buildFacetsResponse(snapshot, v.Root)
+	facets, err := query.CountFacets(v.Root, snapshot.notes, snapshot.graph)
 	if err != nil {
-		t.Fatalf("buildFacetsResponse: %v", err)
+		t.Fatalf("CountFacets: %v", err)
 	}
 
 	tagCounts := optionCounts(facets.Tags)
@@ -57,9 +58,9 @@ func TestBuildFacetsResponseNormalizesTagWikilinkTargets(t *testing.T) {
 		"B.md": "---\ntags:\n  - Podcasts\n---\nBody\n",
 	})
 
-	facets, err := buildFacetsResponse(snapshot, v.Root)
+	facets, err := query.CountFacets(v.Root, snapshot.notes, snapshot.graph)
 	if err != nil {
-		t.Fatalf("buildFacetsResponse: %v", err)
+		t.Fatalf("CountFacets: %v", err)
 	}
 	if got := optionCounts(facets.Tags)["Podcasts"]; got != 2 {
 		t.Fatalf("Podcasts tag count = %d, want 2; tags=%#v", got, facets.Tags)
@@ -79,9 +80,9 @@ func TestBuildFacetsResponseFoldersAndIssues(t *testing.T) {
 		"Exempt.md":          "---\ntitle: Exempt\ndead_end: false\n---\nNo links.\n",
 	})
 
-	facets, err := buildFacetsResponse(snapshot, v.Root)
+	facets, err := query.CountFacets(v.Root, snapshot.notes, snapshot.graph)
 	if err != nil {
-		t.Fatalf("buildFacetsResponse: %v", err)
+		t.Fatalf("CountFacets: %v", err)
 	}
 
 	folderCounts := optionCounts(facets.Folders)
@@ -114,9 +115,9 @@ func TestBuildFacetsResponsePropertyOrdering(t *testing.T) {
 		"C.md": "---\ngamma: 1\n---\nBody\n",
 	})
 
-	facets, err := buildFacetsResponse(snapshot, v.Root)
+	facets, err := query.CountFacets(v.Root, snapshot.notes, snapshot.graph)
 	if err != nil {
-		t.Fatalf("buildFacetsResponse: %v", err)
+		t.Fatalf("CountFacets: %v", err)
 	}
 
 	got := optionValues(facets.Properties)
@@ -128,7 +129,8 @@ func TestBuildFacetsResponsePropertyOrdering(t *testing.T) {
 
 func TestServerFacetsAPI(t *testing.T) {
 	ts, _ := newHTTPServerForFiles(t, map[string][]byte{
-		"A.md": []byte("---\ntags: [foo]\n---\nBody\n"),
+		"Work/A.md": []byte("---\ntags: [foo, foo]\ncategories: Books\nstatus: draft\nkind: Note\n---\n[[B]] [[Missing]]\n"),
+		"B.md":      []byte("---\ntags: [Foo]\n---\nBody\n"),
 	})
 
 	resp, err := http.Get(ts.URL + "/api/facets") // #nosec G107 -- test-only local URL
@@ -148,12 +150,9 @@ func TestServerFacetsAPI(t *testing.T) {
 		t.Fatalf("content type = %q, want %q", got, want)
 	}
 
-	var payload facetsResponse
-	if err := json.Unmarshal(body, &payload); err != nil {
-		t.Fatalf("decode facets response: %v; body=%q", err, string(body))
-	}
-	if got := optionCounts(payload.Tags)["foo"]; got != 1 {
-		t.Fatalf("foo tag count = %d, want 1; payload=%#v", got, payload)
+	const golden = `{"tags":[{"value":"Foo","count":2}],"categories":[{"value":"Books","count":1}],"status":[{"value":"draft","count":1}],"types":[{"value":"Note","count":1}],"folders":[{"value":"Work","count":1}],"properties":[{"value":"tags","count":2},{"value":"categories","count":1},{"value":"kind","count":1},{"value":"status","count":1}],"issues":[{"param":"broken","value":"1","label":"Broken links","count":1},{"param":"dead_end","value":"1","label":"Dead ends","count":1},{"param":"orphan","value":"1","label":"Orphans","count":1}]}` + "\n"
+	if string(body) != golden {
+		t.Fatalf("facets body = %q, want %q", body, golden)
 	}
 
 	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/facets", nil)
@@ -173,7 +172,7 @@ func TestServerFacetsAPI(t *testing.T) {
 	}
 }
 
-func optionCounts(options []facetOption) map[string]int {
+func optionCounts(options []query.FacetOption) map[string]int {
 	counts := make(map[string]int, len(options))
 	for _, option := range options {
 		counts[option.Value] = option.Count
@@ -181,7 +180,7 @@ func optionCounts(options []facetOption) map[string]int {
 	return counts
 }
 
-func issueCounts(options []facetIssueOption) map[string]int {
+func issueCounts(options []query.FacetIssueOption) map[string]int {
 	counts := make(map[string]int, len(options))
 	for _, option := range options {
 		counts[option.Param] = option.Count
@@ -189,7 +188,7 @@ func issueCounts(options []facetIssueOption) map[string]int {
 	return counts
 }
 
-func optionValues(options []facetOption) []string {
+func optionValues(options []query.FacetOption) []string {
 	values := make([]string, 0, len(options))
 	for _, option := range options {
 		values = append(values, option.Value)

@@ -244,6 +244,22 @@ existence flag, or null when the daily template is missing. `touched` merges jou
 times and file mtimes since local midnight, newest first, capped at 30 distinct notes.
 `openLoops` carries the WIP notes, configured flag and limit. The optional `inbox`
 contains the URI and count, including zero, when both capture settings are explicit.
+`bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
+same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.
+Matches are `{uri, title}` in path order. The default and maximum limit is 500.
+Zero selects the default. Each facet is `{field, values: [{value, count}]}` and
+counts only the returned matches. The field names are query terms such as `tag`,
+`has` and `broken-links`. Link issue counts use the full graph. An invalid
+expression returns `valid: false`, empty arrays and an error with the parser's
+`message`, one-based rune `column` and half-open UTF-16 offsets `start` and `end`.
+
+`bn/queryCompletions {expr, offset}` takes the full expression and the caret's
+zero-based UTF-16 offset. It returns `{replace: {start, end}, items: [{label, insert}]}`.
+Splice the chosen `insert` over the half-open UTF-16 range in `replace`.
+The query-block completion code supplies the field names, snapshot values and
+insertion text. For example, in `tag:"🌱" or tag:al and status:draft`, a caret at
+18 replaces `[16, 18)`, leaving the following status term intact.
+
 An undo client previews first and sends `bn.undo` with the previewed entry ID,
 so what runs is what was shown; the restore is unforced, so a path that moved
 on since the preview stops it. `bn/brief` reads today's saved selection
