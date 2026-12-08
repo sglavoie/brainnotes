@@ -41,7 +41,8 @@ type Server struct {
 	ws       *workspace
 	handlers map[string]handler
 
-	initialized bool
+	initialized     bool
+	linkSuggestions bool
 	// pull is the client's pull-diagnostics support (see pulldiag.go).
 	pull pullMode
 	// client is what else the client said it can do at initialize.
@@ -67,7 +68,7 @@ func NewServer(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{opts: opts, docs: newDocuments(), ws: ws}
+	s := &Server{opts: opts, docs: newDocuments(), ws: ws, linkSuggestions: true}
 	ws.logf = s.logf
 	s.handlers = s.routes()
 	return s, nil
@@ -85,7 +86,7 @@ func (s *Server) routes() map[string]handler {
 		"textDocument/didClose":               s.didClose,
 		"textDocument/didSave":                s.didSave,
 		"workspace/didChangeWatchedFiles":     s.didChangeWatchedFiles,
-		"workspace/didChangeConfiguration":    ignore,
+		"workspace/didChangeConfiguration":    s.didChangeConfiguration,
 		"workspace/didChangeWorkspaceFolders": s.didChangeWorkspaceFolders,
 		"textDocument/definition":             s.definition,
 		"textDocument/references":             s.references,

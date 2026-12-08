@@ -39,6 +39,7 @@ graph; its own diagnostics still come from the editor's text.
   related feedback. It reads the recall sidecar read-only for dismissed and
   snoozed pairs, and ranks without it when the sidecar does not validate.
   The related lens, `bn/related` and the filing suggestions all read it.
+- Prose completion binary-searches a sorted index of unique folded titles built lazily per snapshot. It uses the mention matcher’s Markdown exclusions and converts the original typed span to a UTF-16 edit range. The client sends `linkSuggestions` at initialization and synchronizes the Brain Notes section on configuration changes.
 - Broken link targets for completion (`pendingTitles`) come from the bodies
   the index already holds in memory, once per snapshot.
 - The cockpit queue (`hygiene`) is built at most once per disk load, from the

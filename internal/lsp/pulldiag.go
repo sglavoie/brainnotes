@@ -22,9 +22,10 @@ type pullMode struct {
 }
 
 type initializeParams struct {
-	RawCapabilities  json.RawMessage   `json:"capabilities"`
-	RootURI          string            `json:"rootUri"`
-	WorkspaceFolders []workspaceFolder `json:"workspaceFolders"`
+	InitializationOptions editorSettings    `json:"initializationOptions"`
+	RawCapabilities       json.RawMessage   `json:"capabilities"`
+	RootURI               string            `json:"rootUri"`
+	WorkspaceFolders      []workspaceFolder `json:"workspaceFolders"`
 }
 
 type pullCapabilities struct {

@@ -25,6 +25,11 @@
     "configuration": {
       "title": "Brain Notes",
       "properties": {
+        "brainnotes.linkSuggestions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Suggest links to note titles while typing Markdown prose."
+        },
         "brainnotes.path": {
           "type": "string",
           "default": "bn",

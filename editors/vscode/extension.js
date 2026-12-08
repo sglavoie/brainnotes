@@ -67,7 +67,10 @@ function clientOptions() {
       provideRenameEdits: (document, position, newName, token, next) =>
         withSaveRetry(() => next(document, position, newName, token)),
     },
+    initializationOptions: { linkSuggestions: vscode.workspace.getConfiguration("brainnotes").get("linkSuggestions") },
     synchronize: {
+      // Sync the section so the notification also carries an explicit false.
+      configurationSection: "brainnotes",
       // Notes and configuration changed outside the editor: by the CLI, by sync,
       // by the browser. The server reloads its snapshot on these events.
       fileEvents: vscode.workspace.createFileSystemWatcher("**/*.{md,toml}"),
@@ -1319,6 +1322,28 @@ function registerViews(context) {
   ]);
 }
 
+async function offerMarkdownSuggestions(context) {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  const key = "brainnotes.offeredMarkdownSuggestions";
+  if (!folder || context.workspaceState.get(key) || !vscode.workspace.getConfiguration("brainnotes").get("linkSuggestions")) {
+    return;
+  }
+  const scope = { uri: folder.uri, languageId: "markdown" };
+  const editor = vscode.workspace.getConfiguration("editor", scope);
+  const setting = "quickSuggestions";
+  const current = editor.get(setting);
+  if (current !== false && current?.other !== false && current?.other !== "off") {
+    return;
+  }
+  await context.workspaceState.update(key, true);
+  const enable = "Enable in this workspace";
+  const choice = await vscode.window.showInformationMessage("Show note links as you type in Markdown prose?", enable);
+  if (choice === enable) {
+    const previous = editor.inspect(setting)?.workspaceLanguageValue;
+    await editor.update(setting, { ...previous, other: "on" }, vscode.ConfigurationTarget.Workspace, true);
+  }
+}
+
 async function activate(context) {
   extensionUri = context.extensionUri;
   const commands = {
@@ -1368,6 +1393,7 @@ async function activate(context) {
   const statusTimer = setInterval(refreshStatus, 60 * 1000);
   context.subscriptions.push(statusItem, { dispose: () => clearInterval(statusTimer) });
   await start();
+  offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
   // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today.

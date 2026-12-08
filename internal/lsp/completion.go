@@ -14,7 +14,8 @@ import (
 // completion offers, by where the caret is:
 //   - inside a `bn-query` block: query fields and their values;
 //   - after an unclosed `[[`: note titles, or a note's headings after `#`;
-//   - in the frontmatter: property names, then a property's values.
+//   - in the frontmatter: property names, then a property's values;
+//   - in prose: unique note titles matching the typed phrase.
 func (s *Server) completion(_ context.Context, params json.RawMessage) (any, error) {
 	p, err := decode[textDocumentPositionParams](params)
 	if err != nil {
@@ -28,26 +29,30 @@ func (s *Server) completion(_ context.Context, params json.RawMessage) (any, err
 		return nil, err
 	}
 	offset := c.li.offset(p.Position)
-	items := c.completionsAt(offset)
+	items, incomplete := c.completionsAt(offset, s.linkSuggestions)
 	if items == nil {
 		return nil, nil
 	}
-	return completionList{Items: items}, nil
+	return completionList{Items: items, IsIncomplete: incomplete}, nil
 }
 
-func (c *docContext) completionsAt(offset int) []CompletionItem {
+func (c *docContext) completionsAt(offset int, linkSuggestions bool) ([]CompletionItem, bool) {
 	for _, f := range queryFences(c.text, c.layout.bodyStart) {
 		if f.inContent(offset) {
-			return c.queryCompletions(offset)
+			return c.queryCompletions(offset), false
 		}
 	}
 	if open, ok := openLinkStart(c.text, offset); ok {
-		return c.linkCompletions(open, offset)
+		return c.linkCompletions(open, offset), false
 	}
 	if c.inFrontmatter(offset) {
-		return c.frontmatterCompletions(offset)
+		return c.frontmatterCompletions(offset), false
 	}
-	return nil
+	if linkSuggestions && offset >= c.layout.bodyStart {
+		// The span, filter text and capped list may change with every letter.
+		return c.proseCompletions(offset), true
+	}
+	return nil, false
 }
 
 // openLinkStart returns the offset just after the `[[` the caret is typing

@@ -11,6 +11,11 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
 - **Completion** of note titles (and titles broken links already name) after `[[`, headings
   after `[[Note#`, frontmatter property names and values (most used first), and fields and
   values inside ```` ```bn-query ```` blocks; template names under `[new.routes]` in `brainnotes.toml`.
+- **Links as you type** in prose. Type `Machine Lea` and accept **Machine Learning** to
+  replace the whole phrase with `[[Machine Learning]]`. Suggestions start at three
+  characters and omit shared titles and the current note. If Markdown quick suggestions
+  are off, **Enable in this workspace** turns them on for Markdown prose. Dismiss the
+  prompt to keep your settings and use the editor’s manual completion command.
 - **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches;
   the same note preview beside the selected completion.
 - **Code lenses** with the backlink count, the closest related notes, and filing status.
@@ -89,6 +94,7 @@ code --install-extension brainnotes-0.5.0.vsix
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `brainnotes.linkSuggestions` | `true` | Suggest note links in prose. Changes take effect while the server is running. |
 | `brainnotes.path` | `bn` | The `bn` executable. |
 | `brainnotes.vault` | first workspace folder | Vault root passed as `--vault`. |
 

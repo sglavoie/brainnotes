@@ -18,6 +18,7 @@ const (
 func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, error) {
 	s.initialized = true
 	if p, err := decode[initializeParams](params); err == nil {
+		s.applyEditorSettings(p.InitializationOptions)
 		s.pull = p.pullMode()
 		s.client = p.clientSupport()
 		s.warnForeignFolders(s.client.folders)
@@ -150,4 +151,27 @@ func isConfigFile(root, path string) bool {
 	}
 	dir := filepath.Dir(path)
 	return dir == root || dir == filepath.Join(root, ".bnotes")
+}
+
+type editorSettings struct {
+	LinkSuggestions *bool `json:"linkSuggestions"`
+}
+
+func (s *Server) applyEditorSettings(settings editorSettings) {
+	if settings.LinkSuggestions != nil {
+		s.linkSuggestions = *settings.LinkSuggestions
+	}
+}
+
+func (s *Server) didChangeConfiguration(_ context.Context, params json.RawMessage) (any, error) {
+	var p struct {
+		Settings struct {
+			BrainNotes editorSettings `json:"brainnotes"`
+		} `json:"settings"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, errorf(codeInvalidParams, "invalid settings: %v", err)
+	}
+	s.applyEditorSettings(p.Settings.BrainNotes)
+	return nil, nil
 }

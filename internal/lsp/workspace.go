@@ -174,6 +174,9 @@ type snapshot struct {
 	hygiene  *hygiene
 	media    *mediaFiles
 
+	proseOnce   sync.Once
+	proseTitles []proseTitle
+
 	propsOnce  sync.Once
 	props      *properties.Index
 	filingOnce sync.Once

@@ -257,3 +257,44 @@ func overlapsAny(start, end int, ranges [][2]int) bool {
 	}
 	return false
 }
+
+// ProseWordStarts returns the last limit word starts on the caret's line,
+// longest suffix first. A replacement must end in a word and stay in prose.
+func ProseWordStarts(body string, end, limit int) []int {
+	start := strings.LastIndexByte(body[:end], '\n') + 1
+	words := wordSpans(body[start:end])
+	if len(words) == 0 || words[len(words)-1][1] != end-start {
+		return nil
+	}
+	masked := maskedRanges(body)
+	// While typing, a Markdown destination or comment may still lack its
+	// closing delimiter. Ignore openers that are themselves quoted in code.
+	if unfinishedProseMarkup(body, end, masked) {
+		return nil
+	}
+	var starts []int
+	for _, w := range words[max(0, len(words)-limit):] {
+		if !overlapsAny(start+w[0], end, masked) {
+			starts = append(starts, start+w[0])
+		}
+	}
+	return starts
+}
+
+func unfinishedProseMarkup(body string, end int, masked [][2]int) bool {
+	before := body[:end]
+	if i := strings.LastIndex(before, "<!--"); i >= 0 && !strings.Contains(before[i:], "-->") && !insideAny(i, i+4, masked) {
+		return true
+	}
+	line := strings.LastIndexByte(before, '\n') + 1
+	for _, span := range masked {
+		if span[1] <= end {
+			line = max(line, span[1])
+		}
+	}
+	tail := before[line:]
+	if i := strings.LastIndex(tail, "]("); i >= 0 && !strings.Contains(tail[i:], ")") {
+		return true
+	}
+	return strings.Contains(tail, "`") || strings.LastIndexByte(tail, '[') > strings.LastIndexByte(tail, ']')
+}
