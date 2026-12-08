@@ -77,7 +77,7 @@ func (s *Server) planHeadingRename(c *docContext, sec section, newText string) (
 	files := append([]string{c.path}, c.snap.graph.Backward[key]...)
 	sort.Strings(files)
 	var plan headingRenamePlan
-	var dirty []string
+	var dirty []*document
 	seen := map[string]bool{}
 	for _, file := range files {
 		if seen[file] {
@@ -86,7 +86,10 @@ func (s *Server) planHeadingRename(c *docContext, sec section, newText string) (
 		seen[file] = true
 		note, err := s.savedNote(pathToURI(file))
 		if err != nil {
-			dirty = append(dirty, noteTitle(file))
+			if _, ok := unsavedOf(err); !ok {
+				return plan, err
+			}
+			dirty = append(dirty, s.docs.byFilePath(file))
 			continue
 		}
 		spans := c.snap.headingLinkSpans(note, key, body, sec.heading.Line, newText)
@@ -105,8 +108,8 @@ func (s *Server) planHeadingRename(c *docContext, sec section, newText string) (
 		plan.writes = append(plan.writes, w)
 	}
 	if len(dirty) > 0 {
-		return plan, errorf(codeRequestFailed, "save these notes before renaming the heading, since links in them change on disk: %s",
-			strings.Join(dirty, ", "))
+		return plan, unsavedError(dirty, "save these notes before renaming the heading, since links in them change on disk: %s",
+			titles(dirty))
 	}
 	return plan, nil
 }

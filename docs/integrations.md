@@ -136,7 +136,10 @@ editor at it and Markdown notes in the vault get:
 Its writes are bn's own, never text edits handed to the editor: each goes
 through the same guard, lock, journal and Git snapshot as the CLI, and `bn
 undo` reverses it. A write that rewrites a note on disk is refused while that
-note has unsaved changes in the editor; save, then try again.
+note has unsaved changes in the editor. The refusal names those notes
+(`data.code` is `unsaved`, `data.uris` lists them as the editor opened them),
+so a client can save them and send the same request again: the VS Code
+extension does this, so writes there just work on a dirty buffer.
 
 The server also answers requests an editor can build side views from:
 `bn/related` (the notes `bn related` ranks for a note), `bn/unfiled` (the
@@ -149,7 +152,19 @@ undo journal entries), `bn/undoPreview` (what `bn undo` would restore),
 `bn/views` and `bn/viewNotes` (the saved `[[views]]` and the notes one
 selects, as `bn views` and `bn find --view` give them), `bn/status` (whether
 the vault takes writes, a checkpoint holding it, sync state) and
-`bn/relinkPreview` (the `bn relink --dry-run` of the whole vault). The
+`bn/relinkPreview` (the `bn relink --dry-run` of the whole vault),
+`bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
+note, the capture inbox, and each query block in Home with its matches,
+titled by its `title:` option or the heading above it), `bn/fixes` (the
+Daily Fixes tasks the server reports as diagnostics, highest priority first,
+with the `bn.cockpitTask` actions each takes), `bn/backlinks` (every link to
+a note with the line it sits on), `bn/preview` (what a Markdown previewer
+needs to show a note as the browser does: where each `[[link]]` goes, the
+full text of each block embed with nested embeds expanded under the
+browser's limits, and each query block's matches; hrefs are relative to the
+note) and `bn/neighbourhood` (a note's local graph: the notes within two
+links of it, either direction, the links among them, and each note's filing
+role, capped at 150 notes, the outer ring cut first). The
 `bn.undo` command restores the entry a preview named, as `bn undo <id>`
 does, and is itself journaled; `bn.relinkVault` applies the relink preview it
 is given, refusing when the dry run has changed since.
@@ -158,7 +173,8 @@ Commands with no code action of their own: `bn.today` opens today's daily
 note (`bn today`, creating it from its template first);
 `bn.addAttachment` files a file under `[attachments].dir` and inserts the
 reference the browser inserts at the caret, the note and the file saved in
-one journaled transaction; `bn/synthesisPreview` answers the exact note a
+one journaled transaction (the VS Code extension also runs it for a pasted
+image or a file dropped from outside the vault); `bn/synthesisPreview` answers the exact note a
 synthesis of chosen sources and a draft would create, with a receipt, and
 `bn.createSynthesis` creates it from that receipt, refusing when a source,
 the configuration or the destination changed since.
@@ -184,17 +200,22 @@ seconds, or at once when the editor watches files.
 `npm install && npx @vscode/vsce package`, then install the `.vsix`. It
 activates in a workspace with `brainnotes.toml` at its root, and closes or
 opens tabs when a rename, a created note or a move to Trash changes the files.
-It adds a Brain Notes sidebar with Related (with Useful, Later and Dismiss),
-Unlinked Mentions, Unfiled (with File under hub…), Brief and Saved Views
-views, a status bar item for the vault's write and sync state, makes the code
+It adds a Brain Notes sidebar with Home, Pinned, Backlinks, Related (with
+Useful, Later and Dismiss), Unlinked Mentions, Unfiled (with File under
+hub…), Daily Fixes (with Fix…), Brief, Saved Views and History (with Undo…)
+views, renders wikilinks, full embeds and query blocks in VS Code's Markdown
+preview from `bn/preview`, draws a Local Graph beside the editor from
+`bn/neighbourhood`, files a pasted image or a file dropped from outside the
+vault through `bn.addAttachment`, saves the notes a write names and retries
+it when the server refuses over unsaved changes, a status bar item for the vault's write and sync state, makes the code
 lenses clickable, and adds palette commands: New Note from Template…, Set
 Property…, Remove Property…, Extract Selection to Note…, Pin Note, Unpin
 Note, File Under Hub…, Undo a Change… (pick a journal entry, review its
 preview, confirm), Show Unlinked Mentions, Capture to Inbox, Move Note to
 Folder…, Move Note to Trash…, Collect Selection into Thread…, Show Context
 Packet, Search Note Text…, Open Today's Note, Relink Broken Links… (review
-the dry run, confirm), Insert Attachment… and Synthesize a Note… (pick
-related sources, review the exact note, confirm).
+the dry run, confirm), Insert Attachment…, Synthesize a Note… (pick
+related sources, review the exact note, confirm) and Show Local Graph.
 
 Other editors get every protocol feature. The code lenses name client-side
 commands (`brainnotes.showBacklinks`, `brainnotes.showRelated`,

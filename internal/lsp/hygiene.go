@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -108,6 +109,25 @@ func (h *hygiene) tasksFor(rel string) []cockpit.Task {
 	return h.byRel[rel]
 }
 
+// all lists the visible tasks, highest priority first.
+func (h *hygiene) all() []cockpit.Task {
+	if h == nil {
+		return nil
+	}
+	h.build()
+	out := make([]cockpit.Task, 0, len(h.byID))
+	for _, t := range h.byID {
+		out = append(out, t)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Priority != out[j].Priority {
+			return out[i].Priority > out[j].Priority
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
+}
+
 func (h *hygiene) task(id string) (cockpit.Task, bool) {
 	if h == nil {
 		return cockpit.Task{}, false
@@ -183,25 +203,34 @@ func (c *docContext) hygieneActions(d Diagnostic) []codeAction {
 		return nil
 	}
 	var out []codeAction
-	add := func(action, title string) {
+	for _, a := range taskActions(t) {
 		out = append(out, codeAction{
-			Title: title, Kind: "quickfix", Diagnostics: []Diagnostic{d},
-			Command: &command{Title: title, Command: commandCockpit, Arguments: []any{cockpitTaskArgs{
-				URI: c.doc.uri, TaskID: t.ID, Action: action,
+			Title: a.title, Kind: "quickfix", Diagnostics: []Diagnostic{d},
+			Command: &command{Title: a.title, Command: commandCockpit, Arguments: []any{cockpitTaskArgs{
+				URI: c.doc.uri, TaskID: t.ID, Action: a.action,
 			}}},
 		})
 	}
+	return out
+}
+
+type taskAction struct{ action, title string }
+
+// taskActions are the cockpit actions a task takes: its fix, when the
+// cockpit defines one, then the two triage decisions every task takes.
+func taskActions(t cockpit.Task) []taskAction {
+	var out []taskAction
 	switch t.Kind {
 	case cockpit.RuleDeadEndNote:
-		add(cockpitExemptDeadEnd, fmt.Sprintf("Mark as an intentional dead end (sets %s: false)", cockpit.DeadEndProperty))
+		out = append(out, taskAction{cockpitExemptDeadEnd, fmt.Sprintf("Mark as an intentional dead end (sets %s: false)", cockpit.DeadEndProperty)})
 	case cockpit.RuleLongTailValue:
 		if prop, ok := cockpit.LongTailProperty(t); ok {
-			add(cockpitCleanLongTail, fmt.Sprintf("Remove %s from the %s that use %s", prop, countNotes(len(t.Affected)), t.Detail))
+			out = append(out, taskAction{cockpitCleanLongTail, fmt.Sprintf("Remove %s from the %s that use %s", prop, countNotes(len(t.Affected)), t.Detail)})
 		}
 	}
-	add(cockpitMarkDone, "Mark done in the cockpit (hidden until the note changes)")
-	add(cockpitSnooze, "Snooze in the cockpit until tomorrow")
-	return out
+	return append(out,
+		taskAction{cockpitMarkDone, "Mark done in the cockpit (hidden until the note changes)"},
+		taskAction{cockpitSnooze, "Snooze in the cockpit until tomorrow"})
 }
 
 func countNotes(n int) string {
@@ -255,7 +284,10 @@ func (s *Server) checkAffected(t cockpit.Task) error {
 		abs := s.ws.abs(a.RelPath)
 		if doc := s.docs.byFilePath(abs); doc != nil {
 			if _, err := s.savedNote(pathToURI(abs)); err != nil {
-				return noteops.Errorf(noteops.CodeConflict, "save %s first: this change is written to disk", a.Title)
+				if _, ok := unsavedOf(err); ok {
+					return unsavedError([]*document{doc}, "save %s first: this change is written to disk", a.Title)
+				}
+				return err
 			}
 		}
 		if a.FileHash == "" {

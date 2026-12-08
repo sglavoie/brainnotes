@@ -84,7 +84,7 @@ func (s *Server) runMoveNote(ctx context.Context, args []json.RawMessage) error 
 		return err
 	}
 	if dirty := s.unsavedNotes(); len(dirty) > 0 {
-		return errorf(codeRequestFailed, "save these notes first, since the move rewrites links on disk: %s", strings.Join(dirty, ", "))
+		return unsavedError(dirty, "save these notes first, since the move rewrites links on disk: %s", titles(dirty))
 	}
 	folder := strings.Trim(strings.TrimSpace(a.Folder), "/")
 	if folder == "" {

@@ -1,8 +1,8 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, related notes, unlinked mentions, filing, saved views, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.4.0",
+  "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, pasted attachments, Home, pinned, Daily Fixes and history views, related notes, unlinked mentions, filing, saved views, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "version": "0.5.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,
@@ -11,7 +11,7 @@
     "url": "https://github.com/sglavoie/brainnotes"
   },
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.97.0"
   },
   "categories": [
     "Programming Languages",
@@ -146,6 +146,19 @@
       {
         "command": "brainnotes.synthesize",
         "title": "Brain Notes: Synthesize a Note…"
+      },
+      {
+        "command": "brainnotes.fixTask",
+        "title": "Fix…"
+      },
+      {
+        "command": "brainnotes.undoEntry",
+        "title": "Undo…"
+      },
+      {
+        "command": "brainnotes.showGraph",
+        "title": "Brain Notes: Show Local Graph",
+        "icon": "$(type-hierarchy)"
       }
     ],
     "viewsContainers": {
@@ -160,6 +173,18 @@
     "views": {
       "brainnotes": [
         {
+          "id": "brainnotes.home",
+          "name": "Home"
+        },
+        {
+          "id": "brainnotes.pinned",
+          "name": "Pinned"
+        },
+        {
+          "id": "brainnotes.backlinks",
+          "name": "Backlinks"
+        },
+        {
           "id": "brainnotes.related",
           "name": "Related"
         },
@@ -172,12 +197,20 @@
           "name": "Unfiled"
         },
         {
+          "id": "brainnotes.fixes",
+          "name": "Daily Fixes"
+        },
+        {
           "id": "brainnotes.brief",
           "name": "Brief"
         },
         {
           "id": "brainnotes.savedViews",
           "name": "Saved Views"
+        },
+        {
+          "id": "brainnotes.history",
+          "name": "History"
         }
       ]
     },
@@ -208,6 +241,16 @@
         {
           "command": "brainnotes.fileNote",
           "when": "view == brainnotes.unfiled && viewItem == unfiledNote",
+          "group": "inline"
+        },
+        {
+          "command": "brainnotes.fixTask",
+          "when": "view == brainnotes.fixes && viewItem == fixTask",
+          "group": "inline"
+        },
+        {
+          "command": "brainnotes.undoEntry",
+          "when": "view == brainnotes.history && viewItem == historyEntry",
           "group": "inline"
         }
       ],
@@ -283,6 +326,18 @@
         {
           "command": "brainnotes.synthesize",
           "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.fixTask",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.undoEntry",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.showGraph",
+          "when": "editorLangId == markdown"
         }
       ],
       "editor/context": [
@@ -301,8 +356,29 @@
           "when": "editorHasSelection && editorLangId == markdown",
           "group": "1_modification"
         }
+      ],
+      "editor/title": [
+        {
+          "command": "brainnotes.showGraph",
+          "when": "editorLangId == markdown && resourceScheme == file",
+          "group": "navigation@100"
+        }
       ]
-    }
+    },
+    "configurationDefaults": {
+      "[markdown]": {
+        "editor.pasteAs.preferences": [
+          "bn.attachment"
+        ],
+        "editor.drop.preferences": [
+          "bn.attachment"
+        ]
+      }
+    },
+    "markdown.markdownItPlugins": true,
+    "markdown.previewStyles": [
+      "./preview.css"
+    ]
   },
   "dependencies": {
     "vscode-languageclient": "9.0.1"

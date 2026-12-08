@@ -50,6 +50,8 @@ type rpcError struct {
 // conflict from a write that landed but could not be snapshotted.
 type rpcErrorData struct {
 	Code string `json:"code"`
+	// URIs names, for codeUnsaved, the open documents to save before a retry.
+	URIs []string `json:"uris,omitempty"`
 }
 
 func (e *rpcError) Error() string { return e.Message }

@@ -35,16 +35,35 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   convert a `[text](Note.md)` link to a wikilink, write a query block's matches below it as links,
   remove a property, unpin the note, and move it to Trash. While the vault takes no writes (File
   Provider storage), every action is shown disabled with the reason.
-- **Sidebar views**: Related (mark Useful, Later or Dismiss), Unlinked Mentions, Unfiled
-  (File under hub…), today's Brief, and Saved Views (each `[[views]]` entry expands to its notes).
+- **Sidebar views**: Home (Home, the inbox, and each query block in Home with its matches),
+  Pinned, Backlinks (each linking note with the lines that link), Related (mark Useful, Later or
+  Dismiss), Unlinked Mentions, Unfiled (File under hub…), Daily Fixes (Fix… offers each task's
+  actions), today's Brief, Saved Views (each `[[views]]` entry expands to its notes) and History
+  (Undo… shows what an entry restores, then restores it).
+- **Markdown preview**: VS Code's preview shows `[[links]]` as links (broken ones struck
+  through), `![[embeds]]` with the embedded note's full text (nested embeds too, under the
+  browser's limits), embedded images, and each `bn-query` block's matches. A link or embed the
+  server has not answered yet shows as plain text for a moment, then the preview refreshes.
+- **Local graph**: Show Local Graph (the editor title bar button) draws the active note and the
+  notes within two links of it, Home and hubs highlighted; it follows the note you are editing,
+  and clicking a note opens it.
+- **Paste and drop attachments**: paste a screenshot, or drag a file in from outside the vault,
+  and it is filed under `[attachments].dir` with its reference at the caret, saved with the note
+  in one journaled change (`bn undo` takes back both). The extension makes this the default paste
+  and drop for Markdown files; the paste widget still offers VS Code's own behaviour. A file
+  already in the vault keeps VS Code's link.
 - **Status bar**: whether the vault takes writes, a checkpoint holding it, and sync state.
 - **Commands**: New Note from Template…, Set Property…, Extract Selection to Note…, Pin Note,
   File Under Hub…, Undo a Change… (pick an entry, review what it restores, confirm), Show
   Unlinked Mentions, Capture to Inbox, Move Note to Folder…, Collect Selection into Thread…,
   Show Context Packet, Search Note Text…, Open Today's Note, Unpin Note, Remove Property…,
   Move Note to Trash…, Relink Broken Links… (review the dry run, confirm), Insert Attachment…
-  (filed under `[attachments].dir` and saved with the note) and Synthesize a Note… (pick related
-  sources, review the exact note, confirm).
+  (filed under `[attachments].dir` and saved with the note), Synthesize a Note… (pick related
+  sources, review the exact note, confirm) and Show Local Graph.
+
+Writes never ask you to save first: when the server refuses a write because a
+note it touches has unsaved changes, the extension saves those notes and runs
+the write again.
 
 See [docs/integrations.md](../../docs/integrations.md) for what each feature reads and writes.
 
@@ -55,7 +74,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.4.0.vsix
+code --install-extension brainnotes-0.5.0.vsix
 ```
 
 ## Settings

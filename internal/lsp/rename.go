@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"sort"
 	"strings"
 
 	"github.com/sglavoie/brainnotes/internal/noteops"
@@ -77,9 +76,9 @@ func (s *Server) rename(ctx context.Context, params json.RawMessage) (any, error
 	}
 	newTitle := strings.TrimSpace(p.NewName)
 	if dirty := s.unsavedNotesMentioning(t.path, t.title); len(dirty) > 0 {
-		return nil, errorf(codeRequestFailed,
+		return nil, unsavedError(dirty,
 			"save these notes before renaming %s, since the rename rewrites links on disk: %s",
-			t.title, strings.Join(dirty, ", "))
+			t.title, titles(dirty))
 	}
 	command := fmt.Sprintf("%s rename %q %q", s.opts.Command, c.snap.relPath(t.path), newTitle)
 	result, err := noteops.RenameNote(s.ws.v, s.ws.cfg, t.path, newTitle, noteops.WithRenameCommand(command))
@@ -111,8 +110,8 @@ func (s *Server) renameInNote(ctx context.Context, c *docContext, pos Position, 
 // of the note at path could touch: the note itself, and any note whose text
 // mentions its title. The check is deliberately broader than the rename's own
 // plan, which reads the disk and cannot see what the editor has not saved.
-func (s *Server) unsavedNotesMentioning(path, title string) []string {
-	var out []string
+func (s *Server) unsavedNotesMentioning(path, title string) []*document {
+	var out []*document
 	needle := strings.ToLower(title)
 	for _, doc := range s.docs.all() {
 		canonical := s.ws.canonical(doc.path)
@@ -120,10 +119,10 @@ func (s *Server) unsavedNotesMentioning(path, title string) []string {
 			continue
 		}
 		if onDisk, err := os.ReadFile(doc.path); err != nil || string(onDisk) != doc.text {
-			out = append(out, noteTitle(canonical))
+			out = append(out, doc)
 		}
 	}
-	sort.Strings(out)
+	sortDocs(out)
 	return out
 }
 
@@ -146,6 +145,9 @@ func linkTargetRange(c *docContext, dl docLink) Range {
 
 // writeFailure reports a failed noteops write with its stable code attached.
 func writeFailure(err error) *rpcError {
+	if rerr, ok := unsavedOf(err); ok {
+		return rerr
+	}
 	rerr := errorf(codeRequestFailed, "%v", err)
 	rerr.Data = &rpcErrorData{Code: string(noteops.CodeOf(err))}
 	return rerr

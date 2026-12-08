@@ -1,0 +1,66 @@
+/* The Local Graph webview, in the editor's theme colours. */
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+#status {
+  margin: 0.5em 1em;
+  opacity: 0.8;
+}
+
+#graph {
+  flex: 1;
+  cursor: grab;
+}
+
+.edge {
+  stroke: var(--vscode-foreground);
+  stroke-opacity: 0.25;
+}
+
+.node {
+  cursor: pointer;
+}
+
+.node circle {
+  fill: var(--vscode-descriptionForeground);
+}
+
+.node text {
+  fill: var(--vscode-foreground);
+  font-size: 12px;
+}
+
+.node.ring2 text {
+  opacity: 0.6;
+}
+
+.node.center circle {
+  fill: var(--vscode-focusBorder);
+}
+
+.node.home circle,
+.node.hub circle {
+  fill: var(--vscode-textLink-foreground);
+}
+
+.node:hover circle,
+.node:focus circle {
+  stroke: var(--vscode-focusBorder);
+  stroke-width: 3px;
+}
+
+.node:focus {
+  outline: none;
+}

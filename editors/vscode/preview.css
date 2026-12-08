@@ -1,0 +1,42 @@
+/* Brain Notes in VS Code's Markdown preview: embeds, wikilinks, query blocks. */
+
+.bn-embed {
+  border-left: 3px solid var(--vscode-textLink-foreground, #3794ff);
+  margin: 0.8em 0;
+  padding: 0.2em 0 0.2em 1em;
+}
+
+.bn-embed-title {
+  font-size: 0.85em;
+  opacity: 0.8;
+  margin-bottom: 0.3em;
+}
+
+.bn-link.bn-broken {
+  color: var(--vscode-errorForeground, #f14c4c);
+  text-decoration: line-through dotted;
+}
+
+.bn-link.bn-ambiguous {
+  text-decoration: underline wavy var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.bn-link.bn-pending {
+  opacity: 0.7;
+}
+
+.bn-query {
+  border: 1px solid var(--vscode-widget-border, rgba(128, 128, 128, 0.35));
+  border-radius: 4px;
+  margin: 0.8em 0;
+  padding: 0.3em 1em;
+}
+
+.bn-query-error {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.bn-query-more {
+  font-size: 0.85em;
+  opacity: 0.8;
+}

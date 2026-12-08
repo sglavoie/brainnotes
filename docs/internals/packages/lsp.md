@@ -93,6 +93,9 @@ Nothing here re-decides what something means:
 | May the vault be written at all? | `vault.GuardMutation(root)`, the storage-location guard every write runs, asked with no target; `checkpoint.Status` and `vaultsyncd.Read` for the status bar, both lock-free and writing nothing |
 | What may `bn new` take? | `template.List`, the names `template.Find` resolves; completed as `[new.routes]` keys in `brainnotes.toml`, the only non-Markdown document the server answers (and only for completion) |
 
+| What does a note look like in a Markdown preview? | `bn/preview`: links resolve as go to definition, media through `internal/vaultmedia`, block embeds through the hover's `embedWalk` (the browser's depth, page budget, size and cycle limits, one walk per page in document order), nested embeds expanded as `<div class="bn-embed">` blocks with blank lines around their text so CommonMark reads it, an embed the browser shows as a link left as `[[link]]` with its reason; query blocks through `runQueryBlock`. Embeds are keyed by `[[...]]` and listed per occurrence, since the budget can show the first and not a later one |
+| Which notes are near a note? | `bn/neighbourhood`: `query.Graph` Forward and Backward, breadth first to depth two, roles from `filingRole` (the hub hierarchy's labels), at most 150 notes |
+
 Query-value candidates are drawn from `properties.Index` rather than the web
 facet counters, which are tied to `web.Server`; facet fields map to the same
 frontmatter keys the counters read (`tags`, `categories`, `status`,
@@ -157,6 +160,11 @@ filters actions by kind. Rename answers an empty `WorkspaceEdit` and sends
 `bn/noteRenamed {oldUri, newUri}`; create, extract and new send
 `bn/noteCreated {uri}`. A failed write's JSON-RPC error carries the stable
 `noteops` code in `data.code`, the same code the browser's JSON errors carry.
+A refusal over unsaved editor text carries `data.code` `unsaved` instead, with
+`data.uris` naming the open documents in the client's own URI spelling
+(`unsavedError`); a client saves exactly those and retries once. Every
+refusal site builds it the same way, so a new write that checks
+`savedNote` or `unsavedNotes` gets it for free.
 A write that landed but failed its snapshot still invalidates the snapshot,
 because the change is on disk.
 

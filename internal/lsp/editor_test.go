@@ -52,9 +52,7 @@ func TestRenamePropertyKeyAndValueRunTheCLI(t *testing.T) {
 	line, char := positionOf(t, beta, "status", 1)
 	params := at(c.uri("Beta.md"), line, char)
 	params["newName"] = "phase"
-	if err := c.request("textDocument/rename", params, nil); err == nil || !strings.Contains(err.Message, "save these notes first") {
-		t.Fatalf("a vault-wide rename over unsaved notes = %v, want a refusal", err)
-	}
+	wantUnsaved(t, c.request("textDocument/rename", params, nil), "save these notes first", c.uri("Beta.md"))
 }
 
 func mediaFixture() map[string]string {

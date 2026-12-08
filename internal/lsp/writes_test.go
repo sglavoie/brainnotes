@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -62,9 +63,7 @@ func TestWritesRefuseAnUnsavedNote(t *testing.T) {
 	c.open("Note.md", "See [[hub]] and more.\n")
 	d := findDiagnostic(t, c.diagnostics("Note.md"), codeLinkSpelling)
 	a := actionTitled(t, c.actions("Note.md", d.Range, []Diagnostic{d}, "quickfix"), "Spell the title exactly")
-	if err := c.execute(a.Command); err == nil || !strings.Contains(err.Message, "save Note first") {
-		t.Fatalf("execute on an unsaved note = %v, want a refusal", err)
-	}
+	wantUnsaved(t, c.execute(a.Command), "save Note first", c.uri("Note.md"))
 	if got := c.vault.Read(t, "Note.md"); got != "See [[hub]].\n" {
 		t.Fatalf("the refused write changed the file: %q", got)
 	}
@@ -233,5 +232,17 @@ func TestRelatedFeedbackIsRecorded(t *testing.T) {
 	}
 	if got := c.vault.Read(t, ".bnotes/recall.json"); !strings.Contains(got, "dismissed") {
 		t.Fatalf("recall.json = %q", got)
+	}
+}
+
+// wantUnsaved checks a refusal over unsaved editor text: its message, and the
+// data a client reads to save exactly those documents and retry.
+func wantUnsaved(t *testing.T, err *rpcError, message string, uris ...string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Message, message) {
+		t.Fatalf("refusal = %v, want one saying %q", err, message)
+	}
+	if err.Data == nil || err.Data.Code != codeUnsaved || !reflect.DeepEqual(err.Data.URIs, uris) {
+		t.Fatalf("refusal data = %+v, want code %q naming %v", err.Data, codeUnsaved, uris)
 	}
 }

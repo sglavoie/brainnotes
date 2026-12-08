@@ -4,18 +4,23 @@
 // implements the few commands that open an editor view rather than write (the
 // backlinks peek, the file-under-hub picker, the undo, relink and synthesis
 // confirmations, the attachment file picker), draws the Related, Unlinked
-// Mentions, Unfiled, Brief and Saved Views views from the server's bn/*
+// Mentions, Unfiled, Brief, Saved Views, Home, Pinned, Backlinks, Daily Fixes
+// and History views from the server's bn/*
 // requests, and shows the vault's write status in the status bar. Writes always go back to the server
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
 const fs = require("fs");
+const path = require("path");
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
 
 let client;
 const views = [];
 let statusItem;
+let extensionUri;
+let graphPanel;
+let lastNoteColumn = vscode.ViewColumn.One;
 
 // noteEventsFeature tells the server this client follows bn/noteRenamed,
 // bn/noteCreated and bn/noteRemoved itself, so it does not also send
@@ -47,6 +52,16 @@ function clientOptions() {
       { scheme: "file", language: "markdown" },
       { scheme: "file", pattern: "**/brainnotes.toml" },
     ],
+    middleware: {
+      // Code actions and lenses run their commands through here: save what the
+      // server names, then send the command again.
+      executeCommand: (command, args) =>
+        withSaveRetry(() => client.sendRequest("workspace/executeCommand", { command, arguments: args })).catch((err) => {
+          vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+        }),
+      provideRenameEdits: (document, position, newName, token, next) =>
+        withSaveRetry(() => next(document, position, newName, token)),
+    },
     synchronize: {
       // Notes and configuration changed outside the editor: by the CLI, by sync,
       // by the browser. The server reloads its snapshot on these events.
@@ -55,10 +70,32 @@ function clientOptions() {
   };
 }
 
+// withSaveRetry runs a write. When the server refuses it because open notes
+// have unsaved changes (error data code "unsaved"), it saves the notes the
+// refusal names and runs the write once more: the write happens on disk, so
+// the saved text is what it must see.
+async function withSaveRetry(send) {
+  try {
+    return await send();
+  } catch (err) {
+    const uris = err?.data?.code === "unsaved" ? err.data.uris || [] : [];
+    if (uris.length === 0) {
+      throw err;
+    }
+    const wanted = new Set(uris.map((u) => vscode.Uri.parse(u).toString()));
+    const docs = vscode.workspace.textDocuments.filter((d) => wanted.has(d.uri.toString()));
+    const saved = await Promise.all(docs.map((d) => d.save()));
+    if (docs.length !== wanted.size || saved.includes(false)) {
+      throw err;
+    }
+    return await send();
+  }
+}
+
 // runCommand asks the server to make a write, reporting a refusal.
 async function runCommand(command, arg) {
   try {
-    await client.sendRequest("workspace/executeCommand", { command, arguments: [arg] });
+    await withSaveRetry(() => client.sendRequest("workspace/executeCommand", { command, arguments: [arg] }));
     refreshViews();
     return true;
   } catch (err) {
@@ -249,10 +286,18 @@ async function undo() {
     })),
     { placeHolder: "Undo which change? (most recent first)", matchOnDetail: true },
   );
-  if (!entry) {
+  if (entry) {
+    await undoEntry(entry.id);
+  }
+}
+
+// undoEntry shows what restoring one journal entry changes, then restores it.
+async function undoEntry(idOrItem) {
+  const id = typeof idOrItem === "string" ? idOrItem : idOrItem?.entry?.id;
+  if (!id) {
     return;
   }
-  const preview = await client.sendRequest("bn/undoPreview", { entryId: entry.id });
+  const preview = await client.sendRequest("bn/undoPreview", { entryId: id });
   if (preview.blocked) {
     vscode.window.showWarningMessage(`Brain Notes: ${preview.blocked}`);
     return;
@@ -444,6 +489,21 @@ async function relinkVault() {
   }
 }
 
+// attachFile files bytes into the vault and puts a reference to them at
+// position, in one journaled save of the note.
+async function attachFile(document, position, filename, bytes) {
+  const result = await withSaveRetry(() => client.sendRequest("workspace/executeCommand", {
+    command: "bn.addAttachment",
+    arguments: [{
+      uri: document.uri.toString(),
+      position: { line: position.line, character: position.character },
+      filename,
+      data: Buffer.from(bytes).toString("base64"),
+    }],
+  }));
+  return result.relPath;
+}
+
 // insertAttachment files a chosen file into the vault and puts a reference
 // to it at the caret, in one journaled save of the note.
 async function insertAttachment() {
@@ -451,30 +511,116 @@ async function insertAttachment() {
   if (!editor || editor.document.languageId !== "markdown") {
     return;
   }
-  if (editor.document.isDirty) {
-    vscode.window.showInformationMessage("Brain Notes: save the note first; the attachment is saved with it.");
-    return;
-  }
   const picked = await vscode.window.showOpenDialog({ canSelectMany: false, openLabel: "Attach" });
   if (!picked || picked.length === 0) {
     return;
   }
   const bytes = await vscode.workspace.fs.readFile(picked[0]);
-  const position = editor.selection.active;
   try {
-    const result = await client.sendRequest("workspace/executeCommand", {
-      command: "bn.addAttachment",
-      arguments: [{
-        uri: editor.document.uri.toString(),
-        position: { line: position.line, character: position.character },
-        filename: picked[0].path.split("/").pop(),
-        data: Buffer.from(bytes).toString("base64"),
-      }],
-    });
-    vscode.window.showInformationMessage(`Brain Notes: attached ${result.relPath}`);
+    const relPath = await attachFile(editor.document, editor.selection.active, picked[0].path.split("/").pop(), bytes);
+    vscode.window.showInformationMessage(`Brain Notes: attached ${relPath}`);
   } catch (err) {
     vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
   }
+}
+
+// --- Paste and drop ----------------------------------------------------------
+
+function vaultRoot() {
+  return vscode.workspace.getConfiguration("brainnotes").get("vault") || vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+}
+
+function insideVault(uri) {
+  const root = vaultRoot();
+  if (!root || !uri || uri.scheme !== "file") {
+    return false;
+  }
+  const rel = path.relative(root, uri.fsPath);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+// attachableFiles lists the pasted or dropped files bn should file: those from
+// outside the vault, such as a screenshot on the clipboard or a file dragged in
+// from the desktop. A vault file keeps VS Code's own link.
+function attachableFiles(dataTransfer) {
+  const files = [];
+  dataTransfer.forEach((item) => {
+    const file = item.asFile();
+    if (file && !insideVault(file.uri)) {
+      files.push(file);
+    }
+  });
+  return files;
+}
+
+// AttachmentEdits offers "Attach with Brain Notes" on paste and drop. The
+// write happens when the edit is applied (resolve), not when it is offered,
+// and it is bn's own: the inserted text is empty, the server writes the
+// reference and the file together, and the editor reloads the saved note.
+class AttachmentEdits {
+  constructor(kind, make) {
+    this.kind = kind;
+    this.make = make;
+  }
+
+  // The bytes are read here: VS Code drops the data transfer once the
+  // provider returns, so resolve can no longer read it.
+  async offer(document, position, dataTransfer) {
+    const found = attachableFiles(dataTransfer);
+    if (found.length === 0 || !client || !client.isRunning()) {
+      return undefined;
+    }
+    const files = await Promise.all(found.map(async (file) => ({ name: file.name, bytes: await file.data() })));
+    const edit = this.make(files.length === 1 ? `Attach ${files[0].name} with Brain Notes` : `Attach ${files.length} files with Brain Notes`);
+    edit.attachment = { document, position, files };
+    return edit;
+  }
+
+  async provideDocumentPasteEdits(document, ranges, dataTransfer) {
+    const edit = await this.offer(document, ranges[0].start, dataTransfer);
+    return edit ? [edit] : undefined;
+  }
+
+  provideDocumentDropEdits(document, position, dataTransfer) {
+    return this.offer(document, position, dataTransfer);
+  }
+
+  resolveDocumentPasteEdit(edit) {
+    return this.attach(edit);
+  }
+
+  resolveDocumentDropEdit(edit) {
+    return this.attach(edit);
+  }
+
+  async attach(edit) {
+    const { document, position, files } = edit.attachment;
+    const attached = [];
+    try {
+      // Each file goes in at the same caret, so the last goes first and the
+      // references read in the order given.
+      for (const file of [...files].reverse()) {
+        attached.unshift(await attachFile(document, position, file.name, file.bytes));
+      }
+      vscode.window.setStatusBarMessage(`Brain Notes: attached ${attached.join(", ")}`, 5000);
+    } catch (err) {
+      vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+    }
+    return edit;
+  }
+}
+
+function registerAttachmentEdits(context) {
+  const kind = vscode.DocumentDropOrPasteEditKind.Empty.append("bn", "attachment");
+  const selector = { scheme: "file", language: "markdown" };
+  context.subscriptions.push(
+    vscode.languages.registerDocumentPasteEditProvider(selector,
+      new AttachmentEdits(kind, (title) => new vscode.DocumentPasteEdit("", title, kind)),
+      { providedPasteEditKinds: [kind], pasteMimeTypes: ["files", "image/*"] }),
+    vscode.languages.registerDocumentDropEditProvider(selector,
+      new AttachmentEdits(kind, (title) => new vscode.DocumentDropEdit("", title, kind)),
+      { providedDropEditKinds: [kind], dropMimeTypes: ["files"] }),
+  );
 }
 
 // synthesize drafts a new note from the active note and related notes the
@@ -516,6 +662,260 @@ async function synthesize() {
   if (choice === "Create") {
     await runCommand("bn.createSynthesis", { ...args, receipt: preview.receipt });
   }
+}
+
+// --- Markdown preview -------------------------------------------------------
+//
+// A markdown-it plugin that shows wikilinks, embeds and query blocks in VS
+// Code's built-in preview as the browser shows them. markdown-it renders
+// synchronously, so it reads bn/preview from a cache keyed by document URI
+// and version: a render that finds the cache stale asks the server and
+// renders what it has, and the answer refreshes the preview once.
+
+const previews = new Map();
+const previewRequests = new Set();
+
+function previewData(env) {
+  const uri = env?.currentDocument?.toString();
+  if (!uri || !client || !client.isRunning()) {
+    return undefined;
+  }
+  const version = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri)?.version ?? -1;
+  const entry = previews.get(uri);
+  if (!entry || entry.version !== version) {
+    fetchPreview(uri, version);
+  }
+  return entry?.data;
+}
+
+function fetchPreview(uri, version) {
+  const key = `${uri}@${version}`;
+  if (previewRequests.has(key)) {
+    return;
+  }
+  previewRequests.add(key);
+  client.sendRequest("bn/preview", { uri })
+    .then((data) => {
+      const old = previews.get(uri);
+      previews.set(uri, { version, data });
+      if (!old || JSON.stringify(old.data) !== JSON.stringify(data)) {
+        vscode.commands.executeCommand("markdown.preview.refresh");
+      }
+    }, () => {})
+    .finally(() => previewRequests.delete(key));
+}
+
+// forgetPreviews drops every cached answer, so an embed of a note saved
+// elsewhere shows its new text.
+function forgetPreviews() {
+  if (previews.size > 0) {
+    previews.clear();
+    vscode.commands.executeCommand("markdown.preview.refresh");
+  }
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+const imageTarget = /\.(png|jpe?g|gif|svg|webp|avif|bmp)$/i;
+
+// wikilinkRule reads `[[...]]` and `![[...]]` into one bn_wikilink token.
+function wikilinkRule(state, silent) {
+  const src = state.src;
+  const embed = src.charCodeAt(state.pos) === 0x21;
+  const open = embed ? state.pos + 1 : state.pos;
+  if (!src.startsWith("[[", open)) {
+    return false;
+  }
+  const close = src.indexOf("]]", open + 2);
+  const inner = close < 0 ? "" : src.slice(open + 2, close);
+  if (!inner.trim() || /[[\]\n]/.test(inner)) {
+    return false;
+  }
+  if (!silent) {
+    const raw = `[[${inner}]]`;
+    const token = state.push("bn_wikilink", "", 0);
+    token.meta = { raw, inner, embed, link: state.env.bnPreview?.links?.[raw] };
+  }
+  state.pos = close + 2;
+  return true;
+}
+
+function linkText(inner) {
+  const pipe = inner.search(/\\?\|/);
+  return (pipe >= 0 ? inner.slice(inner.indexOf("|", pipe) + 1) : inner).trim();
+}
+
+function renderWikilink(meta, reason) {
+  const text = escapeHtml(linkText(meta.inner));
+  const link = meta.link;
+  if (!link) {
+    return `<span class="bn-link bn-pending">${text}</span>`;
+  }
+  if (link.kind === "media" && meta.embed && imageTarget.test(link.href)) {
+    return `<img src="${escapeHtml(link.href)}" alt="${text}">`;
+  }
+  if (link.kind === "note" || link.kind === "media") {
+    const title = reason ? ` title="${escapeHtml(`Embed shows as a link: ${reason}`)}"` : "";
+    return `<a class="bn-link" href="${escapeHtml(link.href)}"${title}>${text}</a>`;
+  }
+  const why = link.kind === "ambiguous" ? "Several notes share this name" : "No note has this name";
+  return `<span class="bn-link bn-${link.kind}" title="${why}">${text}</span>`;
+}
+
+// embedParagraph is the tokens a paragraph holding only block embeds becomes:
+// each embed's text in a bn-embed block, or its link when the browser would
+// show one. It returns undefined for any other paragraph.
+function embedParagraph(md, state, inline, at) {
+  const data = state.env.bnPreview;
+  const children = inline.children || [];
+  const embeds = children.filter((t) => t.type === "bn_wikilink");
+  const onlyEmbeds = embeds.length > 0 && children.every((t) =>
+    (t.type === "bn_wikilink" && t.meta.embed && data.embeds[t.meta.raw]) ||
+    t.type === "softbreak" || (t.type === "text" && t.content.trim() === ""));
+  if (!onlyEmbeds) {
+    return undefined;
+  }
+  const seen = (state.env.bnSeen ||= {});
+  const html = (content) => {
+    const t = new state.Token("html_block", "", 0);
+    t.content = content;
+    t.block = true;
+    t.map = at;
+    return t;
+  };
+  const out = [];
+  for (const t of embeds) {
+    const index = seen[t.meta.raw] || 0;
+    seen[t.meta.raw] = index + 1;
+    const e = data.embeds[t.meta.raw][index];
+    if (!e || !e.markdown) {
+      out.push(html(`<p>${renderWikilink(t.meta, e?.reason || "")}</p>\n`));
+      continue;
+    }
+    out.push(html(`<div class="bn-embed"><div class="bn-embed-title"><a href="${escapeHtml(e.href)}">${escapeHtml(e.title)}</a></div>\n`));
+    for (const nested of md.parse(e.markdown, { ...state.env, bnNested: true, bnSeen: {} })) {
+      nested.map = null; // its lines are the embedded note's, not this one's
+      out.push(nested);
+    }
+    out.push(html("</div>\n"));
+  }
+  return out;
+}
+
+function bnTokens(md) {
+  return (state) => {
+    const data = state.env.bnPreview;
+    if (!data || state.env.bnNested) {
+      return;
+    }
+    let query = 0;
+    const out = [];
+    const tokens = state.tokens;
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.type === "fence" && t.info.trim().split(/\s+/)[0] === "bn-query" && t.level === 0) {
+        t.meta = { ...t.meta, bnQuery: data.queries[query++] };
+      }
+      if (t.type === "paragraph_open" && tokens[i + 1]?.type === "inline" && tokens[i + 2]?.type === "paragraph_close") {
+        const replaced = embedParagraph(md, state, tokens[i + 1], t.map);
+        if (replaced) {
+          out.push(...replaced);
+          i += 2;
+          continue;
+        }
+      }
+      out.push(t);
+    }
+    state.tokens = out;
+  };
+}
+
+function renderQuery(q) {
+  if (q.error) {
+    return `<div class="bn-query bn-query-error">${escapeHtml(q.error)}</div>\n`;
+  }
+  if (q.notes.length === 0) {
+    return `<div class="bn-query"><em>No notes match.</em></div>\n`;
+  }
+  const items = q.notes.map((n) => `<li><a class="bn-link" href="${escapeHtml(n.href)}">${escapeHtml(n.title)}</a></li>`);
+  const more = q.total > q.notes.length ? `<p class="bn-query-more">and ${q.total - q.notes.length} more</p>` : "";
+  return `<div class="bn-query"><ul>${items.join("")}</ul>${more}</div>\n`;
+}
+
+function extendMarkdownIt(md) {
+  md.core.ruler.before("inline", "bn_preview", (state) => {
+    state.env.bnPreview = previewData(state.env);
+  });
+  md.inline.ruler.before("link", "bn_wikilink", wikilinkRule);
+  md.core.ruler.push("bn_tokens", bnTokens(md));
+  md.renderer.rules.bn_wikilink = (tokens, idx) => renderWikilink(tokens[idx].meta, "");
+  const fence = md.renderer.rules.fence;
+  md.renderer.rules.fence = (tokens, idx, options, env, self) => {
+    const q = tokens[idx].meta?.bnQuery;
+    return q ? renderQuery(q) : fence(tokens, idx, options, env, self);
+  };
+  return md;
+}
+
+// --- Local graph ------------------------------------------------------------
+
+// showGraph opens the Local Graph beside the editor: the active note and the
+// notes within two links of it (bn/neighbourhood). It follows the active note.
+async function showGraph() {
+  if (graphPanel) {
+    graphPanel.reveal(vscode.ViewColumn.Beside, true);
+  } else {
+    const media = vscode.Uri.joinPath(extensionUri, "media");
+    graphPanel = vscode.window.createWebviewPanel("brainnotes.graph", "Local Graph",
+      { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+      { enableScripts: true, localResourceRoots: [media] });
+    graphPanel.webview.html = graphHtml(graphPanel.webview, media);
+    graphPanel.onDidDispose(() => { graphPanel = undefined; });
+    graphPanel.webview.onDidReceiveMessage((m) => {
+      if (m.open) {
+        vscode.window.showTextDocument(vscode.Uri.parse(m.open), { viewColumn: lastNoteColumn });
+      } else if (m.ready) {
+        refreshGraph();
+      }
+    });
+  }
+  await refreshGraph();
+}
+
+async function refreshGraph() {
+  const uri = activeNoteUri();
+  if (!graphPanel || !uri || !client || !client.isRunning()) {
+    return; // focus on the graph itself leaves no active editor: keep the last graph
+  }
+  try {
+    const graph = await client.sendRequest("bn/neighbourhood", { uri });
+    graphPanel?.webview.postMessage({ graph });
+  } catch (err) {
+    vscode.window.setStatusBarMessage(`Brain Notes: ${err.message}`, 5000);
+  }
+}
+
+function graphHtml(webview, media) {
+  const nonce = Array.from({ length: 32 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
+  const script = webview.asWebviewUri(vscode.Uri.joinPath(media, "graph.js"));
+  const style = webview.asWebviewUri(vscode.Uri.joinPath(media, "graph.css"));
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource}; script-src 'nonce-${nonce}';">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${style}">
+<title>Local Graph</title>
+</head>
+<body>
+<p id="status" role="status">Loading…</p>
+<svg id="graph" aria-label="Notes linked to the active note"></svg>
+<script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`;
 }
 
 // --- Status bar --------------------------------------------------------------
@@ -575,7 +975,10 @@ class NoteView {
     return item;
   }
 
-  async getChildren() {
+  async getChildren(parent) {
+    if (parent) {
+      return parent.children || [];
+    }
     if (!client || !client.isRunning()) {
       return [messageItem("The language server is not running.")];
     }
@@ -639,6 +1042,113 @@ async function loadBrief() {
     const label = card.candidate ? `${card.source.title} ↔ ${card.candidate.title}` : card.source.title;
     const item = noteItem({ ...card.source, title: label }, card.slot, "briefCard");
     item.tooltip = [card.explanation, card.excerpt].filter(Boolean).join("\n\n");
+    return item;
+  });
+}
+
+function groupItem(label, description, children, contextValue) {
+  const item = new vscode.TreeItem(label, children.length > 0
+    ? vscode.TreeItemCollapsibleState.Expanded
+    : vscode.TreeItemCollapsibleState.None);
+  item.description = description;
+  item.contextValue = contextValue || "group";
+  item.children = children;
+  return item;
+}
+
+function openAt(uri, range) {
+  return { command: "vscode.open", title: "Open", arguments: [vscode.Uri.parse(uri), { selection: toRange(range) }] };
+}
+
+// loadHome lists Home, the inbox, and each query block in Home with its
+// matches, as the note page shows them.
+async function loadHome() {
+  const result = await client.sendRequest("bn/home", {});
+  const items = [];
+  if (result.home) {
+    items.push(noteItem(result.home, "Home", "homeNote"));
+  }
+  if (result.inbox) {
+    items.push(noteItem(result.inbox, "Inbox", "inboxNote"));
+  }
+  if (!result.active) {
+    items.push(messageItem(result.message));
+  }
+  for (const section of result.sections) {
+    const children = section.error
+      ? [messageItem(section.error)]
+      : section.notes.map((n) => noteItem(n, n.relPath, "homeSectionNote"));
+    const shown = section.notes.length < section.total ? `${section.notes.length} of ${section.total}` : `${section.total}`;
+    const item = groupItem(section.title, section.error ? "error" : shown, children, "homeSection");
+    item.command = openAt(result.home.uri, { start: { line: section.line, character: 0 }, end: { line: section.line, character: 0 } });
+    items.push(item);
+  }
+  return items;
+}
+
+async function loadPinned() {
+  const notes = await client.sendRequest("bn/pinned", {});
+  return notes.map((n) => noteItem(n, n.detail, "pinnedNote"));
+}
+
+// loadBacklinks groups the links to the active note by the note they sit
+// in, each shown with its line.
+async function loadBacklinks() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return [messageItem("Open a note to see its backlinks.")];
+  }
+  const links = await client.sendRequest("bn/backlinks", { uri });
+  const byNote = new Map();
+  for (const link of links) {
+    if (!byNote.has(link.uri)) {
+      byNote.set(link.uri, { note: link, lines: [] });
+    }
+    const line = new vscode.TreeItem(link.line.trim(), vscode.TreeItemCollapsibleState.None);
+    line.tooltip = link.line;
+    line.command = openAt(link.uri, link.range);
+    line.contextValue = "backlinkLine";
+    byNote.get(link.uri).lines.push(line);
+  }
+  return [...byNote.values()].map(({ note, lines }) => {
+    const item = groupItem(note.title, note.relPath, lines, "backlinkNote");
+    item.resourceUri = vscode.Uri.parse(note.uri);
+    item.command = { command: "vscode.open", title: "Open", arguments: [vscode.Uri.parse(note.uri)] };
+    return item;
+  });
+}
+
+// loadFixes lists the Daily Fixes tasks; each expands to the notes it names,
+// and Fix… offers its actions.
+async function loadFixes() {
+  const tasks = await client.sendRequest("bn/fixes", {});
+  return tasks.map((t) => {
+    const item = groupItem(t.summary, t.kind, t.notes.map((n) => noteItem(n, n.detail, "fixNote")), "fixTask");
+    item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+    item.task = t;
+    return item;
+  });
+}
+
+async function fixTask(item) {
+  const task = item?.task;
+  if (!task) {
+    return;
+  }
+  const pick = await vscode.window.showQuickPick(task.actions.map((a) => ({ label: a.title, action: a.action })), { placeHolder: task.summary });
+  if (pick) {
+    await runCommand("bn.cockpitTask", { taskId: task.taskId, action: pick.action });
+  }
+}
+
+async function loadHistory() {
+  const history = await client.sendRequest("bn/history", {});
+  return history.map((e) => {
+    const item = new vscode.TreeItem(e.command, vscode.TreeItemCollapsibleState.None);
+    item.description = new Date(e.timestamp).toLocaleString();
+    item.tooltip = e.paths.join("\n");
+    item.contextValue = "historyEntry";
+    item.entry = e;
     return item;
   });
 }
@@ -721,22 +1231,42 @@ function registerViews(context) {
   const brief = new NoteView(loadBrief);
   const mentions = new NoteView(loadMentions);
   const savedViews = new SavedViewsView();
-  views.push(related, unfiled, brief, mentions, savedViews);
+  const home = new NoteView(loadHome);
+  const pinned = new NoteView(loadPinned);
+  const backlinks = new NoteView(loadBacklinks);
+  const fixes = new NoteView(loadFixes);
+  const history = new NoteView(loadHistory);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history);
   context.subscriptions.push(
     vscode.window.registerTreeDataProvider("brainnotes.related", related),
     vscode.window.registerTreeDataProvider("brainnotes.mentions", mentions),
     vscode.window.registerTreeDataProvider("brainnotes.unfiled", unfiled),
     vscode.window.registerTreeDataProvider("brainnotes.brief", brief),
     vscode.window.registerTreeDataProvider("brainnotes.savedViews", savedViews),
-    vscode.window.onDidChangeActiveTextEditor(() => {
+    vscode.window.registerTreeDataProvider("brainnotes.home", home),
+    vscode.window.registerTreeDataProvider("brainnotes.pinned", pinned),
+    vscode.window.registerTreeDataProvider("brainnotes.backlinks", backlinks),
+    vscode.window.registerTreeDataProvider("brainnotes.fixes", fixes),
+    vscode.window.registerTreeDataProvider("brainnotes.history", history),
+    vscode.window.onDidChangeActiveTextEditor((editor) => {
+      if (editor?.document.languageId === "markdown" && editor.viewColumn) {
+        lastNoteColumn = editor.viewColumn;
+      }
       related.refresh();
       mentions.refresh();
+      backlinks.refresh();
+      refreshGraph();
     }),
-    vscode.workspace.onDidSaveTextDocument(() => refreshViews()),
+    vscode.workspace.onDidSaveTextDocument(() => {
+      refreshViews();
+      forgetPreviews();
+      refreshGraph();
+    }),
   );
 }
 
 async function activate(context) {
+  extensionUri = context.extensionUri;
   const commands = {
     "brainnotes.restartServer": async () => {
       if (client) {
@@ -767,6 +1297,9 @@ async function activate(context) {
     "brainnotes.insertAttachment": insertAttachment,
     "brainnotes.synthesize": synthesize,
     "brainnotes.refreshViews": refreshViews,
+    "brainnotes.fixTask": fixTask,
+    "brainnotes.showGraph": showGraph,
+    "brainnotes.undoEntry": undoEntry,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
     "brainnotes.relatedLater": (item) => relatedFeedback(item, "later"),
@@ -775,6 +1308,7 @@ async function activate(context) {
     context.subscriptions.push(vscode.commands.registerCommand(name, fn));
   }
   registerViews(context);
+  registerAttachmentEdits(context);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   statusItem.command = "brainnotes.refreshViews";
   const statusTimer = setInterval(refreshStatus, 60 * 1000);
@@ -782,8 +1316,8 @@ async function activate(context) {
   await start();
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views.
-  return { client: () => client, views };
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History.
+  return { client: () => client, views, extendMarkdownIt };
 }
 
 async function deactivate() {

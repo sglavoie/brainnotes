@@ -107,7 +107,7 @@ func (s *Server) renameProperty(ctx context.Context, t propertyToken, newName st
 		return errorf(codeInvalidParams, "the new name is empty")
 	}
 	if dirty := s.unsavedNotes(); len(dirty) > 0 {
-		return errorf(codeRequestFailed, "save these notes first, since the rename rewrites notes across the vault on disk: %s", strings.Join(dirty, ", "))
+		return unsavedError(dirty, "save these notes first, since the rename rewrites notes across the vault on disk: %s", titles(dirty))
 	}
 	if t.isKey() {
 		return s.runBn(ctx, "rename-key", t.key, newName)
@@ -116,18 +116,22 @@ func (s *Server) renameProperty(ctx context.Context, t propertyToken, newName st
 }
 
 // unsavedNotes lists the open notes whose text differs from the disk.
-func (s *Server) unsavedNotes() []string {
-	var out []string
+func (s *Server) unsavedNotes() []*document {
+	var out []*document
 	for _, doc := range s.docs.all() {
 		if !isNotePath(doc.path) {
 			continue
 		}
 		if onDisk, err := os.ReadFile(doc.path); err != nil || string(onDisk) != doc.text {
-			out = append(out, noteTitle(doc.path))
+			out = append(out, doc)
 		}
 	}
-	sort.Strings(out)
+	sortDocs(out)
 	return out
+}
+
+func sortDocs(docs []*document) {
+	sort.Slice(docs, func(i, j int) bool { return noteTitle(docs[i].path) < noteTitle(docs[j].path) })
 }
 
 func (t propertyToken) placeholder() string {

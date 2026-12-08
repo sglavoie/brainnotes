@@ -3,6 +3,7 @@ package lsp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -57,10 +58,42 @@ func (s *Server) savedNote(uri string) (savedNote, error) {
 		return savedNote{}, errorf(codeRequestFailed, "read %s: %v", noteTitle(path), err)
 	}
 	if doc := s.docs.byFilePath(path); doc != nil && doc.text != string(data) {
-		return savedNote{}, errorf(codeRequestFailed, "save %s first: this change is written to disk", noteTitle(path))
+		return savedNote{}, unsavedError([]*document{doc}, "save %s first: this change is written to disk", noteTitle(path))
 	}
 	canonical := s.ws.canonical(path)
 	return savedNote{path: canonical, rel: relTo(s.ws.root(), canonical), text: string(data), revision: vault.HashBytes(data)}, nil
+}
+
+// codeUnsaved is the data code of a write refused because open documents
+// differ from the disk. data.uris names them in the editor's spelling, so a
+// client can save them and send the same request again.
+const codeUnsaved = "unsaved"
+
+func unsavedError(docs []*document, format string, args ...any) *rpcError {
+	rerr := errorf(codeRequestFailed, format, args...)
+	rerr.Data = &rpcErrorData{Code: codeUnsaved}
+	for _, d := range docs {
+		rerr.Data.URIs = append(rerr.Data.URIs, d.uri)
+	}
+	return rerr
+}
+
+// unsavedOf is the unsaved-error behind err, if any.
+func unsavedOf(err error) (*rpcError, bool) {
+	var rerr *rpcError
+	if errors.As(err, &rerr) && rerr.Data != nil && rerr.Data.Code == codeUnsaved {
+		return rerr, true
+	}
+	return nil, false
+}
+
+// titles lists the documents' note titles for a message.
+func titles(docs []*document) string {
+	out := make([]string, len(docs))
+	for i, d := range docs {
+		out[i] = noteTitle(d.path)
+	}
+	return strings.Join(out, ", ")
 }
 
 // command spells the journal command for a write.

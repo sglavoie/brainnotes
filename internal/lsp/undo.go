@@ -128,6 +128,24 @@ func (s *Server) undoEntryID(id string) (string, error) {
 	return entries[0].ID, nil
 }
 
+// refuseUnsavedRestore refuses an undo while a path it restores is open with
+// unsaved changes.
+func (s *Server) refuseUnsavedRestore(entry *journal.Entry) error {
+	for _, f := range entry.Files {
+		doc := s.docs.byFilePath(s.ws.abs(f.Path))
+		if doc == nil {
+			continue
+		}
+		if _, err := s.savedNote(doc.uri); err != nil {
+			if _, ok := unsavedOf(err); ok {
+				return unsavedError([]*document{doc}, "save %s first: undo rewrites it on disk", f.Path)
+			}
+			return err
+		}
+	}
+	return nil
+}
+
 // runUndo restores one journal entry, the same operation as `bn undo <id>`:
 // unforced, so it refuses when a path moved on since the entry, and journaled
 // itself, so it can be undone in turn. It refuses while a note it would
@@ -148,12 +166,8 @@ func (s *Server) runUndo(ctx context.Context, args []json.RawMessage) error {
 	if err != nil {
 		return errorf(codeRequestFailed, "no journal entry %q: %v", id, err)
 	}
-	for _, f := range entry.Files {
-		if doc := s.docs.byFilePath(s.ws.abs(f.Path)); doc != nil {
-			if _, err := s.savedNote(doc.uri); err != nil {
-				return writeFailure(noteops.Errorf(noteops.CodeConflict, "save %s first: undo rewrites it on disk", f.Path))
-			}
-		}
+	if err := s.refuseUnsavedRestore(entry); err != nil {
+		return err
 	}
 	plan, err := noteops.Undo(s.ws.root(), id, noteops.UndoOptions{Command: s.command("undo %s", id), Context: ctx})
 	s.afterWrite()
