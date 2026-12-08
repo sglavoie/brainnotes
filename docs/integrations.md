@@ -117,7 +117,7 @@ editor at it and Markdown notes in the vault get:
 | Folding | The frontmatter, each heading's section and each fenced block (query blocks included) fold. |
 | Completion | Note titles after `[[` (folder-qualified when a title is shared), then titles other notes already link to that no note has yet; headings after `[[Note#`; frontmatter property names on a new line; a property's allowed values (most used first), note titles for a `wikilink` property (most named first), or values other notes use, after its colon; and fields and values inside a ```` ```bn-query ```` block. Media files by vault path, after notes. In `brainnotes.toml`, under `[new.routes]`, the names of templates `bn new` accepts that have no route yet. Selecting a note, heading or media completion shows the preview its hover would (built only for the selected item). |
 | Hover | A linked note's properties, backlink count and opening lines, or just the section a heading names. On a block `![[embed]]`, the text the browser shows in its place (up to the length it shows before folding), or why it shows a link. A query block's match count and first matches, run as the note page runs it. On an embedded image, the image; on another file, its path and size. |
-| Code lenses | Above the note: its backlink count (opens the references panel), its three closest related notes (opens the Related view), and, while the vault has a Home note, whether it is Home, a hub, filed (and through which hubs) or unfiled (offers to file it). |
+| Code lenses | Above the note: its backlink count and its three closest related notes (select Backlinks and Related in the VS Code Note view), and, while the vault has a Home note, whether it is Home, a hub, filed (and through which hubs) or unfiled (offers to file it). |
 | Inlay hints | After a link that resolves only by ignoring case or Unicode form, the note it resolves to; after a link naming several notes, how many; after a query block's opening fence, its match count. |
 | Hub hierarchy | Call hierarchy, repurposed: a note's incoming calls are the notes linking to it, its outgoing calls the notes it links to. Home and hubs sort first and are labelled, so expanding incoming links walks up toward Home. |
 | Diagnostics | Broken links (with `bn find --broken-links`'s media exemption), links to a heading the note lacks, what `bn lint` reports for the note's frontmatter, query blocks that would show an error, block embeds the browser would show as a link (a cycle, too deep, the page's embed budget, too large) or that lead to one, links that resolve only by ignoring case or Unicode form, a title other notes share, a title one edit from another (digits ignored, so dated series stay quiet), an unfiled note (or, in a vault without a Home note, an orphan no other note links to), and the Daily Fixes rules the server does not word itself (dead ends, long-tail values, missing review dates, stale statuses, the WIP limit, hubs needing synthesis, sensitive content when the scan is on), minus tasks marked done or snoozed, and footnote references with no definition. They follow unsaved edits, and notes created or renamed elsewhere. |
@@ -200,15 +200,23 @@ seconds, or at once when the editor watches files.
 `npm install && npx @vscode/vsce package`, then install the `.vsix`. It
 activates in a workspace with `brainnotes.toml` at its root, and closes or
 opens tabs when a rename, a created note or a move to Trash changes the files.
-It adds a Brain Notes sidebar with Home, Pinned, Backlinks, Related (with
-Useful, Later and Dismiss), Unlinked Mentions, Unfiled (with File under
-hub…), Daily Fixes (with Fix…), Brief, Saved Views and History (with Undo…)
-views, renders wikilinks, full embeds and query blocks in VS Code's Markdown
+The Brain Notes sidebar remembers the selected tab in each view for this workspace.
+Use the title-bar buttons to switch tabs. A filled dot and the view description identify
+the active tab.
+
+- **Today** has Today and Brief, both showing today's Brief, and Home for the inbox and Home queries.
+- **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
+  and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
+  command open the corresponding tab.
+- **Vault** has Pinned, Unfiled (File under hub…), Fixes (Fix…), Views (expand a saved
+  view to open a matching note), and History (Undo…).
+
+The extension renders wikilinks, full embeds and query blocks in VS Code's Markdown
 preview from `bn/preview`, draws a Local Graph beside the editor from
 `bn/neighbourhood`, files a pasted image or a file dropped from outside the
 vault through `bn.addAttachment`, saves the notes a write names and retries
-it when the server refuses over unsaved changes, a status bar item for the vault's write and sync state, makes the code
-lenses clickable, and adds palette commands: New Note from Template…, Set
+it when the server refuses over unsaved changes, and shows the vault's write and sync
+state in the status bar. Palette commands include New Note from Template…, Set
 Property…, Remove Property…, Extract Selection to Note…, Pin Note, Unpin
 Note, File Under Hub…, Undo a Change… (pick a journal entry, review its
 preview, confirm), Show Unlinked Mentions, Capture to Inbox, Move Note to

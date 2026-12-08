@@ -2,7 +2,7 @@
 // the language server. This file starts it, follows the notifications it sends
 // after a write (so the editor shows the renamed, created or removed note),
 // implements the few commands that open an editor view rather than write (the
-// backlinks peek, the file-under-hub picker, the undo, relink and synthesis
+// Note tabs, the file-under-hub picker, the undo, relink and synthesis
 // confirmations, the attachment file picker), draws the Related, Unlinked
 // Mentions, Unfiled, Brief, Saved Views, Home, Pinned, Backlinks, Daily Fixes
 // and History views from the server's bn/*
@@ -149,18 +149,9 @@ function toRange(r) {
   return new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
 }
 
-async function showBacklinks(uri, position, locations) {
-  const locs = (locations || []).map((l) => new vscode.Location(vscode.Uri.parse(l.uri), toRange(l.range)));
-  await vscode.commands.executeCommand(
-    "editor.action.showReferences",
-    vscode.Uri.parse(uri),
-    new vscode.Position(position?.line || 0, position?.character || 0),
-    locs,
-  );
-}
-
-async function showRelated() {
-  await vscode.commands.executeCommand("brainnotes.related.focus");
+async function showNoteTab(name) {
+  await vscode.commands.executeCommand(`brainnotes.note.tab.${name}`);
+  await vscode.commands.executeCommand("brainnotes.note.focus");
 }
 
 function activeNoteUri() {
@@ -310,27 +301,6 @@ async function undoEntry(idOrItem) {
   );
   if (choice === "Undo") {
     await runCommand("bn.undo", { entryId: preview.entryId });
-  }
-}
-
-// showMentions lists the places other notes name the active note without
-// linking to it; picking one opens it on the mention, where a quick fix links it.
-async function showMentions() {
-  const uri = activeNoteUri();
-  if (!uri) {
-    return;
-  }
-  const mentions = await client.sendRequest("bn/mentions", { uri });
-  if (mentions.length === 0) {
-    vscode.window.showInformationMessage("Brain Notes: no unlinked mentions of this note.");
-    return;
-  }
-  const pick = await vscode.window.showQuickPick(
-    mentions.map((m) => ({ label: m.title, detail: m.line.trim(), mention: m })),
-    { placeHolder: "Unlinked mentions of this note", matchOnDetail: true },
-  );
-  if (pick) {
-    await openMention(pick.mention);
   }
 }
 
@@ -1225,6 +1195,49 @@ async function start() {
   refreshViews();
 }
 
+function registerTabbedView(context, id, tabs) {
+  const key = `${id}.tab`;
+  const saved = context.workspaceState.get(key);
+  let active = Object.hasOwn(tabs, saved) ? saved : Object.keys(tabs)[0];
+  const changes = new vscode.EventEmitter();
+  const view = vscode.window.createTreeView(id, {
+    treeDataProvider: {
+      onDidChangeTreeData: changes.event,
+      getChildren: (parent) => tabs[active].getChildren(parent),
+      getTreeItem: (item) => tabs[active].getTreeItem(item),
+    },
+  });
+  context.subscriptions.push(view, changes);
+  for (const provider of new Set(Object.values(tabs))) {
+    context.subscriptions.push(provider.onDidChangeTreeData((item) => {
+      if (tabs[active] === provider) {
+        changes.fire(item);
+      }
+    }));
+  }
+  for (const name of Object.keys(tabs)) {
+    const command = `${key}.${name}`;
+    const select = () => {
+      if (active === name) {
+        return;
+      }
+      active = name;
+      view.description = name;
+      changes.fire();
+      return Promise.all([
+        vscode.commands.executeCommand("setContext", key, name),
+        context.workspaceState.update(key, name),
+      ]);
+    };
+    context.subscriptions.push(
+      vscode.commands.registerCommand(command, select),
+      vscode.commands.registerCommand(`${command}.selected`, select),
+    );
+  }
+  view.description = active;
+  return vscode.commands.executeCommand("setContext", key, active);
+}
+
 function registerViews(context) {
   const related = new NoteView(loadRelated);
   const unfiled = new NoteView(loadUnfiled);
@@ -1238,16 +1251,6 @@ function registerViews(context) {
   const history = new NoteView(loadHistory);
   views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history);
   context.subscriptions.push(
-    vscode.window.registerTreeDataProvider("brainnotes.related", related),
-    vscode.window.registerTreeDataProvider("brainnotes.mentions", mentions),
-    vscode.window.registerTreeDataProvider("brainnotes.unfiled", unfiled),
-    vscode.window.registerTreeDataProvider("brainnotes.brief", brief),
-    vscode.window.registerTreeDataProvider("brainnotes.savedViews", savedViews),
-    vscode.window.registerTreeDataProvider("brainnotes.home", home),
-    vscode.window.registerTreeDataProvider("brainnotes.pinned", pinned),
-    vscode.window.registerTreeDataProvider("brainnotes.backlinks", backlinks),
-    vscode.window.registerTreeDataProvider("brainnotes.fixes", fixes),
-    vscode.window.registerTreeDataProvider("brainnotes.history", history),
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
         lastNoteColumn = editor.viewColumn;
@@ -1263,6 +1266,11 @@ function registerViews(context) {
       refreshGraph();
     }),
   );
+  return Promise.all([
+    registerTabbedView(context, "brainnotes.today", { Today: brief, Brief: brief, Home: home }),
+    registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
+    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history }),
+  ]);
 }
 
 async function activate(context) {
@@ -1274,15 +1282,15 @@ async function activate(context) {
       }
       await start();
     },
-    "brainnotes.showBacklinks": showBacklinks,
-    "brainnotes.showRelated": showRelated,
+    "brainnotes.showBacklinks": () => showNoteTab("Backlinks"),
+    "brainnotes.showRelated": () => showNoteTab("Related"),
     "brainnotes.fileNote": fileNote,
     "brainnotes.newNote": newNote,
     "brainnotes.setProperty": setProperty,
     "brainnotes.extractNote": extractNote,
     "brainnotes.pinNote": pinNote,
     "brainnotes.undo": undo,
-    "brainnotes.showMentions": showMentions,
+    "brainnotes.showMentions": () => showNoteTab("Mentions"),
     "brainnotes.openMention": openMention,
     "brainnotes.captureSelection": captureSelection,
     "brainnotes.moveNote": moveNote,
@@ -1307,7 +1315,7 @@ async function activate(context) {
   for (const [name, fn] of Object.entries(commands)) {
     context.subscriptions.push(vscode.commands.registerCommand(name, fn));
   }
-  registerViews(context);
+  await registerViews(context);
   registerAttachmentEdits(context);
   statusItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   statusItem.command = "brainnotes.refreshViews";

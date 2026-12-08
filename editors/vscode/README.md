@@ -35,11 +35,16 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   convert a `[text](Note.md)` link to a wikilink, write a query block's matches below it as links,
   remove a property, unpin the note, and move it to Trash. While the vault takes no writes (File
   Provider storage), every action is shown disabled with the reason.
-- **Sidebar views**: Home (Home, the inbox, and each query block in Home with its matches),
-  Pinned, Backlinks (each linking note with the lines that link), Related (mark Useful, Later or
-  Dismiss), Unlinked Mentions, Unfiled (File under hub…), Daily Fixes (Fix… offers each task's
-  actions), today's Brief, Saved Views (each `[[views]]` entry expands to its notes) and History
-  (Undo… shows what an entry restores, then restores it).
+- **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
+  beside the view title identify the selected tab. Each workspace remembers its selections.
+  - **Today** opens today's Brief on both the Today and Brief tabs. Home lists the Home
+    note, the inbox, and the matches for each query block in Home.
+  - **Note** follows the active editor. Backlinks groups linking lines by note, Related
+    offers Useful, Later and Dismiss, and Mentions opens unlinked mentions at their source.
+    The backlink and related-note code lenses select their tabs. **Show Unlinked Mentions**
+    selects Mentions.
+  - **Vault** holds Pinned, Unfiled (File under hub…), Fixes (Daily Fixes actions),
+    Views (expand a saved view to open its notes), and History (Undo… previews a restore).
 - **Markdown preview**: VS Code's preview shows `[[links]]` as links (broken ones struck
   through), `![[embeds]]` with the embedded note's full text (nested embeds too, under the
   browser's limits), embedded images, and each `bn-query` block's matches. A link or embed the

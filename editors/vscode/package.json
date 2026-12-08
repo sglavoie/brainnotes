@@ -159,6 +159,116 @@
         "command": "brainnotes.showGraph",
         "title": "Brain Notes: Show Local Graph",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "brainnotes.today.tab.Today",
+        "title": "Today",
+        "icon": "$(calendar)"
+      },
+      {
+        "command": "brainnotes.today.tab.Today.selected",
+        "title": "Today (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.today.tab.Brief",
+        "title": "Brief",
+        "icon": "$(book)"
+      },
+      {
+        "command": "brainnotes.today.tab.Brief.selected",
+        "title": "Brief (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.today.tab.Home",
+        "title": "Home",
+        "icon": "$(home)"
+      },
+      {
+        "command": "brainnotes.today.tab.Home.selected",
+        "title": "Home (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.note.tab.Backlinks",
+        "title": "Backlinks",
+        "icon": "$(references)"
+      },
+      {
+        "command": "brainnotes.note.tab.Backlinks.selected",
+        "title": "Backlinks (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.note.tab.Related",
+        "title": "Related",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "brainnotes.note.tab.Related.selected",
+        "title": "Related (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.note.tab.Mentions",
+        "title": "Mentions",
+        "icon": "$(mention)"
+      },
+      {
+        "command": "brainnotes.note.tab.Mentions.selected",
+        "title": "Mentions (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Pinned",
+        "title": "Pinned",
+        "icon": "$(pinned)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Pinned.selected",
+        "title": "Pinned (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Unfiled",
+        "title": "Unfiled",
+        "icon": "$(inbox)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Unfiled.selected",
+        "title": "Unfiled (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Fixes",
+        "title": "Fixes",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Fixes.selected",
+        "title": "Fixes (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Views",
+        "title": "Views",
+        "icon": "$(list-tree)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Views.selected",
+        "title": "Views (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.History",
+        "title": "History",
+        "icon": "$(history)"
+      },
+      {
+        "command": "brainnotes.vault.tab.History.selected",
+        "title": "History (selected)",
+        "icon": "$(circle-filled)"
       }
     ],
     "viewsContainers": {
@@ -173,44 +283,16 @@
     "views": {
       "brainnotes": [
         {
-          "id": "brainnotes.home",
-          "name": "Home"
+          "id": "brainnotes.today",
+          "name": "Today"
         },
         {
-          "id": "brainnotes.pinned",
-          "name": "Pinned"
+          "id": "brainnotes.note",
+          "name": "Note"
         },
         {
-          "id": "brainnotes.backlinks",
-          "name": "Backlinks"
-        },
-        {
-          "id": "brainnotes.related",
-          "name": "Related"
-        },
-        {
-          "id": "brainnotes.mentions",
-          "name": "Unlinked Mentions"
-        },
-        {
-          "id": "brainnotes.unfiled",
-          "name": "Unfiled"
-        },
-        {
-          "id": "brainnotes.fixes",
-          "name": "Daily Fixes"
-        },
-        {
-          "id": "brainnotes.brief",
-          "name": "Brief"
-        },
-        {
-          "id": "brainnotes.savedViews",
-          "name": "Saved Views"
-        },
-        {
-          "id": "brainnotes.history",
-          "name": "History"
+          "id": "brainnotes.vault",
+          "name": "Vault"
         }
       ]
     },
@@ -219,38 +301,148 @@
         {
           "command": "brainnotes.refreshViews",
           "when": "view =~ /^brainnotes\\./",
-          "group": "navigation"
+          "group": "navigation@99"
+        },
+        {
+          "command": "brainnotes.today.tab.Today",
+          "when": "view == brainnotes.today && brainnotes.today.tab != Today",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.today.tab.Today.selected",
+          "when": "view == brainnotes.today && brainnotes.today.tab == Today",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.today.tab.Brief",
+          "when": "view == brainnotes.today && brainnotes.today.tab != Brief",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.today.tab.Brief.selected",
+          "when": "view == brainnotes.today && brainnotes.today.tab == Brief",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.today.tab.Home",
+          "when": "view == brainnotes.today && brainnotes.today.tab != Home",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.today.tab.Home.selected",
+          "when": "view == brainnotes.today && brainnotes.today.tab == Home",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.note.tab.Backlinks",
+          "when": "view == brainnotes.note && brainnotes.note.tab != Backlinks",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.note.tab.Backlinks.selected",
+          "when": "view == brainnotes.note && brainnotes.note.tab == Backlinks",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.note.tab.Related",
+          "when": "view == brainnotes.note && brainnotes.note.tab != Related",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.note.tab.Related.selected",
+          "when": "view == brainnotes.note && brainnotes.note.tab == Related",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.note.tab.Mentions",
+          "when": "view == brainnotes.note && brainnotes.note.tab != Mentions",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.note.tab.Mentions.selected",
+          "when": "view == brainnotes.note && brainnotes.note.tab == Mentions",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.vault.tab.Pinned",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Pinned",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.vault.tab.Pinned.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Pinned",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.vault.tab.Unfiled",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Unfiled",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.vault.tab.Unfiled.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Unfiled",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.vault.tab.Fixes",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Fixes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.vault.tab.Fixes.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Fixes",
+          "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.vault.tab.Views",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Views",
+          "group": "navigation@4"
+        },
+        {
+          "command": "brainnotes.vault.tab.Views.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Views",
+          "group": "navigation@4"
+        },
+        {
+          "command": "brainnotes.vault.tab.History",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != History",
+          "group": "navigation@5"
+        },
+        {
+          "command": "brainnotes.vault.tab.History.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == History",
+          "group": "navigation@5"
         }
       ],
       "view/item/context": [
         {
           "command": "brainnotes.relatedUseful",
-          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "when": "view == brainnotes.note && viewItem == relatedNote",
           "group": "feedback@1"
         },
         {
           "command": "brainnotes.relatedLater",
-          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "when": "view == brainnotes.note && viewItem == relatedNote",
           "group": "feedback@2"
         },
         {
           "command": "brainnotes.relatedDismiss",
-          "when": "view == brainnotes.related && viewItem == relatedNote",
+          "when": "view == brainnotes.note && viewItem == relatedNote",
           "group": "feedback@3"
         },
         {
           "command": "brainnotes.fileNote",
-          "when": "view == brainnotes.unfiled && viewItem == unfiledNote",
+          "when": "view == brainnotes.vault && viewItem == unfiledNote",
           "group": "inline"
         },
         {
           "command": "brainnotes.fixTask",
-          "when": "view == brainnotes.fixes && viewItem == fixTask",
+          "when": "view == brainnotes.vault && viewItem == fixTask",
           "group": "inline"
         },
         {
           "command": "brainnotes.undoEntry",
-          "when": "view == brainnotes.history && viewItem == historyEntry",
+          "when": "view == brainnotes.vault && viewItem == historyEntry",
           "group": "inline"
         }
       ],
@@ -338,6 +530,94 @@
         {
           "command": "brainnotes.showGraph",
           "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.today.tab.Today",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Today.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Brief",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Brief.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Home",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Home.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Backlinks",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Backlinks.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Related",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Related.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Mentions",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.note.tab.Mentions.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Pinned",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Pinned.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Unfiled",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Unfiled.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Fixes",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Fixes.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Views",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Views.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.History",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.History.selected",
+          "when": "false"
         }
       ],
       "editor/context": [
