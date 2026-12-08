@@ -63,14 +63,16 @@ func Find(cfg *config.Config, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ext := DefaultExtension(cfg.Templates.DefaultExtension)
+	return findTemplateFile(dir, entries, name, DefaultExtension(cfg.Templates.DefaultExtension))
+}
 
+func findTemplateFile(dir string, entries []os.DirEntry, name, ext string) (string, error) {
 	// stem is the user-supplied name with any trailing copy of the configured
 	// extension removed, so that callers passing "Book.md" still hit the
 	// "Book Template.md" candidate rather than searching for the silly
 	// "Book.md Template.md".
 	stem := name
-	if ext != "" && equalFoldCanonical(filepath.Ext(stem), ext) {
+	if equalFoldCanonical(filepath.Ext(stem), ext) {
 		stem = strings.TrimSuffix(stem, filepath.Ext(stem))
 	}
 	if strings.TrimSpace(stem) == "" {
