@@ -79,7 +79,7 @@ func planNewNote(cfg *config.Config, templateName, title string, opts newOptions
 		return newPlan{}, fmt.Errorf("new: %w", err)
 	}
 
-	dest, err := resolveDest(cfg, tmplPath, opts.folder)
+	dest, err := noteops.TemplateDestination(cfg, tmplPath, opts.folder)
 	if err != nil {
 		return newPlan{}, err
 	}
@@ -93,7 +93,7 @@ func planNewNote(cfg *config.Config, templateName, title string, opts newOptions
 		return newPlan{}, fmt.Errorf("new: read template %q: %w", tmplPath, err)
 	}
 
-	outPath := filepath.Join(dest, title+normalizeNewDefaultExtension(cfg.Templates.DefaultExtension))
+	outPath := filepath.Join(dest, title+tmpl.DefaultExtension(cfg.Templates.DefaultExtension))
 	if err := checkNewDestinationFree(outPath, opts.force); err != nil {
 		return newPlan{}, err
 	}

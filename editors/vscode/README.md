@@ -37,7 +37,10 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   Provider storage), every action is shown disabled with the reason.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
   beside the view title identify the selected tab. Each workspace remembers its selections.
-  - **Today** opens today's Brief on both the Today and Brief tabs. Home lists the Home
+  - **Today** shows the routed daily note, the 30 most recently touched notes since local midnight,
+    open loops matching `[cockpit] wip_statuses` against `max_wip`, and the capture count when both
+    inbox settings are configured. Select today's note to open or create it. The tab refreshes on
+    save, after a server write and on window focus. Brief shows the saved Daily Brief. Home lists the Home
     note, the inbox, and the matches for each query block in Home.
   - **Note** follows the active editor. Backlinks groups linking lines by note, Related
     offers Useful, Later and Dismiss, and Mentions opens unlinked mentions at their source.

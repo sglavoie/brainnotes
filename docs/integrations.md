@@ -153,6 +153,7 @@ undo journal entries), `bn/undoPreview` (what `bn undo` would restore),
 selects, as `bn views` and `bn find --view` give them), `bn/status` (whether
 the vault takes writes, a checkpoint holding it, sync state) and
 `bn/relinkPreview` (the `bn relink --dry-run` of the whole vault),
+`bn/todayPanel` (the daily note, today's touched notes, WIP notes and configured inbox count),
 `bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
 note, the capture inbox, and each query block in Home with its matches,
 titled by its `title:` option or the heading above it), `bn/fixes` (the
@@ -204,7 +205,7 @@ The Brain Notes sidebar remembers the selected tab in each view for this workspa
 Use the title-bar buttons to switch tabs. A filled dot and the view description identify
 the active tab.
 
-- **Today** has Today and Brief, both showing today's Brief, and Home for the inbox and Home queries.
+- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries.
 - **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.

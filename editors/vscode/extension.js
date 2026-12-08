@@ -55,10 +55,15 @@ function clientOptions() {
     middleware: {
       // Code actions and lenses run their commands through here: save what the
       // server names, then send the command again.
-      executeCommand: (command, args) =>
-        withSaveRetry(() => client.sendRequest("workspace/executeCommand", { command, arguments: args })).catch((err) => {
+      executeCommand: async (command, args) => {
+        try {
+          const result = await withSaveRetry(() => client.sendRequest("workspace/executeCommand", { command, arguments: args }));
+          refreshViews();
+          return result;
+        } catch (err) {
           vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
-        }),
+        }
+      },
       provideRenameEdits: (document, position, newName, token, next) =>
         withSaveRetry(() => next(document, position, newName, token)),
     },
@@ -1003,6 +1008,43 @@ async function loadUnfiled() {
   return items;
 }
 
+function dailyNoteItem(today) {
+  if (!today) {
+    return messageItem("Create a daily template to use today's note.");
+  }
+  const item = messageItem("Today's note");
+  item.resourceUri = vscode.Uri.parse(today.uri);
+  item.tooltip = item.resourceUri.fsPath;
+  if (today.exists) {
+    item.command = { command: "vscode.open", title: "Open", arguments: [item.resourceUri] };
+  } else if (today.refused) {
+    item.description = today.refused;
+  } else {
+    item.description = "Create from daily template";
+    item.command = { command: "brainnotes.today", title: "Create today's note" };
+  }
+  return item;
+}
+
+async function loadToday() {
+  const { today, touched, openLoops, inbox } = await client.sendRequest("bn/todayPanel", {});
+  const items = [
+    dailyNoteItem(today),
+    groupItem("Touched today", String(touched.length),
+      touched.map((n) => noteItem(n, n.journaled ? "Journaled" : n.relPath))),
+    groupItem("Open loops", `${openLoops.notes.length} / ${openLoops.maxWip}`,
+      openLoops.configured ? openLoops.notes.map((n) => noteItem(n, n.relPath))
+        : [messageItem("Set [cockpit] wip_statuses to track open loops.")]),
+  ];
+  if (inbox) {
+    const uri = vscode.Uri.parse(inbox.uri);
+    const item = messageItem(`Inbox (${inbox.count})`);
+    item.command = { command: "vscode.open", title: "Open inbox", arguments: [uri] };
+    items.push(item);
+  }
+  return items;
+}
+
 async function loadBrief() {
   const result = await client.sendRequest("bn/brief", {});
   if (result.cards.length === 0) {
@@ -1239,6 +1281,7 @@ function registerTabbedView(context, id, tabs) {
 }
 
 function registerViews(context) {
+  const today = new NoteView(loadToday);
   const related = new NoteView(loadRelated);
   const unfiled = new NoteView(loadUnfiled);
   const brief = new NoteView(loadBrief);
@@ -1249,7 +1292,7 @@ function registerViews(context) {
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
   const history = new NoteView(loadHistory);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1260,6 +1303,9 @@ function registerViews(context) {
       backlinks.refresh();
       refreshGraph();
     }),
+    vscode.window.onDidChangeWindowState(({ focused }) => {
+      if (focused) today.refresh();
+    }),
     vscode.workspace.onDidSaveTextDocument(() => {
       refreshViews();
       forgetPreviews();
@@ -1267,7 +1313,7 @@ function registerViews(context) {
     }),
   );
   return Promise.all([
-    registerTabbedView(context, "brainnotes.today", { Today: brief, Brief: brief, Home: home }),
+    registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home }),
     registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
     registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history }),
   ]);
@@ -1324,7 +1370,7 @@ async function activate(context) {
   await start();
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today.
   return { client: () => client, views, extendMarkdownIt };
 }
 

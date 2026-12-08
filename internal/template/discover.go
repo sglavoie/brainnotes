@@ -63,7 +63,7 @@ func Find(cfg *config.Config, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	ext := normalizeDefaultExtension(cfg.Templates.DefaultExtension)
+	ext := DefaultExtension(cfg.Templates.DefaultExtension)
 
 	// stem is the user-supplied name with any trailing copy of the configured
 	// extension removed, so that callers passing "Book.md" still hit the
@@ -273,7 +273,8 @@ func checkDirCaseAmbiguity(root, rel string) error {
 	return nil
 }
 
-func normalizeDefaultExtension(ext string) string {
+// DefaultExtension normalizes the configured suffix for template and note filenames.
+func DefaultExtension(ext string) string {
 	ext = strings.TrimSpace(ext)
 	if ext == "" || ext == "." {
 		return ".md"

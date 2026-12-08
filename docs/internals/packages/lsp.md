@@ -238,8 +238,12 @@ packet `bn context` exports), `bn/search` (`bn search --json` matches),
 `bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries), `bn/undoPreview` (the dry
 run of `bn undo` for an entry, or why it would refuse), `bn/views`,
 `bn/viewNotes`, `bn/status`, `bn/relinkPreview` and `bn/synthesisPreview`
-requests read only. An
-undo client previews first and sends `bn.undo` with the previewed entry ID,
+requests read only. `bn/todayPanel` also reads only. Its `today` is the routed URI and
+existence flag, or null when the daily template is missing. `touched` merges journal
+times and file mtimes since local midnight, newest first, capped at 30 distinct notes.
+`openLoops` carries the WIP notes, configured flag and limit. The optional `inbox`
+contains the URI and count, including zero, when both capture settings are explicit.
+An undo client previews first and sends `bn.undo` with the previewed entry ID,
 so what runs is what was shown; the restore is unforced, so a path that moved
 on since the preview stops it. `bn/brief` reads today's saved selection
 from `.bnotes/brief.json` and never chooses one, because choosing records

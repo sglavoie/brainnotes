@@ -24,7 +24,7 @@ func List(cfg *config.Config) ([]string, error) {
 		}
 		return nil, err
 	}
-	ext := normalizeDefaultExtension(cfg.Templates.DefaultExtension)
+	ext := DefaultExtension(cfg.Templates.DefaultExtension)
 	var out []string
 	for _, e := range entries {
 		name := e.Name()

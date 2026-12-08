@@ -71,6 +71,11 @@ func reviewDriftTasks(notes []loadedNote, cfg *config.Config, now time.Time) []T
 	return tasks
 }
 
+// IsWIP reports whether a note has one of the configured work-in-progress statuses.
+func IsWIP(front *frontmatter.Map, statuses []string) bool {
+	return statusInSet(statusValue(front), statuses)
+}
+
 // wipLimitTasks builds the single work-in-progress overflow task when more notes
 // are in a work-in-progress status than [cockpit] max_wip allows. It is gated on
 // [cockpit] wip_statuses: an empty list disables the rule. The affected set lists
@@ -90,7 +95,7 @@ func wipLimitTasks(notes []loadedNote, cfg *config.Config) []Task {
 		if err != nil {
 			continue
 		}
-		if statusInSet(statusValue(front), wipStatuses) {
+		if IsWIP(front, wipStatuses) {
 			affected = append(affected, affectedForNote(item, "frontmatter."+statusProperty))
 		}
 	}

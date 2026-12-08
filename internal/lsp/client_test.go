@@ -59,6 +59,7 @@ func newTestClient(t *testing.T, repair func(context.Context, string) (string, e
 
 // clientOptions describe the vault and callbacks a test server runs with.
 type clientOptions struct {
+	now    func() time.Time
 	config string
 	files  map[string]string
 	repair func(context.Context, string) (string, error)
@@ -78,6 +79,9 @@ func newTestClientWith(t *testing.T, o clientOptions) *testClient {
 		ReloadConfig: func() (*config.Config, error) { return config.Load(config.LoadOptions{VaultFlag: v.Root}) }})
 	if err != nil {
 		t.Fatalf("new server: %v", err)
+	}
+	if o.now != nil {
+		srv.ws.now = o.now
 	}
 	clientR, serverW := io.Pipe()
 	serverR, clientW := io.Pipe()
