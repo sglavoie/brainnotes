@@ -91,7 +91,7 @@
 .mobile-search-shortcut:hover { background: var(--bn-hover); }
 .mobile-search-shortcut:focus-visible { outline: 2px solid var(--bn-focus); outline-offset: 2px; }
 .source-editor-main > .site-header > .mobile-search-shortcut { margin-left: auto; }
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   .mobile-search-shortcut { display: none; }
   .desktop-workspace-nav { display: flex; align-items: center; gap: 0.8rem; }
   .desktop-workspace-nav a { color: var(--bn-text-subtle); font-size: 0.9rem; text-decoration: none; }
@@ -170,7 +170,7 @@
 .property-summary:not(:has(> div)) { display: none; }
 
 /* Count badges share the navigation row even on the longer workspace titles. */
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   .focused-workspace-tools:has(.is-count) { gap: 0.5rem; }
   .focused-workspace-tools:has(.is-count) :is(.capture-launch-label, .switcher-shortcut, .new-note-label) { display: none; }
   .focused-workspace-tools:has(.is-count) :is(.new-note-symbol, .capture-launch-icon) { display: inline; }

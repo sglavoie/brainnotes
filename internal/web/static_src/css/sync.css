@@ -23,13 +23,14 @@
 .sync-line {
   margin: 0;
   min-width: 0;
-  max-width: 28rem;
   color: var(--bn-warning);
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
 .sync-line:empty { display: none; }
 .sync-line:not(:empty):not(.is-count) {
+  order: 1;
+  flex-basis: 100%;
   border-left: 2px solid var(--bn-warning-border);
   padding-left: 0.5rem;
 }

@@ -78,3 +78,20 @@ test("empty Library groups reset, constraint recovery and creation", async ({ pa
   await expect(page).toHaveURL(/\/library$/);
   await expect(help).toBeHidden();
 });
+
+test("a sync problem sentence takes its own row and keeps the header tools together", async ({ page }) => {
+  await page.route("**/api/sync/status", async (route) => {
+    const status = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...status, needs_person: true, headline: "failing", summary: "Synchronization is failing and is waiting to try again.", review_path: "", peer: { ...status.peer, conflicts: 0 } } });
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/n/Reading");
+  const line = page.locator("[data-sync-line]");
+  await expect(line).toHaveText("Sync: Synchronization is failing and is waiting to try again.");
+  const tools = page.locator(".focused-workspace-tools");
+  const rows = await Promise.all([":scope > .desktop-workspace-nav", ":scope > .new-note-action", ".source-editor-workspace > summary"]
+    .map(async (selector) => { const box = await tools.locator(selector).boundingBox(); return box.y + box.height / 2; }));
+  expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(4);
+  const workspace = await tools.locator(".source-editor-workspace > summary").boundingBox();
+  expect((await line.boundingBox()).y).toBeGreaterThanOrEqual(workspace.y + workspace.height);
+});
