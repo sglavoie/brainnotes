@@ -40,6 +40,17 @@ func TestQuerySnapshotAndGraph(t *testing.T) {
 	}
 }
 
+func TestQueryLinksDisambiguateTitles(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{files: map[string]string{
+		"A/Review.md": "---\ntags: [alpha]\n---\n", "B/Review.md": "# Review\n",
+	}})
+	got := requestQuery(t, c, queryParams{Expr: "tag:alpha"})
+	want := []queryMatch{{URI: c.uri("A/Review.md"), Title: "Review", LinkTarget: "A/Review"}}
+	if !slices.Equal(got.Matches, want) {
+		t.Fatalf("copy link for one of two reviews: got %#v, want %#v", got.Matches, want)
+	}
+}
+
 func TestQueryInvalid(t *testing.T) {
 	c := newTestClient(t, nil)
 	got := requestQuery(t, c, queryParams{Expr: `tag:"🌱" or unknown:1`})

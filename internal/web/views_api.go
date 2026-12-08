@@ -8,6 +8,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/savedviews"
 )
 
 const (
@@ -123,17 +124,14 @@ type viewsPlan struct {
 	Name    string
 	NewName string
 	Created bool
-	// Views is the section as the plan would leave it, decoded from the patched
-	// bytes so the preview lists what the loader will actually accept.
-	Views  []config.SavedView
-	Config *propertyConfigPlan
+	*savedviews.Plan
 }
 
-func (p *viewsPlan) fileStates() []propertyPreviewFileState {
-	if p == nil || p.Config == nil {
-		return []propertyPreviewFileState{}
+func (p *viewsPlan) fileStates(root string) []propertyPreviewFileState {
+	return []propertyPreviewFileState{
+		{RelPath: config.FileName, AbsPath: config.LayerPath(root, config.LayerPortable), Digest: p.Before.Portable},
+		{RelPath: config.LocalFileName, AbsPath: config.LayerPath(root, config.LayerLocal), Digest: p.Before.Local},
 	}
-	return p.Config.fileStates()
 }
 
 // handleViews lists every saved view. It is read-only and takes no CSRF token,
@@ -179,19 +177,19 @@ func (s *Server) handleViewsPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cfg, plan, status, _, err := s.planViewsRequest(req)
+	cfg, plan, status, err := s.planViewsRequest(req)
 	if err != nil {
 		writeManagementError(w, err)
 		return
 	}
 
 	response := viewsResponseForPlan(s, cfg, plan, plan.Views, status)
-	if plan.Config != nil {
+	if plan.Changed {
 		receipt, err := s.propertyPreviews.store(propertyPreviewRecord{
 			Kind:       propertyPreviewView,
 			Generation: status.Generation,
 			View:       req,
-			Files:      plan.fileStates(),
+			Files:      plan.fileStates(s.vault.Root),
 		})
 		if err != nil {
 			writeManagementError(w, err)
@@ -206,9 +204,9 @@ func (s *Server) handleViewsPreview(w http.ResponseWriter, r *http.Request) {
 // viewsPreviewMatches reports whether a replanned view change is still the one
 // the receipt was issued for: the same configuration generation, a change to
 // write, and the same file states the preview pinned.
-func viewsPreviewMatches(plan *viewsPlan, status ConfigStatus, record propertyPreviewRecord) bool {
-	return status.Generation == record.Generation && plan.Config != nil &&
-		reflect.DeepEqual(plan.fileStates(), record.Files)
+func viewsPreviewMatches(root string, plan *viewsPlan, status ConfigStatus, record propertyPreviewRecord) bool {
+	return status.Generation == record.Generation && plan.Changed && plan.Before.Composite == status.CompositeHash &&
+		reflect.DeepEqual(plan.fileStates(root), record.Files)
 }
 
 // handleViewsApply redeems a view receipt and writes brainnotes.toml. It
@@ -238,17 +236,20 @@ func (s *Server) handleViewsApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, plan, status, pin, err := s.planViewsRequest(record.View)
+	_, plan, status, err := s.planViewsRequest(record.View)
 	if err != nil {
 		writeManagementError(w, viewsWriteError(err))
 		return
 	}
-	if !viewsPreviewMatches(plan, status, record) {
+	if !viewsPreviewMatches(s.vault.Root, plan, status, record) {
 		writeManagementError(w, viewsStaleConfigError())
 		return
 	}
 
-	entry, err := s.commitPropertyPlan(&propertyPlan{Config: plan.Config}, "views", viewsCommand(plan.Op), pin,
+	if s.beforePropertyCommit != nil {
+		s.beforePropertyCommit()
+	}
+	entry, err := plan.Commit(s.vault.Root, viewsCommand(plan.Op),
 		journalOptionsForOperation(req.OperationID)...)
 	if err != nil {
 		writeManagementError(w, viewsWriteError(err))

@@ -141,6 +141,7 @@ argv:
 | `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note |
 | `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) |
 | `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) |
+| `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | invalid query, unsaved configuration or stale layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. |
 | `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit |
 
 `noteops.RewriteNoteTexts` is the shared writer for span edits: callers
@@ -246,7 +247,7 @@ times and file mtimes since local midnight, newest first, capped at 30 distinct 
 contains the URI and count, including zero, when both capture settings are explicit.
 `bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.
-Matches are `{uri, title}` in path order. The default and maximum limit is 500.
+Matches are `{uri, title}` in path order, with `linkTarget` when a wikilink needs a path to disambiguate the title. The default and maximum limit is 500.
 Zero selects the default. Each facet is `{field, values: [{value, count}]}` and
 counts only the returned matches. The field names are query terms such as `tag`,
 `has` and `broken-links`. Link issue counts use the full graph. An invalid

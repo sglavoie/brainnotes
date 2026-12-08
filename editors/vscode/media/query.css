@@ -1,0 +1,12 @@
+body { padding: 1rem; max-width: 54rem; }
+label { display: block; margin-bottom: .5rem; }
+form div { display: flex; gap: .5rem; }
+input, button { padding: .4rem .6rem; font: inherit; }
+input { min-width: 0; flex: 1; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+button { cursor: pointer; border: 0; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+button:hover { background: var(--vscode-button-hoverBackground); }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+#error { color: var(--vscode-errorForeground); }
+section { display: grid; }
+section button { text-align: left; background: transparent; color: var(--vscode-foreground); }
+section button:hover, section button:focus { background: var(--vscode-list-hoverBackground); }

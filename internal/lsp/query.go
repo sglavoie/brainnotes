@@ -17,8 +17,9 @@ type queryParams struct {
 }
 
 type queryMatch struct {
-	URI   string `json:"uri"`
-	Title string `json:"title"`
+	URI        string `json:"uri"`
+	Title      string `json:"title"`
+	LinkTarget string `json:"linkTarget,omitempty"`
 }
 
 type queryFacet struct {
@@ -78,7 +79,11 @@ func (s *snapshot) runQuery(ctx context.Context, p queryParams) (queryResult, er
 	}
 	out := queryResult{Valid: true, Matches: make([]queryMatch, 0, len(matches)), Facets: queryFacets(counts)}
 	for _, n := range matches {
-		out.Matches = append(out.Matches, queryMatch{URI: pathToURI(n.Path), Title: n.Title()})
+		match := queryMatch{URI: pathToURI(n.Path), Title: n.Title()}
+		if target := s.linkTarget(n); target != match.Title {
+			match.LinkTarget = target
+		}
+		out.Matches = append(out.Matches, match)
 	}
 	return out, nil
 }

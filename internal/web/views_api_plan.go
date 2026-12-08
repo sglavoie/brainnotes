@@ -7,63 +7,32 @@ import (
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
-	"github.com/sglavoie/brainnotes/internal/vault"
+	"github.com/sglavoie/brainnotes/internal/savedviews"
 )
 
 // planViewsRequest pins the configuration the plan was built from, so the commit
 // can verify it is still the one on disk. It reads no snapshot: a saved view is
 // a config-only change and nothing about it is measured against the notes.
-func (s *Server) planViewsRequest(req viewMutationRequest) (*config.Config, *viewsPlan, ConfigStatus, configPin, error) {
-	cfg, status, pin := s.pinnedConfig()
-	plan, err := planViewsMutation(cfg, s.configState.sourcePath, s.vault.Root, req)
-	if err != nil {
-		return cfg, nil, status, pin, err
-	}
-	return cfg, plan, status, pin, nil
+func (s *Server) planViewsRequest(req viewMutationRequest) (*config.Config, *viewsPlan, ConfigStatus, error) {
+	cfg, status := s.configState.publication()
+	plan, err := planViewsMutation(cfg, req)
+	return cfg, plan, status, err
 }
 
-// planViewsMutation patches the [[views]] section in memory and re-decodes the
-// result, so the projected list is the one the loader would accept rather than
-// the one the patcher happened to emit.
-func planViewsMutation(cfg *config.Config, configPath, root string, req viewMutationRequest) (*viewsPlan, error) {
-	plan := &viewsPlan{Op: req.Op, Name: req.Name, NewName: req.NewName, Views: cfg.Views}
-
-	patch, created, err := viewPatchForRequest(cfg, root, req)
+func planViewsMutation(cfg *config.Config, req viewMutationRequest) (*viewsPlan, error) {
+	patch, created, err := viewPatchForRequest(cfg, req)
 	if err != nil {
 		return nil, err
 	}
-	plan.Created = created
-
-	sources, localPin, err := planConfigSources(root)
+	sources, err := config.ReadSources(cfg.Vault)
+	if err != nil {
+		return nil, noteops.WrapError(noteops.CodeInternal, "config: read the vault configuration", err)
+	}
+	plan, err := savedviews.Prepare(cfg, sources, patch)
 	if err != nil {
 		return nil, err
 	}
-	result, err := config.PatchViews(sources.Portable, []config.ViewPatch{patch})
-	if err != nil {
-		return nil, noteops.WrapError(noteops.CodeInvalidRequest, err.Error(), err)
-	}
-	if !result.Changed {
-		return plan, nil
-	}
-
-	// Decoded as the layered pair: [[views]] is portable, but the projection is
-	// taken from a whole loaded configuration and the overlay is part of what
-	// the loader accepts.
-	patched := config.Sources{Portable: result.Patched, Local: sources.Local}
-	loaded, err := config.DecodeSources(cfg.Vault, cfg.VaultOrigin, patched)
-	if err != nil {
-		return nil, noteops.WrapError(noteops.CodeInvalidRequest, "views: patched "+config.FileName+" is invalid", err)
-	}
-	plan.Views = loaded.Views
-	plan.Config = &propertyConfigPlan{
-		AbsPath:    configPath,
-		SourceHash: vault.HashBytes(sources.Portable),
-		Data:       result.Patched,
-		Diff:       result.Diff,
-		Properties: loaded.Frontmatter.Properties,
-		Local:      localPin,
-	}
-	return plan, nil
+	return &viewsPlan{Plan: plan, Op: req.Op, Name: req.Name, NewName: req.NewName, Created: created}, nil
 }
 
 // viewPatchForRequest turns one request into the patch it asks for, and reports
@@ -73,16 +42,13 @@ func planViewsMutation(cfg *config.Config, configPath, root string, req viewMuta
 // patched: the patcher would report no change for either, and "nothing
 // happened" read back as a success is the wrong answer to a request naming a
 // view that does not exist.
-func viewPatchForRequest(cfg *config.Config, root string, req viewMutationRequest) (config.ViewPatch, bool, error) {
+func viewPatchForRequest(cfg *config.Config, req viewMutationRequest) (config.ViewPatch, bool, error) {
 	_, exists := cfg.View(req.Name)
 	patch := config.ViewPatch{Name: req.Name}
 	switch req.Op {
 	case viewOpUpsert:
 		patch.Op = config.PatchUpsert
 		patch.View = req.View.savedView(req.Name)
-		if err := checkViewResolves(patch.View, cfg, root); err != nil {
-			return config.ViewPatch{}, false, err
-		}
 		return patch, !exists, nil
 	case viewOpRename:
 		if !exists {
@@ -99,18 +65,6 @@ func viewPatchForRequest(cfg *config.Config, root string, req viewMutationReques
 	return patch, false, nil
 }
 
-// checkViewResolves refuses to save a view that would land disabled. config
-// validates a saved view's shape only — it is the bottom of the layering and
-// cannot compile a query — so this is the one place the API can tell the user
-// their expression is broken while they can still fix it.
-func checkViewResolves(saved config.SavedView, cfg *config.Config, root string) error {
-	resolved := queryexpr.ResolveView(saved, queryexpr.Env{Root: root, Frontmatter: &cfg.Frontmatter})
-	if resolved.Err == nil {
-		return nil
-	}
-	return noteops.WrapError(noteops.CodeInvalidRequest, "views: "+resolved.Err.Error(), resolved.Err)
-}
-
 func viewsResponseForPlan(s *Server, cfg *config.Config, plan *viewsPlan, views []config.SavedView, status ConfigStatus) viewsResponse {
 	response := viewsResponse{
 		OK:         true,
@@ -120,11 +74,8 @@ func viewsResponseForPlan(s *Server, cfg *config.Config, plan *viewsPlan, views 
 		NewName:    plan.NewName,
 		Views:      s.viewSummaries(cfg, views),
 		Created:    plan.Created,
-		ConfigDiff: []propertyConfigDiffLine{},
+		ConfigDiff: propertyConfigDiffLines(plan.Diff),
 		Config:     status,
-	}
-	if plan.Config != nil {
-		response.ConfigDiff = propertyConfigDiffLines(plan.Config.Diff)
 	}
 	return response
 }

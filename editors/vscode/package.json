@@ -274,6 +274,41 @@
         "command": "brainnotes.vault.tab.History.selected",
         "title": "History (selected)",
         "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Query",
+        "title": "Query",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Query.selected",
+        "title": "Query (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.editQuery",
+        "title": "Edit Query…",
+        "category": "Brain Notes",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "brainnotes.copyQueryLinks",
+        "title": "Copy as Links",
+        "category": "Brain Notes",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "brainnotes.insertQueryBlock",
+        "title": "Insert as Query Block",
+        "category": "Brain Notes",
+        "icon": "$(insert)"
+      },
+      {
+        "command": "brainnotes.saveQueryView",
+        "title": "Save as View…",
+        "category": "Brain Notes",
+        "icon": "$(save)",
+        "enablement": "brainnotes.vaultWritable"
       }
     ],
     "viewsContainers": {
@@ -417,6 +452,36 @@
           "command": "brainnotes.vault.tab.History.selected",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == History",
           "group": "navigation@5"
+        },
+        {
+          "command": "brainnotes.vault.tab.Query",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Query",
+          "group": "navigation@6"
+        },
+        {
+          "command": "brainnotes.vault.tab.Query.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "navigation@6"
+        },
+        {
+          "command": "brainnotes.editQuery",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "navigation@7"
+        },
+        {
+          "command": "brainnotes.copyQueryLinks",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.insertQueryBlock",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.saveQueryView",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
         }
       ],
       "view/item/context": [
@@ -449,6 +514,26 @@
           "command": "brainnotes.undoEntry",
           "when": "view == brainnotes.vault && viewItem == historyEntry",
           "group": "inline"
+        },
+        {
+          "command": "brainnotes.editQuery",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.copyQueryLinks",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.insertQueryBlock",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.saveQueryView",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
         }
       ],
       "commandPalette": [
@@ -622,6 +707,14 @@
         },
         {
           "command": "brainnotes.vault.tab.History.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Query",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Query.selected",
           "when": "false"
         }
       ],

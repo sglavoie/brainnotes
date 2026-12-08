@@ -9,6 +9,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/journal"
+	"github.com/sglavoie/brainnotes/internal/noteops"
 )
 
 // scriptBn answers each bn subcommand from a table and records the calls.
@@ -326,4 +330,57 @@ func TestMarkdownLinkAtFindsAdjacentLinksAndSkipsImages(t *testing.T) {
 			t.Fatalf("at %d: %+v %v, want %q %v", tc.offset, l, ok, tc.want, tc.ok)
 		}
 	}
+}
+
+func TestSaveViewRefusals(t *testing.T) {
+	c := newTestClient(t, nil)
+	save := func(a saveViewArgs) *rpcError {
+		return c.execute(&command{Command: commandSaveView, Arguments: []any{a}})
+	}
+	if err := save(saveViewArgs{Name: "Review", Expr: "tag:alpha or tag:beta"}); err != nil {
+		t.Fatal(err)
+	}
+	var receipt string
+	for _, tc := range []struct{ name, expr, code string }{
+		{"Review", "tag:beta", "duplicateView"},
+		{"Invalid", "tag:alpha or", string(noteops.CodeInvalidRequest)},
+	} {
+		before, entries := c.vault.Read(t, config.FileName), viewHistory(t, c)
+		err := save(saveViewArgs{Name: tc.name, Expr: tc.expr})
+		if err == nil || err.Data == nil || err.Data.Code != tc.code {
+			t.Fatalf("save %q: got %v, want %s", tc.expr, err, tc.code)
+		}
+		if after := c.vault.Read(t, config.FileName); after != before || !reflect.DeepEqual(entries, viewHistory(t, c)) {
+			t.Fatalf("refusing %q changed the configuration or journal", tc.expr)
+		}
+		if tc.code == "duplicateView" {
+			receipt = err.Data.Receipt
+		}
+	}
+	checkConfirmedView(t, c, receipt)
+}
+
+func checkConfirmedView(t *testing.T, c *testClient, receipt string) {
+	t.Helper()
+	save := func(a saveViewArgs) *rpcError {
+		return c.execute(&command{Command: commandSaveView, Arguments: []any{a}})
+	}
+	if err := save(saveViewArgs{Name: "Review", Expr: "tag:beta", Replace: true, Receipt: receipt}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.vault.Read(t, config.FileName), `query = "tag:beta"`) {
+		t.Fatal("replacement was not written")
+	}
+	if err := save(saveViewArgs{Name: "Review", Expr: "tag:beta", Replace: true, Receipt: receipt}); err == nil || err.Data.Code != "conflict" {
+		t.Fatalf("replayed confirmation: %v", err)
+	}
+}
+
+func viewHistory(t *testing.T, c *testClient) []journal.Entry {
+	t.Helper()
+	entries, warnings, err := journal.ListEntries(noteops.JournalRoot(c.vault.Root))
+	if err != nil || len(warnings) > 0 || len(entries) == 0 {
+		t.Fatalf("journal: %v, %v, %v", entries, warnings, err)
+	}
+	return entries
 }

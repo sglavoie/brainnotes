@@ -89,6 +89,7 @@ func commitFiles(h *harness, files map[string]string) {
 func lspEditorMutations() []mutation {
 	alphaLink := map[string]any{"start": map[string]any{"line": 5, "character": 16}, "end": map[string]any{"line": 5, "character": 32}}
 	return []mutation{
+		saveViewMutation(),
 		{
 			name: "lsp/file-under-hub",
 			apply: func(t *testing.T, h *harness, _ any) error {
@@ -415,5 +416,15 @@ func lspResponseError(t *testing.T, stream, method string) error {
 			code = noteops.ErrorCode(msg.Error.Data.Code)
 		}
 		return &noteops.Error{Code: code, Message: msg.Error.Message}
+	}
+}
+
+func saveViewMutation() mutation {
+	return mutation{
+		name: "lsp/save-view",
+		apply: func(t *testing.T, h *harness, _ any) error {
+			return lspCommand(t, h, "bn.saveView", map[string]any{"name": "Review", "expr": "tag:alpha or tag:beta"})
+		},
+		touches: []string{"brainnotes.toml"}, journaled: true, overHTTP: true,
 	}
 }

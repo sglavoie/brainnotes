@@ -51,7 +51,9 @@ type rpcError struct {
 type rpcErrorData struct {
 	Code string `json:"code"`
 	// URIs names, for codeUnsaved, the open documents to save before a retry.
-	URIs []string `json:"uris,omitempty"`
+	URIs    []string `json:"uris,omitempty"`
+	Receipt string   `json:"receipt,omitempty"`
+	Diff    string   `json:"diff,omitempty"`
 }
 
 func (e *rpcError) Error() string { return e.Message }

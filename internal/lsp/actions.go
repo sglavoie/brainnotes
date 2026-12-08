@@ -163,6 +163,7 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandLinkMention:     s.runLinkMention,
 		commandCockpit:         s.runCockpitTask,
 		commandUndo:            s.runUndo,
+		commandSaveView:        s.runSaveView,
 		commandCapture:         s.runCapture,
 		commandMoveNote:        s.runMoveNote,
 		commandAddToThread:     s.runAddToThread,

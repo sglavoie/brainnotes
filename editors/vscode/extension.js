@@ -11,6 +11,7 @@
 "use strict";
 
 const fs = require("fs");
+const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
@@ -904,6 +905,7 @@ async function refreshStatus() {
   }
   try {
     const status = await client.sendRequest("bn/status", {});
+    await vscode.commands.executeCommand("setContext", "brainnotes.vaultWritable", status.writable);
     const icon = !status.writable ? "$(lock)" : status.checkpoint ? "$(debug-pause)" : status.sync.needsPerson ? "$(warning)" : "$(notebook)";
     statusItem.text = `${icon} bn`;
     statusItem.tooltip = [status.summary, ...status.sync.problems || []].join("\n");
@@ -1283,6 +1285,109 @@ function registerTabbedView(context, id, tabs) {
   return vscode.commands.executeCommand("setContext", key, active);
 }
 
+function registerQueryView(context, savedViews) {
+  const historyKey = "brainnotes.recentQueries";
+  const recents = () => context.workspaceState.get(historyKey, []);
+  let base = recents()[0] || "";
+  let facets = [];
+  let panel;
+  const request = (method, params) => client.sendRequest(method, params);
+  const expression = () => facets.length ? [base && `(${base})`, ...facets].filter(Boolean).join(" and ") : base;
+
+  function bucket(field, value, count) {
+    const atom = /^[a-z0-9_]+$/i.test(value) && !/^(and|or|not)$/i.test(value)
+      ? value : `"${value.replace(/["\\]/g, "\\$&")}"`;
+    const term = `${field}:${atom}`;
+    const selected = facets.includes(term);
+    const item = messageItem(value);
+    item.description = `(${count})`;
+    item.tooltip = `${selected ? "Remove" : "Add"} ${term}`;
+    if (selected) item.iconPath = new vscode.ThemeIcon("check");
+    item.command = { command: "brainnotes.toggleQueryFacet", title: item.tooltip, arguments: [term] };
+    return item;
+  }
+
+  const view = new NoteView(async () => {
+    const expr = expression();
+    const first = messageItem(expr || "Edit Query…");
+    first.contextValue = "queryExpression";
+    first.command = { command: "brainnotes.editQuery", title: "Edit Query…" };
+    const { matches, facets: fields, error } = await request("bn/query", { expr });
+    if (error) return [first, messageItem(error.message)];
+    const groups = fields.filter((field) => field.values.length).map(({ field, values }) => {
+      const item = groupItem(field, "", values.map(({ value, count }) => bucket(field, value, count)));
+      item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+      return item;
+    });
+    return [first, groupItem("Facets", "", groups), groupItem("Results", String(matches.length),
+      matches.map((n) => noteItem(n, undefined, "queryResult")), "queryResults")];
+  });
+
+  const commands = {
+    editQuery() {
+      if (panel) return panel.reveal();
+      panel = openQueryEditor(context, expression(), recents(), request, async (expr) => {
+        if (expr.trim()) await context.workspaceState.update(historyKey, [expr, ...recents().filter((q) => q !== expr)].slice(0, 10));
+        base = expr;
+        facets = [];
+        view.refresh();
+      });
+      panel.onDidDispose(() => { panel = undefined; });
+    },
+    toggleQueryFacet(term) {
+      facets = facets.includes(term) ? facets.filter((t) => t !== term) : [...facets, term];
+      view.refresh();
+    },
+    async copyQueryLinks() {
+      const result = await request("bn/query", { expr: expression() });
+      if (!result.valid) throw new Error(result.error.message);
+      await vscode.env.clipboard.writeText(result.matches.map((n) => `[[${n.linkTarget || n.title}]]`).join("\n"));
+    },
+    async insertQueryBlock() {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor || editor.document.languageId !== "markdown") throw new Error("Open a Markdown editor to insert the query block.");
+      const expr = expression();
+      if (!expr.trim()) throw new Error("Enter a query first.");
+      const pos = editor.selection.active;
+      const line = editor.document.lineAt(pos.line);
+      const before = pos.character ? "\n" : "";
+      const after = pos.character < line.text.length || pos.line === editor.document.lineCount - 1 ? "\n" : "";
+      // At the beginning of a block these field names introduce block options.
+      const body = /^\s*(sort|limit|title|view)\s*:/i.test(expr) ? `(${expr})` : expr;
+      const block = before + "```bn-query\n" + body + "\n```" + after;
+      if (!await editor.edit((edit) => edit.insert(pos, block))) throw new Error("The editor could not insert the block.");
+    },
+    async saveQueryView() {
+      const expr = expression();
+      if (!expr.trim()) throw new Error("Enter a query first.");
+      const name = await vscode.window.showInputBox({ prompt: "Save query as view", placeHolder: "View name" });
+      if (!name?.trim()) return;
+      const save = (arg) => withSaveRetry(() => request("workspace/executeCommand", { command: "bn.saveView", arguments: [arg] }));
+      try {
+        await save({ name, expr });
+      } catch (err) {
+        if (err.data?.code !== "duplicateView") throw err;
+        const choice = await vscode.window.showWarningMessage(`Replace saved view “${name}”?`,
+          { modal: true, detail: err.data.diff }, "Replace");
+        if (choice !== "Replace") return;
+        await save({ name, expr, replace: true, receipt: err.data.receipt });
+      }
+      savedViews.refresh();
+      refreshStatus();
+    },
+  };
+  for (const [name, fn] of Object.entries(commands)) {
+    context.subscriptions.push(vscode.commands.registerCommand(`brainnotes.${name}`, async (...args) => {
+      try {
+        await fn(...args);
+      } catch (err) {
+        vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+      }
+    }));
+  }
+  return view;
+}
+
 function registerViews(context) {
   const today = new NoteView(loadToday);
   const related = new NoteView(loadRelated);
@@ -1290,12 +1395,13 @@ function registerViews(context) {
   const brief = new NoteView(loadBrief);
   const mentions = new NoteView(loadMentions);
   const savedViews = new SavedViewsView();
+  const query = registerQueryView(context, savedViews);
   const home = new NoteView(loadHome);
   const pinned = new NoteView(loadPinned);
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
   const history = new NoteView(loadHistory);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today, query);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1318,7 +1424,7 @@ function registerViews(context) {
   return Promise.all([
     registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home }),
     registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
-    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history }),
+    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history, Query: query }),
   ]);
 }
 
@@ -1396,7 +1502,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today, Query.
   return { client: () => client, views, extendMarkdownIt };
 }
 
