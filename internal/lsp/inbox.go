@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"time"
@@ -190,11 +191,12 @@ func (s *Server) runInboxApply(ctx context.Context, args []json.RawMessage) (any
 	return map[string]string{"uri": uri}, nil
 }
 
-// replanInbox checks the recorded files before replanning, so a destination
-// that appeared or a target that vanished is a stale preview rather than the
-// planner's own refusal, then requires the new plan to match the receipt.
+// replanInbox checks the pinned configuration layers and the recorded files
+// before replanning, so a broken configuration, a destination that appeared or
+// a target that vanished is a stale preview rather than the planner's own
+// refusal, then requires the new plan to match the receipt.
 func (s *Server) replanInbox(record inboxReceipt) (*noteops.CaptureSplitPlan, error) {
-	if err := propworkbench.CheckFiles(record.files); err != nil {
+	if err := propworkbench.CheckFiles(append(pinFileStates(record.pin), record.files...)); err != nil {
 		return nil, err
 	}
 	plan, pin, err := s.planInbox(record.request)
@@ -207,4 +209,14 @@ func (s *Server) replanInbox(record inboxReceipt) (*noteops.CaptureSplitPlan, er
 		return nil, noteops.Errorf(noteops.CodePreviewStale, "capture: the vault changed since the preview")
 	}
 	return plan, nil
+}
+
+// pinFileStates states each pinned configuration layer as a file digest; an
+// absent layer digests to "" like a missing file.
+func pinFileStates(pin propworkbench.ConfigPin) []propworkbench.FileState {
+	var states []propworkbench.FileState
+	for _, layer := range pin.Layers() {
+		states = append(states, propworkbench.FileState{RelPath: filepath.Base(layer.Path), AbsPath: layer.Path, Digest: layer.Hash})
+	}
+	return states
 }

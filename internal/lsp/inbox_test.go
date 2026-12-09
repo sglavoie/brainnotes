@@ -211,6 +211,27 @@ func TestInboxStaleAndConflicts(t *testing.T) {
 	}
 }
 
+// A configuration broken after the preview is stale too, not a config error,
+// and leaves both files and the journal as they were.
+func TestInboxApplyStaleConfigBeforeReplan(t *testing.T) {
+	c := newInboxClient(t, "", map[string]string{"Inbox.md": testInbox})
+	entry := listInbox(t, c).Entries[1]
+	p, _ := previewInbox(t, c, map[string]any{"mode": "promote", "fingerprint": entry.Fingerprint, "title": "Fresh"})
+	c.vault.Write(t, config.FileName, c.vault.Read(t, config.FileName)+"[broken\n")
+	_, err := applyInbox(c, p.Receipt)
+	wantCode(t, err, string(noteops.CodePreviewStale))
+	if c.vault.Read(t, "Inbox.md") != testInbox {
+		t.Fatal("a refused apply wrote the inbox")
+	}
+	if _, err := os.Stat(filepath.Join(c.vault.Root, "Fresh.md")); !os.IsNotExist(err) {
+		t.Fatalf("a refused apply created the note: %v", err)
+	}
+	entries, _, jerr := journal.ListEntries(noteops.JournalRoot(c.vault.Root))
+	if jerr != nil || len(entries) != 0 {
+		t.Fatalf("journal = %+v, %v", entries, jerr)
+	}
+}
+
 func TestInboxDirtyKeepsReceipt(t *testing.T) {
 	for _, saveChange := range []bool{false, true} {
 		c := newInboxClient(t, "", map[string]string{"Inbox.md": testInbox})
