@@ -120,7 +120,17 @@ func (s *Server) handleInboxPreview(_ context.Context, params json.RawMessage) (
 		return nil, writeFailure(err)
 	}
 	receipt, err := s.inboxReceipts.Issue(commandInboxApply, inboxReceipt{request: req, files: inboxFileStates(plan), pin: pin})
-	return inboxPreview{Notes: plan.Previews(), Receipt: receipt.ID}, err
+	return inboxPreview{Notes: inboxPreviewNotes(plan), Receipt: receipt.ID}, err
+}
+
+// inboxPreviewNotes lists the plan's previews with any heading the append
+// creates placed before the capture it heads.
+func inboxPreviewNotes(plan *noteops.CaptureSplitPlan) []noteops.NotePreview {
+	notes := plan.Previews()
+	if h := plan.Target.NewHeading; h != nil {
+		notes[1].Changes = append([]noteops.PreviewChange{*h}, notes[1].Changes...)
+	}
+	return notes
 }
 
 // planInbox plans the split against the configuration on disk and returns the

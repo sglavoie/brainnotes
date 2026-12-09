@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,6 +168,49 @@ func TestInboxAppendUnderNewHeading(t *testing.T) {
 	undoLatest(t, c, "bn lsp capture-append")
 	if c.vault.Read(t, "Inbox.md") != testInbox || c.vault.Read(t, "Notes/Gamma.md") != gamma {
 		t.Fatal("undo did not restore both files")
+	}
+}
+
+// TestInboxAppendPreviewShowsNewHeading checks that the append preview lists a
+// heading the apply creates, on the lines the apply writes, and does not claim
+// one that already exists.
+func TestInboxAppendPreviewShowsNewHeading(t *testing.T) {
+	const prefix = "---\ntitle: Target\n---\n"
+	c := newInboxClient(t, "", map[string]string{"Inbox.md": testInbox, "Target.md": prefix + "intro\n\n## Ideas\n- old\n"})
+	bodyLine := func(n int) string {
+		return strings.Split(strings.TrimPrefix(c.vault.Read(t, "Target.md"), prefix), "\n")[n-1]
+	}
+	appendUnder := func(heading string) []noteops.PreviewChange {
+		t.Helper()
+		entry := listInbox(t, c).Entries[0]
+		p, err := previewInbox(t, c, map[string]any{"mode": "append", "fingerprint": entry.Fingerprint,
+			"target": c.uri("Target.md"), "targetHeading": heading})
+		if err != nil || len(p.Notes) != 2 {
+			t.Fatalf("preview = %+v, %v", p, err)
+		}
+		if _, err := applyInbox(c, p.Receipt); err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		return p.Notes[1].Changes
+	}
+
+	// Target.md body: intro, blank, ## Ideas, - old, blank, then the new heading.
+	wantLater := []noteops.PreviewChange{
+		{Kind: noteops.PreviewBody, Line: 6, Old: noteops.AbsentText(), New: noteops.PresentText("## Later")},
+		{Kind: noteops.PreviewBody, Line: 7, Old: noteops.AbsentText(), New: noteops.PresentText("- 2026-12-01 08:00 First idea\n  more detail")},
+	}
+	if got := appendUnder("## Later"); !slices.Equal(got, wantLater) {
+		t.Fatalf("new heading changes = %+v", got)
+	}
+	if bodyLine(6) != "## Later" || bodyLine(7) != "- 2026-12-01 08:00 First idea" {
+		t.Fatalf("target:\n%s", c.vault.Read(t, "Target.md"))
+	}
+
+	wantIdeas := []noteops.PreviewChange{
+		{Kind: noteops.PreviewBody, Line: 5, Old: noteops.AbsentText(), New: noteops.PresentText("- Second")},
+	}
+	if got := appendUnder("## Ideas"); !slices.Equal(got, wantIdeas) || bodyLine(5) != "- Second" {
+		t.Fatalf("existing heading changes = %+v in:\n%s", got, c.vault.Read(t, "Target.md"))
 	}
 }
 

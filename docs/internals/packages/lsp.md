@@ -278,9 +278,10 @@ both non-empty, defaults included (the web's rule, not Today's explicit-keys rul
 `bn/inboxPreview {mode, fingerprint, title?, folder?, target?, targetHeading?}` plans a `promote`
 (new note from `title` in `folder`) or an `append` (onto the note URI `target`) with
 `noteops.PlanCapturePromote` / `PlanCaptureAppend`. It returns `{notes, receipt}`: the inbox and
-destination previews and a one-use receipt pinning both files and the configuration layers. A
-planning refusal (stale fingerprint, existing destination, missing target) carries the noteops code
-in `data.code`. Apply checks the pinned files before replanning, so a destination created or a target
+destination previews and a one-use receipt pinning both files and the configuration layers. When an
+append creates its missing `targetHeading`, the destination preview lists that heading line before
+the capture lines; the web preview omits it. A planning refusal (stale fingerprint, existing
+destination, missing target) carries the noteops code in `data.code`. Apply checks the pinned files before replanning, so a destination created or a target
 removed after the preview is `preview_stale`.
 `bn/replacePreview {key, from, to, uris? | expr?}` returns the CLI preview text, a
 `changed` flag and a one-use receipt binding the values and scope. Only omitting both scope

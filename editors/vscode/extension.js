@@ -1327,7 +1327,8 @@ async function inboxAppend(item) {
     return;
   }
   const target = vscode.Uri.parse(result.uri);
-  const bodyLine = result.preview.notes[1].changes.find((c) => c.kind === "body")?.line || 1;
+  // The capture is the last body change; a created heading precedes it.
+  const bodyLine = result.preview.notes[1].changes.filter((c) => c.kind === "body").pop()?.line || 1;
   const line = bodyOffset(await reloadedText(target)) + bodyLine - 1;
   const at = new vscode.Range(line, 0, line, 0);
   const editor = await vscode.window.showTextDocument(target, { selection: at, preview: false });

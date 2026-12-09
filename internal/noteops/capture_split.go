@@ -192,6 +192,9 @@ type CaptureSplitFile struct {
 	// Revision is the hash the plan was made against, empty for a new file.
 	Revision string
 	Preview  NotePreview
+	// NewHeading is the heading line an append creates, nil when none. It is
+	// kept out of Preview so the web response stays unchanged.
+	NewHeading *PreviewChange
 }
 
 // Previews returns the inbox preview then the target preview.
@@ -279,7 +282,8 @@ func PlanCaptureAppend(vaultRoot string, req CaptureSplitRequest, fmCfg *config.
 	if err != nil {
 		return nil, err
 	}
-	next, line, err := appendCaptureBlock(body, strings.TrimSpace(req.TargetHeading), plan.Entry.Lines)
+	heading := strings.TrimSpace(req.TargetHeading)
+	next, line, created, err := appendCaptureBlock(body, heading, plan.Entry.Lines)
 	if err != nil {
 		return nil, err
 	}
@@ -294,14 +298,17 @@ func PlanCaptureAppend(vaultRoot string, req CaptureSplitRequest, fmCfg *config.
 			{Kind: PreviewBody, Line: line, Old: AbsentText(), New: PresentText(strings.Join(plan.Entry.Lines, "\n"))},
 		}},
 	}
+	if created {
+		plan.Target.NewHeading = &PreviewChange{Kind: PreviewBody, Line: line - 1, Old: AbsentText(), New: PresentText(heading)}
+	}
 	return plan, nil
 }
 
 // appendCaptureBlock adds block to body: at the end, or at the end of the
 // section heading anchors (appended with the heading when absent). It returns
-// the new body and the 1-based line the block starts on. Existing lines are
-// never rewritten.
-func appendCaptureBlock(body, heading string, block []string) (string, int, error) {
+// the new body, the 1-based line the block starts on and whether the heading
+// was added on the line before it. Existing lines are never rewritten.
+func appendCaptureBlock(body, heading string, block []string) (string, int, bool, error) {
 	b := splitCaptureBody(body)
 	terminated := make([]string, len(block))
 	for i, line := range block {
@@ -310,7 +317,7 @@ func appendCaptureBlock(body, heading string, block []string) (string, int, erro
 	if heading != "" {
 		insert, found, err := captureSectionInsertPoint(b.lines, heading)
 		if err != nil {
-			return "", 0, err
+			return "", 0, false, err
 		}
 		if found {
 			next := make([]string, 0, len(b.lines)+len(block))
@@ -318,10 +325,11 @@ func appendCaptureBlock(body, heading string, block []string) (string, int, erro
 			next = append(next, terminated...)
 			next = append(next, b.lines[insert:]...)
 			b.lines = next
-			return b.render(), insert + 1, nil
+			return b.render(), insert + 1, false, nil
 		}
 	}
-	return appendCaptureAtEnd(b, heading, terminated)
+	next, line := appendCaptureAtEnd(b, heading, terminated)
+	return next, line, heading != "", nil
 }
 
 // captureSectionInsertPoint is the line index just past the last non-blank
@@ -344,7 +352,7 @@ func captureSectionInsertPoint(lines []string, heading string) (int, bool, error
 
 // appendCaptureAtEnd appends the block at the end of the body, under a new
 // heading when one is named.
-func appendCaptureAtEnd(b captureBody, heading string, terminated []string) (string, int, error) {
+func appendCaptureAtEnd(b captureBody, heading string, terminated []string) (string, int) {
 	next := append([]string(nil), b.lines...)
 	if len(next) > 0 && !captureLineIsBlank(next[len(next)-1]) && !captureTopLevelBullet.MatchString(next[len(next)-1]) {
 		next = append(next, b.terminate(""))
@@ -359,7 +367,7 @@ func appendCaptureAtEnd(b captureBody, heading string, terminated []string) (str
 	next = append(next, terminated...)
 	b.lines = next
 	b.trailingNewline = true
-	return b.render(), start, nil
+	return b.render(), start
 }
 
 // planInboxRemoval finds the entry by fingerprint in the current inbox and
