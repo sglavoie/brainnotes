@@ -179,16 +179,33 @@ func (s *Server) runInboxApply(ctx context.Context, args []json.RawMessage) (any
 	for _, layer := range record.pin.Layers() {
 		opts = append(opts, noteops.WithCaptureRequire(layer.Path, layer.Expectation()))
 	}
+	if inboxCommitHook != nil {
+		inboxCommitHook()
+	}
 	_, err = noteops.CommitCaptureSplit(s.ws.root(), plan, opts...)
 	s.afterWrite()
 	if err != nil {
-		return nil, writeFailure(err)
+		return nil, writeFailure(staleAtCommit(err))
 	}
 	uri := pathToURI(plan.Target.Path.AbsPath)
 	if plan.Operation == noteops.CapturePromoteOperation {
 		s.noteCreated(uri)
 	}
 	return map[string]string{"uri": uri}, nil
+}
+
+// inboxCommitHook runs between replanning and the commit, so a test can change
+// a pinned file inside that window.
+var inboxCommitHook func()
+
+// staleAtCommit reports a pinned revision mismatch found by the transaction as
+// a stale preview, the same answer replanInbox gives before it. Lock contention
+// and recovery failures keep their own codes.
+func staleAtCommit(err error) error {
+	if noteops.CodeOf(err) == noteops.CodeConflict && vault.IsTxnConflict(err) {
+		return noteops.WrapError(noteops.CodePreviewStale, "capture: the vault changed since the preview", err)
+	}
+	return err
 }
 
 // replanInbox checks the pinned configuration layers and the recorded files

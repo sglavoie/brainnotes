@@ -232,6 +232,33 @@ func TestInboxApplyStaleConfigBeforeReplan(t *testing.T) {
 	}
 }
 
+func TestInboxApplyStaleAtCommit(t *testing.T) {
+	for _, changed := range []string{"Inbox.md", config.FileName} {
+		t.Run(changed, func(t *testing.T) {
+			c := newInboxClient(t, "", map[string]string{"Inbox.md": testInbox})
+			entry := listInbox(t, c).Entries[1]
+			p, _ := previewInbox(t, c, map[string]any{"mode": "promote", "fingerprint": entry.Fingerprint, "title": "Fresh"})
+			want := c.vault.Read(t, changed) + "\n# late edit\n"
+			inboxCommitHook = func() { c.vault.Write(t, changed, want) }
+			t.Cleanup(func() { inboxCommitHook = nil })
+			_, err := applyInbox(c, p.Receipt)
+			wantCode(t, err, string(noteops.CodePreviewStale))
+			if c.vault.Read(t, changed) != want {
+				t.Fatal("the late edit was overwritten")
+			}
+			if changed != "Inbox.md" && c.vault.Read(t, "Inbox.md") != testInbox {
+				t.Fatal("a refused apply wrote the inbox")
+			}
+			if _, err := os.Stat(filepath.Join(c.vault.Root, "Fresh.md")); !os.IsNotExist(err) {
+				t.Fatalf("a refused apply created the note: %v", err)
+			}
+			if entries, _, jerr := journal.ListEntries(noteops.JournalRoot(c.vault.Root)); jerr != nil || len(entries) != 0 {
+				t.Fatalf("journal = %+v, %v", entries, jerr)
+			}
+		})
+	}
+}
+
 func TestInboxDirtyKeepsReceipt(t *testing.T) {
 	for _, saveChange := range []bool{false, true} {
 		c := newInboxClient(t, "", map[string]string{"Inbox.md": testInbox})
