@@ -12,9 +12,10 @@ request it names while that request runs. The user-facing description is in
 
 ## Snapshot
 
-Every read works from a `snapshot`: the notes `internal/index` loads from disk,
-with each open document replaced by the editor's unsaved text
-(`vault.NewNoteFromSource`), and the `query.Graph` built over that set. It is
+Navigation, completion, ad-hoc queries and the property catalog read a
+`snapshot`. It holds the notes `internal/index` loads from disk, overlays open
+documents with the editor's unsaved text (`vault.NewNoteFromSource`), and
+builds a `query.Graph` over that set. It is
 rebuilt when an open document changes, after `didSave` or
 `didChangeWatchedFiles`, after any write the server makes, and at most every
 `snapshotTTL` (2 s) otherwise, so a write the editor cannot see still shows up.
