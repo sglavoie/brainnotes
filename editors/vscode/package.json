@@ -2,7 +2,7 @@
   "name": "brainnotes",
   "displayName": "Brain Notes",
   "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, pasted attachments, Home, triage (unfiled and Daily Fixes), library (pinned and saved views), related notes, unlinked mentions, filing, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,

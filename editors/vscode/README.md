@@ -122,7 +122,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.6.0.vsix
+code --install-extension brainnotes-0.7.0.vsix
 ```
 
 ## Settings
