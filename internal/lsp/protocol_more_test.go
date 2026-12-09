@@ -1,15 +1,47 @@
 package lsp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/vaultfixture"
 )
+
+func TestMalformedInitializationOptions(t *testing.T) {
+	v := vaultfixture.New(t, vaultfixture.Options{})
+	cfg := mustConfig(t, v.Root)
+	for _, options := range []string{`[]`, `"unknown"`, `{"linkSuggestions":"false"}`} {
+		t.Run(options, func(t *testing.T) {
+			s, err := NewServer(Options{Config: cfg})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			s.out = &connWriter{w: &out}
+			params := fmt.Sprintf(`{
+				"initializationOptions": %s,
+				"capabilities": {"textDocument":{"diagnostic":{}}, "window":{"showDocument":{"support":true}}},
+				"workspaceFolders": [{"uri":"file:///outside-vault","name":"other"}]
+			}`, options)
+			if _, err := s.initialize(context.Background(), json.RawMessage(params)); err != nil {
+				t.Fatal(err)
+			}
+			if !s.pull.enabled || !s.client.showDocument || !s.linkSuggestions {
+				t.Errorf("pull=%v, showDocument=%v, linkSuggestions=%v; want all enabled", s.pull.enabled, s.client.showDocument, s.linkSuggestions)
+			}
+			if !strings.Contains(out.String(), "outside it") {
+				t.Errorf("missing foreign-folder warning in %q", out.String())
+			}
+		})
+	}
+}
 
 func TestInboxCancelsQueuedAndRunningRequests(t *testing.T) {
 	b := newInbox()

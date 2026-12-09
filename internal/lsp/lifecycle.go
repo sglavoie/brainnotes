@@ -18,7 +18,10 @@ const (
 func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, error) {
 	s.initialized = true
 	if p, err := decode[initializeParams](params); err == nil {
-		s.applyEditorSettings(p.InitializationOptions)
+		var settings editorSettings
+		if json.Unmarshal(p.InitializationOptions, &settings) == nil {
+			s.applyEditorSettings(settings)
+		}
 		s.pull = p.pullMode()
 		s.client = p.clientSupport()
 		s.warnForeignFolders(s.client.folders)
