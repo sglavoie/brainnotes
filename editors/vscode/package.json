@@ -84,6 +84,11 @@
         "title": "Brain Notes: Capture to Inbox"
       },
       {
+        "command": "brainnotes.linkSelection",
+        "title": "Brain Notes: Link Selection to Note…",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
         "command": "brainnotes.moveNote",
         "title": "Brain Notes: Move Note to Folder…"
       },
@@ -157,6 +162,12 @@
         "title": "Fix…"
       },
       {
+        "command": "brainnotes.tickTask",
+        "title": "Mark Done",
+        "icon": "$(check)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
         "command": "brainnotes.inboxPromote",
         "title": "New Note…",
         "category": "Brain Notes",
@@ -201,6 +212,16 @@
       {
         "command": "brainnotes.today.tab.Home.selected",
         "title": "Home (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.today.tab.Tasks",
+        "title": "Tasks",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "brainnotes.today.tab.Tasks.selected",
+        "title": "Tasks (selected)",
         "icon": "$(circle-filled)"
       },
       {
@@ -434,6 +455,16 @@
           "group": "navigation@3"
         },
         {
+          "command": "brainnotes.today.tab.Tasks",
+          "when": "view == brainnotes.today && brainnotes.today.tab != Tasks",
+          "group": "navigation@4"
+        },
+        {
+          "command": "brainnotes.today.tab.Tasks.selected",
+          "when": "view == brainnotes.today && brainnotes.today.tab == Tasks",
+          "group": "navigation@4"
+        },
+        {
           "command": "brainnotes.note.tab.Backlinks",
           "when": "view == brainnotes.note && brainnotes.note.tab != Backlinks",
           "group": "navigation@1"
@@ -563,6 +594,11 @@
         {
           "command": "brainnotes.fixTask",
           "when": "view == brainnotes.vault && viewItem == fixTask",
+          "group": "inline"
+        },
+        {
+          "command": "brainnotes.tickTask",
+          "when": "view == brainnotes.today && viewItem == openTask",
           "group": "inline"
         },
         {
@@ -722,6 +758,10 @@
           "when": "false"
         },
         {
+          "command": "brainnotes.tickTask",
+          "when": "false"
+        },
+        {
           "command": "brainnotes.showGraph",
           "when": "editorLangId == markdown"
         },
@@ -747,6 +787,14 @@
         },
         {
           "command": "brainnotes.today.tab.Home.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Tasks",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.today.tab.Tasks.selected",
           "when": "false"
         },
         {
@@ -848,6 +896,10 @@
         {
           "command": "brainnotes.replaceSelectedValue",
           "when": "false"
+        },
+        {
+          "command": "brainnotes.linkSelection",
+          "when": "editorHasSelection && editorLangId == markdown"
         }
       ],
       "editor/context": [
@@ -863,6 +915,11 @@
         },
         {
           "command": "brainnotes.captureSelection",
+          "when": "editorHasSelection && editorLangId == markdown",
+          "group": "1_modification"
+        },
+        {
+          "command": "brainnotes.linkSelection",
           "when": "editorHasSelection && editorLangId == markdown",
           "group": "1_modification"
         }

@@ -332,6 +332,38 @@ async function captureSelection() {
   }
 }
 
+// linkSelection turns the selected text into a link to a picked note,
+// through the same journaled writer as linking an unlinked mention.
+async function linkSelection() {
+  const editor = vscode.window.activeTextEditor;
+  const text = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
+  if (!text || text.includes("\n")) {
+    vscode.window.showInformationMessage("Brain Notes: select the text to link first, on one line.");
+    return;
+  }
+  const { matches } = await client.sendRequest("bn/query", { expr: "", all: true });
+  const self = editor.document.uri.toString();
+  const notes = matches.filter((n) => vscode.Uri.parse(n.uri).toString() !== self);
+  const shared = new Set(notes.map((n) => n.title).filter((t, i, all) => all.indexOf(t) !== i));
+  const needle = text.toLowerCase();
+  const rank = (n) => (n.title.toLowerCase() === needle ? 0 : n.title.toLowerCase().includes(needle) ? 1 : 2);
+  const pick = await vscode.window.showQuickPick(
+    notes.sort((a, b) => rank(a) - rank(b)).map((n) => ({ label: n.title, description: n.relPath, note: n })),
+    { placeHolder: `Link “${text}” to which note?`, matchOnDescription: true },
+  );
+  if (!pick) {
+    return;
+  }
+  // A shared title is named by its vault path, as [[ completion does.
+  const target = shared.has(pick.note.title) ? pick.note.relPath.replace(/\.md$/i, "") : pick.note.title;
+  const link = target === text ? `[[${target}]]` : `[[${target}|${text}]]`;
+  const s = editor.selection;
+  await runCommand("bn.linkMention", {
+    uri: editor.document.uri.toString(), text, link,
+    range: { start: { line: s.start.line, character: s.start.character }, end: { line: s.end.line, character: s.end.character } },
+  });
+}
+
 async function moveNote() {
   const uri = activeNoteUri();
   if (!uri) {
@@ -1162,6 +1194,34 @@ async function fixTask(item) {
   }
 }
 
+// loadTasks lists every unchecked task in the vault, grouped by note.
+async function loadTasks() {
+  const notes = await client.sendRequest("bn/tasks", {});
+  return notes.map((note, i) => collapsedAfterFirst(i, groupItem(note.title, String(note.tasks.length), note.tasks.map((task) => {
+    const item = new vscode.TreeItem(task.text || "(empty task)", vscode.TreeItemCollapsibleState.None);
+    item.description = `line ${task.line + 1}`;
+    item.tooltip = note.relPath;
+    item.contextValue = "openTask";
+    item.command = openAt(note.uri, { start: { line: task.line, character: 0 }, end: { line: task.line, character: 0 } });
+    item.taskArgs = { uri: note.uri, line: task.line, done: true };
+    return item;
+  }))));
+}
+
+// A vault can hold hundreds of open tasks; only the latest note starts open.
+function collapsedAfterFirst(i, item) {
+  if (i > 0) {
+    item.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+  }
+  return item;
+}
+
+async function tickTask(item) {
+  if (item?.taskArgs) {
+    await runCommand("bn.toggleTask", item.taskArgs);
+  }
+}
+
 // loadInbox lists the capture inbox's entries; New Note… and Append to Note…
 // act on them.
 async function loadInbox() {
@@ -1610,6 +1670,7 @@ function registerViews(context) {
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
   const inbox = new NoteView(loadInbox);
+  const tasks = new NoteView(loadTasks);
   const triage = new GroupsView([
     { label: "Inbox", provider: inbox },
     { label: "Unfiled", provider: unfiled },
@@ -1619,7 +1680,7 @@ function registerViews(context) {
     { label: "Pinned", provider: pinned },
     { label: "Saved views", provider: savedViews },
   ]);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox, tasks);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1640,7 +1701,7 @@ function registerViews(context) {
     }),
   );
   return Promise.all([
-    registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home }),
+    registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home, Tasks: tasks }),
     registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
     registerTabbedView(context, "brainnotes.vault", { Triage: triage, Library: library, Query: query, Properties: properties }),
   ]);
@@ -1689,6 +1750,7 @@ async function activate(context) {
     "brainnotes.showMentions": () => showTab("note", "Mentions"),
     "brainnotes.openMention": openMention,
     "brainnotes.captureSelection": captureSelection,
+    "brainnotes.linkSelection": linkSelection,
     "brainnotes.moveNote": moveNote,
     "brainnotes.collectIntoThread": collectIntoThread,
     "brainnotes.showContext": showContext,
@@ -1702,6 +1764,7 @@ async function activate(context) {
     "brainnotes.synthesize": synthesize,
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.fixTask": fixTask,
+    "brainnotes.tickTask": tickTask,
     "brainnotes.inboxPromote": inboxPromote,
     "brainnotes.inboxAppend": inboxAppend,
     "brainnotes.showGraph": showGraph,
@@ -1722,7 +1785,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties, Inbox.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties, Inbox, Tasks.
   return { client: () => client, views, extendMarkdownIt };
 }
 

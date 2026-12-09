@@ -256,6 +256,11 @@ times and file mtimes since local midnight, newest first, capped at 30 distinct 
 `openLoops` carries the WIP notes, configured flag and limit. The optional `inbox`
 contains the URI and count, including zero, when both capture settings are explicit.
 
+`bn/tasks` also reads only. It lists every note with unchecked tasks, each task's
+file line and the text after its checkbox, the note with the latest file mtime first.
+A task is a body line outside fenced code that `bn.toggleTask` would tick: `-`, `*`,
+`+` or numbered list items with `[ ]`. Open documents count with their unsaved text.
+
 `bn/properties` lists configured and observed keys with note counts, observed kinds and optional definitions.
 `bn/propertyDetail {key}` returns typed value buckets, their note counts and the notes in each bucket.
 `bn/propertyPreview {action, key, from?, to}` previews a typed value rename, a merge of two or more

@@ -155,6 +155,7 @@ selects, as `bn views` and `bn find --view` give them), `bn/status` (whether
 the vault takes writes, a checkpoint holding it, sync state) and
 `bn/relinkPreview` (the `bn relink --dry-run` of the whole vault),
 `bn/todayPanel` (the daily note, today's touched notes, WIP notes and configured inbox count),
+`bn/tasks` (every unchecked `- [ ]`, `* [ ]`, `+ [ ]` or numbered task in the vault, grouped by note, most recently modified first),
 `bn/query` (up to 500 matching notes with facet counts), `bn/queryCompletions`
 (field and value suggestions at a UTF-16 caret offset),
 `bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
@@ -223,7 +224,7 @@ The Brain Notes sidebar remembers the selected tab in each view for this workspa
 Use the title-bar buttons to switch tabs. A filled dot and the view description identify
 the active tab.
 
-- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Selecting the inbox count opens Vault → Triage. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries.
+- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Selecting the inbox count opens Vault → Triage. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries. Tasks lists every unchecked task in the vault by note, most recently modified note first (only that note starts expanded); select a task to open its line, or Mark Done to tick it (`bn.toggleTask`, journaled).
 - **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.
@@ -260,7 +261,9 @@ state in the status bar. Palette commands include New Note from Template…, Set
 Property…, Remove Property…, Extract Selection to Note…, Pin Note, Unpin
 Note, File Under Hub…, Undo a Change… (pick a journal entry, review its
 preview, confirm), Show Unlinked Mentions, Capture to Inbox, Move Note to
-Folder…, Move Note to Trash…, Collect Selection into Thread…, Show Context
+Folder…, Move Note to Trash…, Collect Selection into Thread…, Link Selection to
+Note… (pick a note; the selection becomes `[[Note|text]]`, or a vault path for a
+shared title, through `bn.linkMention`), Show Context
 Packet, Search Note Text…, Open Today's Note, Relink Broken Links… (review
 the dry run, confirm), Insert Attachment…, Synthesize a Note… (pick
 related sources, review the exact note, confirm) and Show Local Graph.

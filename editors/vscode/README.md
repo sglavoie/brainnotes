@@ -50,7 +50,10 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     it or create it from the daily template. Select the capture count to open Vault → Triage.
     Home still lists the inbox note. The tab refreshes on
     save, after a server write and on window focus. Brief shows the saved Daily Brief. Home lists the Home
-    note, the inbox, and the matches for each query block in Home.
+    note, the inbox, and the matches for each query block in Home. Tasks lists every unchecked
+    task (`- [ ]`, `* [ ]`, `+ [ ]`, `1. [ ]`) outside code, grouped by note, the most recently
+    modified note first (only that note starts expanded). Select a task to open its line;
+    **Mark Done** ticks it, journaled.
   - **Note** follows the active editor. Backlinks groups linking lines by note, Related
     offers Useful, Later and Dismiss, and Mentions opens unlinked mentions at their source.
     The backlink and related-note code lenses select their tabs. **Show Unlinked Mentions**
@@ -98,11 +101,13 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   and it is filed under `[attachments].dir` with its reference at the caret, saved with the note
   in one journaled change (`bn undo` takes back both). The extension makes this the default paste
   and drop for Markdown files; the paste widget still offers VS Code's own behaviour. A file
-  already in the vault keeps VS Code's link.
+  already in the vault keeps VS Code's link. Pasting a URL over selected text is VS Code's own
+  Markdown behaviour (`markdown.editor.pasteUrlAsFormattedLink.enabled`): it makes `[text](url)`.
 - **Status bar**: whether the vault takes writes, a checkpoint holding it, and sync state.
 - **Commands**: New Note from Template…, Set Property…, Extract Selection to Note…, Pin Note,
   File Under Hub…, Undo a Change… (pick an entry, review what it restores, confirm), Show
-  Unlinked Mentions, Capture to Inbox, Move Note to Folder…, Collect Selection into Thread…,
+  Unlinked Mentions, Capture to Inbox, Link Selection to Note… (pick a note; the selection
+  becomes `[[Note|text]]`, journaled), Move Note to Folder…, Collect Selection into Thread…,
   Show Context Packet, Search Note Text…, Open Today's Note, Unpin Note, Remove Property…,
   Move Note to Trash…, Relink Broken Links… (review the dry run, confirm), Insert Attachment…
   (filed under `[attachments].dir` and saved with the note), Synthesize a Note… (pick related

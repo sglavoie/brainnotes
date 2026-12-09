@@ -161,3 +161,31 @@ func TestUndoPreviewOnAnEmptyJournal(t *testing.T) {
 		t.Fatal("bn.undo without an entry ID ran")
 	}
 }
+
+// TestLinkSelectionArgs pins the links the editor's Link Selection to Note
+// sends through bn.linkMention: an alias on a title, and a vault path for a
+// title two notes share.
+func TestLinkSelectionArgs(t *testing.T) {
+	text := "Some selected words and dup here.\n"
+	c := newTestClientWith(t, clientOptions{config: testConfig, files: map[string]string{
+		"Note.md": text, "Target.md": "target\n", "A/Dup.md": "a\n", "B/Dup.md": "b\n",
+	}})
+	link := func(word, target string) *rpcError {
+		line, char := positionOf(t, text, word, 0)
+		r := Range{Start: Position{Line: line, Character: char}, End: Position{Line: line, Character: char + len(word)}}
+		return c.execute(&command{Command: commandLinkMention, Arguments: []any{linkMentionArgs{URI: c.uri("Note.md"), Range: r, Text: word, Link: target}}})
+	}
+	if err := link("dup", "[[Dup|dup]]"); err == nil {
+		t.Fatal("an ambiguous title was linked")
+	}
+	if err := link("dup", "[[A/Dup|dup]]"); err != nil {
+		t.Fatalf("path link: %v", err)
+	}
+	text = c.vault.Read(t, "Note.md")
+	if err := link("selected words", "[[Target|selected words]]"); err != nil {
+		t.Fatalf("alias link: %v", err)
+	}
+	if got := c.vault.Read(t, "Note.md"); got != "Some [[Target|selected words]] and [[A/Dup|dup]] here.\n" {
+		t.Fatalf("note = %q", got)
+	}
+}

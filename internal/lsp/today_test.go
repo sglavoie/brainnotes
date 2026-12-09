@@ -207,3 +207,24 @@ func TestTodayPanelTouched(t *testing.T) {
 		}
 	}
 }
+
+func TestTasksListsOpenTasksByNote(t *testing.T) {
+	c := newPanelClient(t, "", "[]", map[string]string{
+		"Old.md":  "- [ ] old task\n",
+		"New.md":  "---\ntags: [x]\n---\n# Plan\n- [ ] dash\n* [ ]   star  \n+ [x] done\n1. [ ] numbered\n```\n- [ ] in code\n```\n- [X] done too\n",
+		"None.md": "- [x] all done\n",
+	})
+	setPanelMtime(t, c, "Old.md", panelDay.Add(-time.Hour))
+	setPanelMtime(t, c, "New.md", panelDay)
+	var got []taskNote
+	if err := c.request("bn/tasks", nil, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].RelPath != "New.md" || got[1].RelPath != "Old.md" {
+		t.Fatalf("notes = %+v", got)
+	}
+	want := []openTask{{4, "dash"}, {5, "star"}, {7, "numbered"}}
+	if !reflect.DeepEqual(got[0].Tasks, want) {
+		t.Fatalf("tasks = %+v, want %+v", got[0].Tasks, want)
+	}
+}
