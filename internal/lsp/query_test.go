@@ -73,8 +73,11 @@ func TestQueryMatchLimit(t *testing.T) {
 		files[fmt.Sprintf("%03d.md", i)] = "---\ntags: [same]\n---\n"
 	}
 	c := newTestClientWith(t, clientOptions{files: files})
-	for _, tc := range []struct{ limit, want int }{{1, 1}, {0, 500}, {800, 500}} {
-		got := requestQuery(t, c, queryParams{Expr: "tag:same", Limit: tc.limit})
+	for _, tc := range []struct {
+		limit, want int
+		all         bool
+	}{{1, 1, false}, {0, 500, false}, {800, 500, false}, {0, 501, true}, {2, 2, true}} {
+		got := requestQuery(t, c, queryParams{Expr: "tag:same", Limit: tc.limit, All: tc.all})
 		tags := facetValues(got)["tag"]
 		if !got.Valid || len(got.Matches) != tc.want || !slices.Equal(tags, []query.FacetOption{{Value: "same", Count: tc.want}}) {
 			t.Fatalf("limit %d: %d matches, tags %v", tc.limit, len(got.Matches), tags)

@@ -291,10 +291,11 @@ Property, schema, bulk and replace receipts are one-use and belong to the issuin
 An unsaved-file refusal preserves the receipt for the save retry. If the retry detects a stale
 plan, request a new preview.
 
-`bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
+`bn/query {expr, limit?, all?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.
 Matches are `{uri, title, relPath}` in path order (`relPath` is vault-relative), with `linkTarget` when a wikilink needs a path to disambiguate the title. The default and maximum limit is 500.
-Zero selects the default. Each facet is `{field, values: [{value, count}]}` and
+Zero selects the default. `all: true` lifts that cap (a positive `limit` still applies),
+so the inbox append picker can offer every note. Each facet is `{field, values: [{value, count}]}` and
 counts only the returned matches. The field names are query terms such as `tag`,
 `has` and `broken-links`. Link issue counts use the full graph. An invalid
 expression returns `valid: false`, empty arrays and an error with the parser's

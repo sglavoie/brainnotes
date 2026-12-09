@@ -1307,7 +1307,7 @@ async function inboxAppend(item) {
   if (!entry) {
     return;
   }
-  const { matches } = await client.sendRequest("bn/query", { expr: "" });
+  const { matches } = await client.sendRequest("bn/query", { expr: "", all: true });
   const note = await vscode.window.showQuickPick(
     matches.filter((n) => n.uri !== item.inboxUri).map((n) => ({ label: n.title, description: n.relPath, note: n })),
     { placeHolder: "Append this capture to which note?", matchOnDescription: true },

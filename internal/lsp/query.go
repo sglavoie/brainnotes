@@ -14,6 +14,8 @@ const maxQueryMatches = 500
 type queryParams struct {
 	Expr  string `json:"expr"`
 	Limit int    `json:"limit"`
+	// All lifts the match cap for pickers that must offer every note.
+	All bool `json:"all"`
 }
 
 type queryMatch struct {
@@ -64,8 +66,11 @@ func (s *snapshot) runQuery(ctx context.Context, p queryParams) (queryResult, er
 		return invalidQuery(err)
 	}
 	plan.Limit = maxQueryMatches
-	if p.Limit > 0 {
-		plan.Limit = min(plan.Limit, p.Limit)
+	if p.All {
+		plan.Limit = 0
+	}
+	if p.Limit > 0 && (plan.Limit == 0 || p.Limit < plan.Limit) {
+		plan.Limit = p.Limit
 	}
 	if plan.NeedsFiling() {
 		env.Filing = s.filingIndex()
