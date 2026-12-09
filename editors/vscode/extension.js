@@ -1280,6 +1280,28 @@ function bodyOffset(text) {
   return end < 0 ? 0 : end + 1;
 }
 
+// reloadedText returns the saved text of uri once its open document shows it:
+// the heading pick opened the target, and a selection set before the reload
+// from disk would shift with the inserted lines.
+async function reloadedText(uri) {
+  const disk = fs.readFileSync(uri.fsPath, "utf8");
+  const doc = await vscode.workspace.openTextDocument(uri);
+  if (doc.getText() !== disk) {
+    await new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        sub.dispose();
+        resolve();
+      };
+      const timer = setTimeout(done, 3000);
+      const sub = vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.document === doc && doc.getText() === disk) done();
+      });
+    });
+  }
+  return disk;
+}
+
 async function inboxAppend(item) {
   const entry = item?.entry;
   if (!entry) {
@@ -1306,7 +1328,7 @@ async function inboxAppend(item) {
   }
   const target = vscode.Uri.parse(result.uri);
   const bodyLine = result.preview.notes[1].changes.find((c) => c.kind === "body")?.line || 1;
-  const line = bodyOffset(fs.readFileSync(target.fsPath, "utf8")) + bodyLine - 1;
+  const line = bodyOffset(await reloadedText(target)) + bodyLine - 1;
   const at = new vscode.Range(line, 0, line, 0);
   const editor = await vscode.window.showTextDocument(target, { selection: at, preview: false });
   editor.revealRange(at, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
