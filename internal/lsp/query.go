@@ -65,13 +65,7 @@ func (s *snapshot) runQuery(ctx context.Context, p queryParams) (queryResult, er
 	if err != nil {
 		return invalidQuery(err)
 	}
-	plan.Limit = maxQueryMatches
-	if p.All {
-		plan.Limit = 0
-	}
-	if p.Limit > 0 && (plan.Limit == 0 || p.Limit < plan.Limit) {
-		plan.Limit = p.Limit
-	}
+	plan.Limit = p.matchLimit()
 	if plan.NeedsFiling() {
 		env.Filing = s.filingIndex()
 	}
@@ -92,6 +86,17 @@ func (s *snapshot) runQuery(ctx context.Context, p queryParams) (queryResult, er
 		out.Matches = append(out.Matches, match)
 	}
 	return out, nil
+}
+
+// matchLimit returns the evaluator limit; 0 means unlimited.
+func (p queryParams) matchLimit() int {
+	if p.Limit > 0 && (p.All || p.Limit < maxQueryMatches) {
+		return p.Limit
+	}
+	if p.All {
+		return 0
+	}
+	return maxQueryMatches
 }
 
 func invalidQuery(err error) (queryResult, error) {
