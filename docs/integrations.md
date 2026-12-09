@@ -219,6 +219,10 @@ the active tab.
   copy their wikilinks, insert a query block at the Markdown caret, or save the query under Views.
   Inserting a block leaves the editor dirty. Saving a view journals the configuration change and
   asks for confirmation before replacing an existing name.
+  Right-click Query results or selected Markdown files in Explorer to assign a property, add or
+  remove a list element, unset a key, or replace a frontmatter value. The palette's **Replace
+  Property Value…** searches current results, a selected folder and its descendants, or the whole
+  vault. Preview each affected path and value before confirming. One undo restores the batch.
   Expand a Properties key and value to find its notes. Context actions rename keys or values,
   merge selected values, and edit or remove schema definitions. Each action previews the changes,
   offers the full read-only diff, and records the confirmed write in the journal.

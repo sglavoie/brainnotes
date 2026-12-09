@@ -23,7 +23,7 @@ func SetFrontmatter(vaultRoot, sourceRel string, mutations []FrontmatterMutation
 		return nil, err
 	}
 	defer j.Release()
-	changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires)
+	changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires, "")
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func UnsetFrontmatter(vaultRoot, sourceRel string, props []string, fm *config.Fr
 		return nil, err
 	}
 	defer j.Release()
-	changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires)
+	changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires, "")
 	if err != nil {
 		return nil, err
 	}
@@ -99,11 +99,11 @@ func resolveFrontmatterSource(vaultRoot, sourceRel string) (PathResolution, erro
 // write goes through an in-vault transaction, so it is rejected if the file
 // changed on disk since it was parsed.
 func ApplyFrontmatterMutations(vaultRoot, path string, mutations []FrontmatterMutation, fm *config.FrontmatterConfig, journaler captureJournal) (bool, error) {
-	return applyFrontmatterMutations(vaultRoot, path, mutations, fm, journaler, nil)
+	return applyFrontmatterMutations(vaultRoot, path, mutations, fm, journaler, nil, "")
 }
 
-func applyFrontmatterMutations(vaultRoot, path string, mutations []FrontmatterMutation, fm *config.FrontmatterConfig, journaler captureJournal, requires []fileRequirement) (bool, error) {
-	note, front, err := loadFrontmatterNote(path)
+func applyFrontmatterMutations(vaultRoot, path string, mutations []FrontmatterMutation, fm *config.FrontmatterConfig, journaler captureJournal, requires []fileRequirement, expectedHash string) (bool, error) {
+	note, front, err := loadFrontmatterRevision(path, expectedHash)
 	if err != nil {
 		return false, err
 	}
@@ -260,10 +260,10 @@ func applyFrontmatterListMutation(front *frontmatter.Map, key string, value any,
 
 // ApplyFrontmatterUnset removes keys from an already-resolved note path.
 func ApplyFrontmatterUnset(vaultRoot, path string, props []string, fm *config.FrontmatterConfig, journaler captureJournal) (bool, error) {
-	return applyFrontmatterUnset(vaultRoot, path, props, fm, journaler, nil)
+	return applyFrontmatterUnset(vaultRoot, path, props, fm, journaler, nil, "")
 }
 
-func applyFrontmatterUnset(vaultRoot, path string, props []string, fm *config.FrontmatterConfig, journaler captureJournal, requires []fileRequirement) (bool, error) {
+func applyFrontmatterUnset(vaultRoot, path string, props []string, fm *config.FrontmatterConfig, journaler captureJournal, requires []fileRequirement, expectedHash string) (bool, error) {
 	if len(props) == 0 {
 		return false, Errorf(CodeInvalidRequest, "unset: at least one property name is required")
 	}
@@ -273,7 +273,7 @@ func applyFrontmatterUnset(vaultRoot, path string, props []string, fm *config.Fr
 		}
 	}
 
-	note, front, err := loadFrontmatterNote(path)
+	note, front, err := loadFrontmatterRevision(path, expectedHash)
 	if err != nil {
 		return false, err
 	}
@@ -292,6 +292,14 @@ func applyFrontmatterUnset(vaultRoot, path string, props []string, fm *config.Fr
 		return false, err
 	}
 	return true, nil
+}
+
+func loadFrontmatterRevision(path, expectedHash string) (*vault.Note, *frontmatter.Map, error) {
+	note, front, err := loadFrontmatterNote(path)
+	if err == nil && expectedHash != "" && note.SourceHash() != expectedHash {
+		return nil, nil, Errorf(CodePreviewStale, "frontmatter changed since preview: %s", path)
+	}
+	return note, front, err
 }
 
 func loadFrontmatterNote(path string) (*vault.Note, *frontmatter.Map, error) {

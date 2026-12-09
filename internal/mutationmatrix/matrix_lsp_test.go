@@ -185,7 +185,7 @@ func lspEditorMutations() []mutation {
 			touches:  []string{".bnotes/recall.json"},
 			overHTTP: true,
 		},
-	}, propertyApplyMutation(), schemaApplyMutation())
+	}, propertyApplyMutation(), schemaApplyMutation(), bulkApplyMutation(), scopedReplaceMutation())
 }
 
 // lspAdviceMutations are the writes behind the unlinked-mention, cockpit
@@ -440,4 +440,22 @@ func schemaApplyMutation() mutation {
 	return receiptMutation("schema-apply", "bn/schemaPreview", "bn.schemaApply", map[string]any{
 		"key": "area", "definition": map[string]any{"type": "string"},
 	}, "brainnotes.toml")
+}
+
+// A literal bracketed filename must never expand to the unselected A1.md.
+func scopedReplaceMutation() mutation {
+	m := plannedReceiptMutation("replace-values", "bn/replacePreview", "bn.replaceValues", func(h *harness) any {
+		return map[string]any{"uris": []string{lspURI(h, "A[1].md"), lspURI(h, "Alpha.md")}, "key": "status", "from": "draft", "to": "done"}
+	}, "A[1].md", "Alpha.md")
+	m.prepare = func(_ *testing.T, h *harness) any {
+		commitFiles(h, map[string]string{"A[1].md": baseFiles["Alpha.md"], "A1.md": baseFiles["Alpha.md"]})
+		return nil
+	}
+	return m
+}
+
+func bulkApplyMutation() mutation {
+	return plannedReceiptMutation("bulk-apply", "bn/bulkPreview", "bn.bulkApply", func(h *harness) any {
+		return map[string]any{"uris": []string{lspURI(h, "Alpha.md"), lspURI(h, "Notes/Gamma.md")}, "key": "status", "op": "set", "value": "done"}
+	}, "Alpha.md", "Notes/Gamma.md")
 }

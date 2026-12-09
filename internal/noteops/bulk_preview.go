@@ -51,6 +51,7 @@ type BulkAffectedPath struct {
 
 // BulkPreviewItem describes one selected note that can be applied later.
 type BulkPreviewItem struct {
+	SourceHash  string                   `json:"-"` // Exact bytes used by a frontmatter preview.
 	Key         string                   `json:"key"`
 	Source      PathResolution           `json:"source"`
 	Destination PathResolution           `json:"destination,omitempty"`
@@ -166,7 +167,7 @@ func BulkPreviewSetFrontmatter(vaultRoot string, sources []BulkSource, mutations
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
 		}
-		frontmatterChanges, changed, err := previewFrontmatterMutations(source.AbsPath, mutations, fm)
+		frontmatterChanges, hash, err := previewFrontmatterMutations(source.AbsPath, mutations, fm)
 		if err != nil {
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
@@ -174,7 +175,8 @@ func BulkPreviewSetFrontmatter(vaultRoot string, sources []BulkSource, mutations
 		addBulkPreviewItem(result, BulkPreviewItem{
 			Key:         item.Key,
 			Source:      source,
-			Changed:     changed,
+			Changed:     bulkFrontmatterPreviewChanged(frontmatterChanges),
+			SourceHash:  hash,
 			Frontmatter: frontmatterChanges,
 			Affected:    []BulkAffectedPath{{Role: BulkAffectedSource, Path: source, Exists: true}},
 		})
@@ -195,7 +197,7 @@ func BulkPreviewUnsetFrontmatter(vaultRoot string, sources []BulkSource, props [
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
 		}
-		frontmatterChanges, changed, err := previewFrontmatterUnset(source.AbsPath, props, fm)
+		frontmatterChanges, hash, err := previewFrontmatterUnset(source.AbsPath, props, fm)
 		if err != nil {
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
@@ -203,7 +205,8 @@ func BulkPreviewUnsetFrontmatter(vaultRoot string, sources []BulkSource, props [
 		addBulkPreviewItem(result, BulkPreviewItem{
 			Key:         item.Key,
 			Source:      source,
-			Changed:     changed,
+			Changed:     bulkFrontmatterPreviewChanged(frontmatterChanges),
+			SourceHash:  hash,
 			Frontmatter: frontmatterChanges,
 			Affected:    []BulkAffectedPath{{Role: BulkAffectedSource, Path: source, Exists: true}},
 		})
@@ -365,32 +368,32 @@ func bulkPathResolutionForAbs(root, abs string) (PathResolution, error) {
 	return PathResolution{AbsPath: abs, RelPath: filepath.ToSlash(rel)}, nil
 }
 
-func previewFrontmatterMutations(path string, mutations []FrontmatterMutation, fm *config.FrontmatterConfig) ([]BulkFrontmatterPreview, bool, error) {
-	_, front, err := loadFrontmatterNote(path)
+func previewFrontmatterMutations(path string, mutations []FrontmatterMutation, fm *config.FrontmatterConfig) ([]BulkFrontmatterPreview, string, error) {
+	note, front, err := loadFrontmatterNote(path)
 	if err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
 	before := snapshotFrontmatterKeys(front, mutations)
 	if _, err := ApplyFrontmatterMutationsToMap(front, mutations, fm); err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
 	changes := bulkFrontmatterPreviewForKeys(front, before, orderedFrontmatterKeys(mutations))
-	return changes, bulkFrontmatterPreviewChanged(changes), nil
+	return changes, note.SourceHash(), nil
 }
 
-func previewFrontmatterUnset(path string, props []string, fm *config.FrontmatterConfig) ([]BulkFrontmatterPreview, bool, error) {
+func previewFrontmatterUnset(path string, props []string, fm *config.FrontmatterConfig) ([]BulkFrontmatterPreview, string, error) {
 	if len(props) == 0 {
-		return nil, false, Errorf(CodeInvalidRequest, "unset: at least one property name is required")
+		return nil, "", Errorf(CodeInvalidRequest, "unset: at least one property name is required")
 	}
 	for _, p := range props {
 		if strings.TrimSpace(p) == "" {
-			return nil, false, Errorf(CodeInvalidRequest, "unset: empty property name")
+			return nil, "", Errorf(CodeInvalidRequest, "unset: empty property name")
 		}
 	}
 
-	_, front, err := loadFrontmatterNote(path)
+	note, front, err := loadFrontmatterNote(path)
 	if err != nil {
-		return nil, false, err
+		return nil, "", err
 	}
 	keys := orderedFrontmatterProps(props)
 	before := make(map[string]snapshot, len(keys))
@@ -404,7 +407,7 @@ func previewFrontmatterUnset(path string, props []string, fm *config.Frontmatter
 		}
 	}
 	changes := bulkFrontmatterPreviewForKeys(front, before, keys)
-	return changes, bulkFrontmatterPreviewChanged(changes), nil
+	return changes, note.SourceHash(), nil
 }
 
 func orderedFrontmatterProps(props []string) []string {

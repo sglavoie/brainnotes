@@ -26,13 +26,13 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
 		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
 		commandAddToThread, commandUnsetProperty, commandToggleTask, commandConvertMarkdown, commandQueryLinks,
-		commandAddAttachment, commandCreateSynthesis, commandSaveView, commandPropertyApply, commandSchemaApply}
+		commandAddAttachment, commandCreateSynthesis, commandSaveView, commandPropertyApply, commandSchemaApply, commandBulkApply}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
 	}
 	if s.opts.Bn != nil {
 		commands = append(commands, commandPinNote, commandNewNote, commandCapture, commandMoveNote,
-			commandToday, commandUnpinNote, commandRemoveNote, commandRelinkNote, commandRelinkVault)
+			commandToday, commandUnpinNote, commandRemoveNote, commandRelinkNote, commandRelinkVault, commandReplaceValues)
 	}
 	return map[string]any{
 		"capabilities": map[string]any{

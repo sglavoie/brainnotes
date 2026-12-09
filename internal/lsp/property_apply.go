@@ -40,8 +40,12 @@ func (s *Server) applyProperty(command string) func(context.Context, []json.RawM
 }
 
 func (s *Server) propertyFilesSaved(record propertyReceipt) error {
+	return s.filesSaved(record.revision.Files)
+}
+
+func (s *Server) filesSaved(files []propworkbench.FileState) error {
 	affected := map[string]bool{}
-	for _, f := range record.revision.Files {
+	for _, f := range files {
 		affected[f.AbsPath] = true
 	}
 	var dirty []*document

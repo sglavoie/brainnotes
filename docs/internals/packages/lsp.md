@@ -141,6 +141,8 @@ argv:
 | `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note |
 | `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) |
 | `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) |
+| `bn.bulkApply {receipt}` | `noteops.BulkSetFrontmatter` or `BulkUnsetFrontmatter` with an LSP journal command | unsaved selected notes or configuration, expired receipt, changed note revisions or either configuration layer |
+| `bn.replaceValues {receipt}` | Reruns the scoped `bn replace --dry-run` through `Options.Bn`, compares the confirmed output, then runs the same replacement as one CLI journal entry | dirty notes in scope, expired receipt, changed dry run |
 | `bn.propertyApply {receipt}` | `propworkbench.Apply` journals all changed notes and any renamed definition together | unsaved affected file, expired or stale receipt, changed configuration or selection, blocked plan |
 | `bn.schemaApply {receipt}` | `propworkbench.Apply` journals the previewed portable configuration patch | unsaved configuration, expired or stale receipt, changed configuration layers |
 | `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | invalid query, unsaved configuration or stale layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. |
@@ -256,6 +258,13 @@ one-use receipt for an applicable change. A merge coalesces matching list elemen
 `bn/schemaPreview {key, definition | delete: true}` returns the portable configuration diff
 and a receipt. Definitions use type, optional list items, required and allowed values. Redeem either
 receipt on the issuing connection. A dirty-file refusal preserves it for the save retry.
+
+`bn/bulkPreview {uris, op, key, value?}` returns per-note changes and a receipt for a batch.
+Use `set`, `add` or `remove` with a string value, coerced as for `bn set`, or `unset` with just the key.
+`bn/folderNotes {uri}` lists every indexed note URI under a vault folder, including descendants.
+`bn/replacePreview {key, from, to, uris? | expr?}` returns the CLI preview text, a
+`changed` flag and a one-use receipt binding the values and scope. Only omitting both scope
+fields selects the whole vault. Apply re-evaluates a query and skips a confirmed empty change.
 
 `bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.

@@ -349,6 +349,48 @@
         "title": "Remove Definition",
         "category": "Brain Notes",
         "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.setResultsProperty",
+        "title": "Set Property on Results…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.unsetResultsProperty",
+        "title": "Unset Property on Results…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.replaceResultsValue",
+        "title": "Replace Value in Results…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.setSelectedProperty",
+        "title": "Set Property on Selection…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.unsetSelectedProperty",
+        "title": "Unset Property on Selection…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.replaceSelectedValue",
+        "title": "Replace Value in Selection…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.replacePropertyValue",
+        "title": "Replace Property Value…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
       }
     ],
     "viewsContainers": {
@@ -532,6 +574,21 @@
           "command": "brainnotes.vault.tab.Properties.selected",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == Properties",
           "group": "navigation@7"
+        },
+        {
+          "command": "brainnotes.setResultsProperty",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.unsetResultsProperty",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.replaceResultsValue",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
+          "group": "query"
         }
       ],
       "view/item/context": [
@@ -609,6 +666,21 @@
           "command": "brainnotes.removeDefinition",
           "when": "view == brainnotes.vault && viewItem == declaredProperty",
           "group": "properties"
+        },
+        {
+          "command": "brainnotes.setResultsProperty",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.unsetResultsProperty",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
+        },
+        {
+          "command": "brainnotes.replaceResultsValue",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
+          "group": "query"
         }
       ],
       "commandPalette": [
@@ -819,6 +891,30 @@
         {
           "command": "brainnotes.removeDefinition",
           "when": "false"
+        },
+        {
+          "command": "brainnotes.setResultsProperty",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.unsetResultsProperty",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.replaceResultsValue",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.setSelectedProperty",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.unsetSelectedProperty",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.replaceSelectedValue",
+          "when": "false"
         }
       ],
       "editor/context": [
@@ -843,6 +939,23 @@
           "command": "brainnotes.showGraph",
           "when": "editorLangId == markdown && resourceScheme == file",
           "group": "navigation@100"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "brainnotes.setSelectedProperty",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
+          "group": "brainnotes@3"
+        },
+        {
+          "command": "brainnotes.unsetSelectedProperty",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
+          "group": "brainnotes@4"
+        },
+        {
+          "command": "brainnotes.replaceSelectedValue",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
+          "group": "brainnotes@5"
         }
       ]
     },

@@ -127,16 +127,11 @@ type propertyOperation struct {
 
 func (op propertyOperation) plan(s *Server) (*propworkbench.Plan, propworkbench.ConfigPin, error) {
 	root := s.ws.root()
-	sources, local, err := propworkbench.ReadConfigSources(root)
+	cfg, pin, err := s.workbenchConfig()
 	if err != nil {
-		return nil, propworkbench.ConfigPin{}, err
+		return nil, pin, err
 	}
-	cfg, err := config.DecodeSources(root, s.ws.cfg.VaultOrigin, sources)
-	if err != nil {
-		return nil, propworkbench.ConfigPin{}, err
-	}
-	path := s.ws.abs(config.FileName)
-	pin := propworkbench.ConfigPin{Local: local, Portable: propworkbench.LayerPin{Path: path, Hash: cfg.Fingerprint.Portable, Present: true}}
+	path := pin.Portable.Path
 	notes, err := workbenchNotes(cfg)
 	if err != nil {
 		return nil, pin, err
@@ -150,6 +145,21 @@ func (op propertyOperation) plan(s *Server) (*propworkbench.Plan, propworkbench.
 	}
 	plan, err := propworkbench.PlanVaultMutation(root, notes, cfg, path, op.mutation)
 	return plan, pin, err
+}
+
+func (s *Server) workbenchConfig() (*config.Config, propworkbench.ConfigPin, error) {
+	root := s.ws.root()
+	sources, local, err := propworkbench.ReadConfigSources(root)
+	if err != nil {
+		return nil, propworkbench.ConfigPin{}, err
+	}
+	cfg, err := config.DecodeSources(root, s.ws.cfg.VaultOrigin, sources)
+	if err != nil {
+		return nil, propworkbench.ConfigPin{}, err
+	}
+	path := s.ws.abs(config.FileName)
+	pin := propworkbench.ConfigPin{Local: local, Portable: propworkbench.LayerPin{Path: path, Hash: cfg.Fingerprint.Portable, Present: true}}
+	return cfg, pin, nil
 }
 
 func workbenchNotes(cfg *config.Config) (propworkbench.NoteSet, error) {

@@ -54,6 +54,8 @@ type Server struct {
 	inbox *inbox
 	// relinks caches relink dry runs for code actions (vaultcmds.go).
 	relinks          relinkCache
+	bulkReceipts     *propworkbench.Store[bulkPlan]
+	replaceReceipts  *propworkbench.Store[replaceReceipt]
 	propertyReceipts *propworkbench.Store[propertyReceipt]
 }
 
@@ -71,6 +73,8 @@ func NewServer(opts Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{opts: opts, docs: newDocuments(), ws: ws, linkSuggestions: true}
+	s.bulkReceipts = propworkbench.NewStore[bulkPlan](0, nil)
+	s.replaceReceipts = propworkbench.NewStore[replaceReceipt](0, nil)
 	s.propertyReceipts = propworkbench.NewStore[propertyReceipt](0, nil)
 	ws.logf = s.logf
 	s.handlers = s.routes()
@@ -118,6 +122,9 @@ func (s *Server) routes() map[string]handler {
 		"bn/properties":                       s.handleProperties,
 		"bn/propertyDetail":                   s.handlePropertyDetail,
 		"bn/propertyPreview":                  s.handlePropertyPreview,
+		"bn/bulkPreview":                      s.handleBulkPreview,
+		"bn/folderNotes":                      s.handleFolderNotes,
+		"bn/replacePreview":                   s.handleReplacePreview,
 		"bn/schemaPreview":                    s.handleSchemaPreview,
 		"bn/query":                            s.handleQuery,
 		"bn/queryCompletions":                 s.handleQueryCompletions,

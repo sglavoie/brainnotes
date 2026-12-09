@@ -165,6 +165,8 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandUndo:            s.runUndo,
 		commandSaveView:        s.runSaveView,
 		commandPropertyApply:   s.applyProperty(commandPropertyApply),
+		commandBulkApply:       s.runBulkApply,
+		commandReplaceValues:   s.runReplaceValues,
 		commandSchemaApply:     s.applyProperty(commandSchemaApply),
 		commandCapture:         s.runCapture,
 		commandMoveNote:        s.runMoveNote,

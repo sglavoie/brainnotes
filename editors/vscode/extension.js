@@ -10,7 +10,8 @@
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
-const { registerProperties } = require("./properties");
+const { scopedPropertyCommands } = require("./scopedProperties");
+const { registerProperties, registerPreviewDialog } = require("./properties");
 const fs = require("fs");
 const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
@@ -1292,7 +1293,7 @@ function registerTabbedView(context, id, tabs) {
   return vscode.commands.executeCommand("setContext", key, active);
 }
 
-function registerQueryView(context, savedViews) {
+function registerQueryView(context, savedViews, previewDialog) {
   const historyKey = "brainnotes.recentQueries";
   const recents = () => context.workspaceState.get(historyKey, []);
   let base = recents()[0] || "";
@@ -1331,6 +1332,7 @@ function registerQueryView(context, savedViews) {
   });
 
   const commands = {
+    ...scopedPropertyCommands({ expression, request, runCommand, previewDialog, vaultRoot }),
     editQuery() {
       if (panel) return panel.reveal();
       panel = openQueryEditor(context, expression(), recents(), request, async (expr) => {
@@ -1402,8 +1404,9 @@ function registerViews(context) {
   const brief = new NoteView(loadBrief);
   const mentions = new NoteView(loadMentions);
   const savedViews = new SavedViewsView();
-  const query = registerQueryView(context, savedViews);
-  const properties = registerProperties(context, { NoteView, noteItem, request: (method, params) => client.sendRequest(method, params), runCommand });
+  const previewDialog = registerPreviewDialog(context);
+  const query = registerQueryView(context, savedViews, previewDialog);
+  const properties = registerProperties(context, { NoteView, noteItem, request: (method, params) => client.sendRequest(method, params), runCommand, previewDialog });
   const home = new NoteView(loadHome);
   const pinned = new NoteView(loadPinned);
   const backlinks = new NoteView(loadBacklinks);

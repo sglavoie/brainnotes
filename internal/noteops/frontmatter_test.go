@@ -311,7 +311,7 @@ func TestSetFrontmatterConflictsWhenRequiredConfigChangesDuringCommit(t *testing
 
 	_, err = applyFrontmatterMutations(root, filepath.Join(root, "Source.md"), mutations, &cfg.Frontmatter,
 		testConcurrentWriter{path: configPath, body: "[frontmatter]\nchanged = true\n"},
-		[]fileRequirement{{path: configPath, expect: vault.ExpectContent([]byte("[frontmatter]\n"))}})
+		[]fileRequirement{{path: configPath, expect: vault.ExpectContent([]byte("[frontmatter]\n"))}}, "")
 	if err == nil {
 		t.Fatal("write should conflict with the configuration replaced during commit")
 	}

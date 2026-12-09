@@ -249,3 +249,25 @@ func assertPathMissing(t *testing.T, p string) {
 		t.Fatalf("stat %q = %v, want missing", p, err)
 	}
 }
+
+func TestBulkApplyPinsPreviewedSourceRevision(t *testing.T) {
+	root := t.TempDir()
+	original := "---\nstatus: draft\n---\nBody\n"
+	writeFrontmatterTestFile(t, root, "A.md", original)
+	sources := []BulkSource{{RelPath: "A.md"}}
+	cfg := &config.FrontmatterConfig{}
+	preview, err := BulkPreviewUnsetFrontmatter(root, sources, []string{"status"}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources[0].ExpectedHash = preview.Results[0].SourceHash
+	writeFrontmatterTestFile(t, root, "A.md", original+"new body\n")
+	result, err := BulkUnsetFrontmatter(root, sources, []string{"status"}, cfg)
+	if err != nil || len(result.Failures) != 1 || result.Failures[0].Code != CodePreviewStale {
+		t.Fatalf("stale source: %+v, %v", result, err)
+	}
+	if got := readFrontmatterTestFile(t, root, "A.md"); got != original+"new body\n" {
+		t.Fatalf("overwrote concurrent edit: %q", got)
+	}
+	assertPathMissing(t, filepath.Join(root, ".bnotes", "journal"))
+}

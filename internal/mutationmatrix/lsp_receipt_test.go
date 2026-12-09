@@ -15,6 +15,10 @@ import (
 // Keep the CLI connection alive between preview and apply. Receipts belong to
 // the server that issued them.
 func receiptMutation(name, preview, apply string, params any, paths ...string) mutation {
+	return plannedReceiptMutation(name, preview, apply, func(*harness) any { return params }, paths...)
+}
+
+func plannedReceiptMutation(name, preview, apply string, params func(*harness) any, paths ...string) mutation {
 	return mutation{name: "lsp/" + name, touches: paths, journaled: true, overHTTP: true,
 		apply: func(t *testing.T, h *harness, _ any) error {
 			send := lspConnection(t, h)
@@ -22,7 +26,7 @@ func receiptMutation(name, preview, apply string, params any, paths ...string) m
 				return err
 			}
 			send("initialized", "", map[string]any{})
-			reply := send(preview, "2", params)
+			reply := send(preview, "2", params(h))
 			if err := reply.failure(); err != nil {
 				return err
 			}

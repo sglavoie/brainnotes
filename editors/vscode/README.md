@@ -59,6 +59,10 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     Click a facet value to add it to the entire expression or click it again to remove it.
     Open a result, copy the results as wikilinks, or insert a fenced query at the Markdown caret.
     **Save as View…** journals the change to `brainnotes.toml` and asks before replacing a view.
+    Right-click **Results** or a selection of Markdown files in Explorer to set or unset a property,
+    add or remove a list element, or replace a frontmatter value. **Replace Property Value…** in the
+    Command Palette also offers the current results, a folder (including its subfolders), or the whole
+    vault. Review the per-note changes before applying. One undo restores the entire edit.
     In **Properties**, expand a key to see its typed values and note counts. Expand a value to open
     its notes. Right-click a value to rename it, or choose **Merge Values into…** and select the
     source values. Right-click a key to rename it, edit its definition, or remove the definition.

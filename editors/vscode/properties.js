@@ -65,7 +65,7 @@ function previewLines(preview) {
   return lines;
 }
 
-function registerProperties(context, { NoteView, noteItem, request, runCommand }) {
+function registerPreviewDialog(context) {
   const documents = new Map();
   let sequence = 0;
   const scheme = "brainnotes-property-preview";
@@ -74,23 +74,29 @@ function registerProperties(context, { NoteView, noteItem, request, runCommand }
     vscode.workspace.onDidCloseTextDocument((doc) => documents.delete(doc.uri.toString())),
   );
 
-  async function confirm(title, params, schema = false) {
-    if (!params) return;
-    const preview = await request(schema ? "bn/schemaPreview" : "bn/propertyPreview", params);
-    const lines = previewLines(preview);
+  return async (title, lines, apply) => {
     if (!lines.length) return vscode.window.showInformationMessage("No changes to apply.");
     const summary = lines.slice(0, 5);
     if (summary.length < lines.length) summary.push(`… ${lines.length - summary.length} more lines`);
-    const actions = preview.receipt ? ["Apply", "Show all"] : ["Show all"];
+    const actions = apply ? ["Apply", "Show all"] : ["Show all"];
     let choice = await vscode.window.showWarningMessage(title, { modal: true, detail: summary.join("\n") }, ...actions);
     if (choice === "Show all") {
       const uri = vscode.Uri.from({ scheme, path: `/Property preview ${++sequence}` });
       documents.set(uri.toString(), lines.join("\n"));
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false });
-      if (!preview.receipt) return;
+      if (!apply) return;
       choice = await vscode.window.showInformationMessage(title, "Apply", "Cancel");
     }
-    if (choice === "Apply") await runCommand(schema ? "bn.schemaApply" : "bn.propertyApply", { receipt: preview.receipt });
+    if (choice === "Apply") await apply();
+  };
+}
+
+function registerProperties(context, { NoteView, noteItem, request, runCommand, previewDialog }) {
+  async function confirm(title, params, schema = false) {
+    if (!params) return;
+    const preview = await request(schema ? "bn/schemaPreview" : "bn/propertyPreview", params);
+    await previewDialog(title, previewLines(preview), preview.receipt &&
+      (() => runCommand(schema ? "bn.schemaApply" : "bn.propertyApply", { receipt: preview.receipt })));
   }
 
   const view = new NoteView(async () => (await request("bn/properties", {})).map((property) => {
@@ -144,4 +150,4 @@ function registerProperties(context, { NoteView, noteItem, request, runCommand }
   return view;
 }
 
-module.exports = { registerProperties };
+module.exports = { registerProperties, registerPreviewDialog, previewLines };

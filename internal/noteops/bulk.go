@@ -16,8 +16,9 @@ import (
 
 // BulkSource identifies one route-validated note selected for a bulk action.
 type BulkSource struct {
-	Key     string
-	RelPath string
+	ExpectedHash string `json:"-"` // Optional revision confirmed by a frontmatter preview.
+	Key          string
+	RelPath      string
 }
 
 // BulkItemResult describes one successfully processed selected note.
@@ -242,7 +243,7 @@ func BulkSetFrontmatter(vaultRoot string, sources []BulkSource, mutations []Fron
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
 		}
-		changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires)
+		changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires, item.ExpectedHash)
 		if err != nil {
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
@@ -286,7 +287,7 @@ func BulkUnsetFrontmatter(vaultRoot string, sources []BulkSource, props []string
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
 		}
-		changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires)
+		changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires, item.ExpectedHash)
 		if err != nil {
 			result.Failures = append(result.Failures, BulkFailureForError(item.Key, item.RelPath, err))
 			continue
