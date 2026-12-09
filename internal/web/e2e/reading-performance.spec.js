@@ -8,6 +8,8 @@ test("reading page stays within its transfer budget", async ({ page, context }, 
   await expect(page.locator("[data-note-body]")).toBeVisible();
   const coldNavigationMilliseconds = Date.now() - navigationStart;
   expect(coldNavigationMilliseconds).toBeLessThan(6000);
+  // Layout can be visible one frame before Chromium publishes the paint timestamp.
+  await page.waitForFunction(() => performance.getEntriesByName("first-contentful-paint").length > 0);
   const { resources, navigationBytes, firstContentfulPaintMilliseconds } = await page.evaluate(() => {
     const resources = performance.getEntriesByType("resource")
       .map((entry) => ({
