@@ -48,6 +48,7 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/backup](../../internal/backup) | Snapshot archives and validated restore (`bn backup`, `bn restore`) |
 | [internal/restorestate](../../internal/restorestate) | Durable outer intent for an in-progress restore |
 | [internal/properties](packages/properties.md) | Property statistics and schema intelligence |
+| [internal/propworkbench](packages/propworkbench.md) | Property mutation plans, preview receipts and journaled writes |
 | [internal/pins](packages/pins.md) | Pinned-note assignment planning |
 | [internal/index](packages/index.md) | Regenerable note cache |
 | [internal/vaultgit](packages/vaultgit.md) | Git content history and mutation safety |

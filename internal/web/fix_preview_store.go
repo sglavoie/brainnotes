@@ -9,6 +9,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/cockpit"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 )
 
 // fixPreviewTTL bounds how long a cockpit fix preview receipt stays valid. It
@@ -87,7 +88,7 @@ func (s *fixPreviewStore) store(task cockpit.Task, action cockpit.ActionKind) (f
 	defer s.mu.Unlock()
 
 	s.pruneExpiredLocked(now)
-	evictOldestPreviewsLocked(s.records, s.maxRecords, func(r fixPreviewRecord) time.Time { return r.ExpiresAt })
+	propworkbench.EvictOldest(s.records, s.maxRecords, func(r fixPreviewRecord) time.Time { return r.ExpiresAt })
 	s.records[id] = record
 	return receipt, nil
 }

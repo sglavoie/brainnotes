@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 )
 
 // Inbox split: promote one capture entry to a new note, or append it to an
@@ -150,7 +151,7 @@ func (s *Server) handleInboxApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPreviewFilesUnchanged(record.Files); err != nil {
+	if err := propworkbench.CheckFiles(record.Files); err != nil {
 		writeManagementError(w, err)
 		return
 	}

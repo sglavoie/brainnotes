@@ -11,6 +11,7 @@ import (
 	"github.com/sglavoie/brainnotes/internal/filing"
 	"github.com/sglavoie/brainnotes/internal/frontmatter"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/recall"
 	"github.com/sglavoie/brainnotes/internal/vault"
@@ -143,7 +144,7 @@ func (s *Server) handleFilingPreview(w http.ResponseWriter, r *http.Request) {
 		Kind:       propertyPreviewFiling,
 		Generation: status.Generation,
 		Filing:     resolved.request,
-		Files:      plan.fileStates(),
+		Files:      plan.FileStates(),
 	})
 	if err != nil {
 		writeManagementError(w, err)
@@ -175,7 +176,7 @@ func (s *Server) handleFilingApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPreviewFilesUnchanged(record.Files); err != nil {
+	if err := propworkbench.CheckFiles(record.Files); err != nil {
 		writeManagementError(w, err)
 		return
 	}
@@ -184,7 +185,7 @@ func (s *Server) handleFilingApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPlanMatchesReceipt(plan, record, status.Generation); err != nil {
+	if err := plan.CheckReceipt(status.Generation, record.revision()); err != nil {
 		writeManagementError(w, err)
 		return
 	}
@@ -208,7 +209,7 @@ func filingResponse(plan *propertyPlan, resolved filingResolved, status ConfigSt
 		Property:   resolved.request.Property,
 		Value:      resolved.value,
 		Affected:   len(plan.Notes),
-		Previews:   plan.previews(),
+		Previews:   plan.Previews(),
 		Generation: status.Generation,
 	}
 }

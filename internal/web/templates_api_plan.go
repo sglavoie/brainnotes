@@ -1,6 +1,7 @@
 package web
 
 import (
+	"path/filepath"
 	"strings"
 
 	"github.com/sglavoie/brainnotes/internal/config"
@@ -134,9 +135,9 @@ func stageTemplateChange(txn *vault.FileTxn, plan *templatePlan) error {
 // appearing between the plan and the commit could move templates.dir, and the
 // file would land in a directory the preview never named.
 func requireTemplateConfigPins(txn *vault.FileTxn, pin configPin) error {
-	for _, layer := range pin.layers() {
-		if err := txn.Require(layer.Path, layer.expectation()); err != nil {
-			return noteops.WrapError(noteops.CodeInternal, "templates: pin "+layer.name(), err)
+	for _, layer := range pin.Layers() {
+		if err := txn.Require(layer.Path, layer.Expectation()); err != nil {
+			return noteops.WrapError(noteops.CodeInternal, "templates: pin "+filepath.Base(layer.Path), err)
 		}
 	}
 	return nil

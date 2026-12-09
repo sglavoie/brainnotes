@@ -8,6 +8,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 	"github.com/sglavoie/brainnotes/internal/savedviews"
 )
 
@@ -231,7 +232,7 @@ func (s *Server) handleViewsApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPreviewFilesUnchanged(record.Files); err != nil {
+	if err := propworkbench.CheckFiles(record.Files); err != nil {
 		writeManagementError(w, viewsWriteError(err))
 		return
 	}

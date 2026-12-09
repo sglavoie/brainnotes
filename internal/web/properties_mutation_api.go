@@ -1,17 +1,11 @@
 package web
 
 import (
-	"errors"
 	"net/http"
-	"os"
-	"reflect"
 	"time"
 
-	"github.com/sglavoie/brainnotes/internal/config"
-	"github.com/sglavoie/brainnotes/internal/frontmatter"
 	"github.com/sglavoie/brainnotes/internal/noteops"
-	"github.com/sglavoie/brainnotes/internal/properties"
-	"github.com/sglavoie/brainnotes/internal/vault"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 )
 
 // propertyMutationResponse is the shared shape of every property write surface.
@@ -58,26 +52,11 @@ func (s *Server) handlePropertyValue(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "properties: snapshot failed", err))
 		return
 	}
-	note, ok := snapshotNotesByRelPath(s.vault.Root, snapshot)[req.Note]
-	if !ok {
-		writeManagementError(w, noteops.Errorf(noteops.CodeNotFound, "properties: %s is not in the vault", req.Note))
-		return
-	}
-
 	cfg, _, pin := s.pinnedConfig()
-	planned, err := planPropertyValueEdit(note.Path, req.Note, req, &cfg.Frontmatter)
+	plan, err := propworkbench.PlanValueEdit(snapshotNotesByRelPath(s.vault.Root, snapshot), req, &cfg.Frontmatter)
 	if err != nil {
 		writeManagementError(w, err)
 		return
-	}
-
-	plan := &propertyPlan{
-		Action:   propertyActionSet,
-		Property: req.Property,
-		Selected: 1,
-	}
-	if planned != nil {
-		plan.Notes = []propertyPlanNote{*planned}
 	}
 
 	command := propertyListAddCommand
@@ -100,82 +79,12 @@ func (s *Server) handlePropertyValue(w http.ResponseWriter, r *http.Request) {
 		Property:   req.Property,
 		Selected:   1,
 		Affected:   len(plan.Notes),
-		Previews:   plan.previews(),
+		Previews:   plan.Previews(),
 		Blockers:   []propertyBlocker{},
 		ConfigDiff: []propertyConfigDiffLine{},
 		JournalID:  managementJournalID(entry),
 		Config:     status,
 	})
-}
-
-// planPropertyValueEdit reads the note, enforces the expected hash, and returns
-// its planned rewrite, or nil when the edit is already satisfied.
-func planPropertyValueEdit(absPath, relPath string, req propertyValueRequest, fm *config.FrontmatterConfig) (*propertyPlanNote, error) {
-	data, err := os.ReadFile(absPath)
-	if err != nil {
-		return nil, noteops.WrapError(noteops.CodeInternal, "properties: read note", err)
-	}
-	sourceHash := vault.HashBytes(data)
-	if !vaultHashMatches(sourceHash, req.ExpectedHash) {
-		return nil, noteops.Errorf(noteops.CodeConflict, "properties: %s changed since it was loaded", relPath)
-	}
-	doc, err := frontmatter.Parse(data)
-	if err != nil {
-		return nil, noteops.WrapError(noteops.CodeInvalidRequest, "properties: parse note", err)
-	}
-
-	front := &doc.Front
-	def, defined := fm.Definition(req.Property)
-	before, present := front.Get(req.Property)
-
-	var change noteops.PreviewChange
-	switch req.Op {
-	case propertyValueOpReplace:
-		if !present {
-			return nil, noteops.Errorf(noteops.CodeConflict, "properties: %s does not have a %s property", relPath, req.Property)
-		}
-		decoded, err := properties.ValidateTypedValue(req.Property, *req.Value, def, defined)
-		if err != nil {
-			return nil, err
-		}
-		if !properties.WriteTyped(front, req.Property, *req.Value, decoded) {
-			return nil, nil
-		}
-		change = noteops.FrontmatterChange(req.Property, true, before, true, decoded)
-
-	case propertyValueOpListAdd:
-		item, err := properties.ValidateTypedListItem(req.Property, *req.Value, def, defined)
-		if err != nil {
-			return nil, err
-		}
-		added, err := front.ListAdd(req.Property, item)
-		if err != nil {
-			if errors.Is(err, frontmatter.ErrNotAList) {
-				return nil, noteops.Errorf(noteops.CodeConflict, "properties: %s is not a list in %s", req.Property, relPath)
-			}
-			return nil, noteops.WrapError(noteops.CodeInternal, "properties: add list item", err)
-		}
-		if !added {
-			return nil, nil
-		}
-		list, _ := front.GetList(req.Property)
-		properties.RecordListItemTimestampSpelling(front, req.Property, len(list)-1, req.Value.Kind)
-		after, _ := front.Get(req.Property)
-		change = noteops.FrontmatterChange(req.Property, present, before, true, after)
-	}
-
-	next, err := frontmatter.Marshal(doc, fm)
-	if err != nil {
-		return nil, noteops.WrapError(noteops.CodeInternal, "properties: marshal note", err)
-	}
-	return &propertyPlanNote{
-		RelPath:    relPath,
-		AbsPath:    absPath,
-		SourceHash: sourceHash,
-		Data:       next,
-		Front:      front,
-		Preview:    noteops.NotePreview{RelPath: relPath, Changes: []noteops.PreviewChange{change}},
-	}, nil
 }
 
 // handlePropertiesPreview plans a multi-note property change and, when nothing
@@ -201,12 +110,12 @@ func (s *Server) handlePropertiesPreview(w http.ResponseWriter, r *http.Request)
 	}
 
 	response := propertyMutationResponseForPlan(w, plan, status)
-	if !plan.blocked() {
+	if !plan.Blocked() {
 		receipt, err := s.propertyPreviews.store(propertyPreviewRecord{
 			Kind:       propertyPreviewNotes,
 			Generation: status.Generation,
 			Mutation:   req,
-			Files:      plan.fileStates(),
+			Files:      plan.FileStates(),
 		})
 		if err != nil {
 			writeManagementError(w, err)
@@ -239,30 +148,18 @@ func (s *Server) handlePropertiesApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPreviewFilesUnchanged(record.Files); err != nil {
-		writeManagementError(w, err)
-		return
+	replan := func() (*propertyPlan, configPin, error) {
+		plan, _, pin, err := s.planPropertyMutationRequest(record.Mutation)
+		return plan, pin, err
 	}
-
-	plan, status, pin, err := s.planPropertyMutationRequest(record.Mutation)
-	if err != nil {
-		writeManagementError(w, err)
-		return
-	}
-	if err := propertyPlanMatchesReceipt(plan, record, status.Generation); err != nil {
-		writeManagementError(w, err)
-		return
-	}
-
-	entry, err := s.commitPropertyPlan(plan, "property-apply", propertyMutationCommand(plan.Action), pin,
-		journalOptionsForOperation(req.OperationID)...)
+	plan, entry, err := propworkbench.Apply(s.vault.Root, "property-apply", propertyMutationCommand(record.Mutation.Action), record.revision(), replan, s.beforePropertyCommit, journalOptionsForOperation(req.OperationID)...)
 	if err != nil {
 		writeManagementError(w, err)
 		return
 	}
 	s.finishPropertyWrite(true)
 
-	status = s.configState.Status()
+	status := s.configState.Status()
 	response := propertyMutationResponseForPlan(w, plan, status)
 	response.JournalID = managementJournalID(entry)
 	writeManagementJSON(w, http.StatusOK, response)
@@ -277,27 +174,11 @@ func (s *Server) planPropertyMutationRequest(req propertyMutationRequest) (*prop
 	if err != nil {
 		return nil, status, pin, noteops.WrapError(noteops.CodeInternal, "properties: snapshot failed", err)
 	}
-	plan, err := planPropertyMutation(s.vault.Root, snapshot, cfg, s.configState.sourcePath, req)
+	plan, err := propworkbench.PlanMutation(s.vault.Root, workbenchNotes(s.vault.Root, snapshot), cfg, s.configState.sourcePath, req)
 	if err != nil {
 		return nil, status, pin, err
 	}
 	return plan, status, pin, nil
-}
-
-// propertyPlanMatchesReceipt refuses an apply whose world moved on: a new
-// configuration generation, a different set of files, or a plan that has since
-// become blocked.
-func propertyPlanMatchesReceipt(plan *propertyPlan, record propertyPreviewRecord, generation int64) error {
-	if generation != record.Generation {
-		return noteops.Errorf(noteops.CodePreviewStale, "properties: %s changed since the preview", config.FileName)
-	}
-	if plan.blocked() {
-		return noteops.Errorf(noteops.CodeConflict, "properties: %s", propertyBlockerSummary(plan.Blockers))
-	}
-	if !reflect.DeepEqual(plan.fileStates(), record.Files) {
-		return noteops.Errorf(noteops.CodePreviewStale, "properties: the vault changed since the preview")
-	}
-	return nil
 }
 
 // propertyMutationResponseForPlan renders a plan for the reader w answers. A
@@ -316,7 +197,7 @@ func propertyMutationResponseForPlan(w http.ResponseWriter, plan *propertyPlan, 
 		NewName:    plan.NewName,
 		Selected:   plan.Selected,
 		Affected:   len(plan.Notes),
-		Previews:   plan.previews(),
+		Previews:   plan.Previews(),
 		Blockers:   blockers,
 		ConfigDiff: []propertyConfigDiffLine{},
 		Projected:  plan.Projection,
@@ -336,8 +217,4 @@ func (s *Server) finishPropertyWrite(changed bool) {
 	}
 	_ = s.reloadConfig()
 	s.state.invalidate()
-}
-
-func vaultHashMatches(actual, expected string) bool {
-	return vault.ExpectHash(expected).SHA256 == actual
 }

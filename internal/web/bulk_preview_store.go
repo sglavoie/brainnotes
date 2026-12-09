@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 )
 
 const bulkPreviewTTL = 5 * time.Minute
@@ -100,7 +101,7 @@ func (s *bulkPreviewStore) store(req bulkManagementRequest, result *noteops.Bulk
 	defer s.mu.Unlock()
 
 	s.pruneExpiredLocked(now)
-	evictOldestPreviewsLocked(s.records, s.maxRecords, func(r bulkPreviewRecord) time.Time { return r.ExpiresAt })
+	propworkbench.EvictOldest(s.records, s.maxRecords, func(r bulkPreviewRecord) time.Time { return r.ExpiresAt })
 	s.records[id] = record
 	return receipt, nil
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 	"github.com/sglavoie/brainnotes/internal/vault"
 )
 
@@ -129,7 +130,7 @@ func (p *settingsPlan) fileStates() []propertyPreviewFileState {
 	if p == nil || p.Config == nil {
 		return []propertyPreviewFileState{}
 	}
-	return p.Config.fileStates()
+	return p.Config.FileStates()
 }
 
 // registerSettingsRoutes publishes the portable-settings surface.
@@ -241,7 +242,7 @@ func (s *Server) handleSettingsApply(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
-	if err := propertyPreviewFilesUnchanged(record.Files); err != nil {
+	if err := propworkbench.CheckFiles(record.Files); err != nil {
 		writeManagementError(w, settingsWriteError(err))
 		return
 	}
@@ -312,7 +313,7 @@ func planSettingsMutation(cfg *config.Config, configPath, root string, req setti
 		return nil, err
 	}
 
-	sources, localPin, err := planConfigSources(root)
+	sources, localPin, err := propworkbench.ReadConfigSources(root)
 	if err != nil {
 		return nil, err
 	}

@@ -91,7 +91,7 @@ func (s *Server) synthesisConfigState() (string, []noteops.SynthesisRequirement,
 	local := configLayerPin{Hash: fingerprint.Local, Present: fingerprint.LocalPresent}
 	return fingerprint.Composite, []noteops.SynthesisRequirement{
 		{Path: config.FileName, Expect: vault.ExpectHash(fingerprint.Portable)},
-		{Path: config.LocalFileName, Expect: local.expectation()},
+		{Path: config.LocalFileName, Expect: local.Expectation()},
 	}, nil
 }
 

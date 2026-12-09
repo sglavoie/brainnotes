@@ -21,7 +21,6 @@ type previewCapCase struct {
 func previewCapCases() []previewCapCase {
 	var bulk *bulkPreviewStore
 	var fix *fixPreviewStore
-	var property *propertyPreviewStore
 	return []previewCapCase{
 		{
 			name: "bulk",
@@ -54,22 +53,6 @@ func previewCapCases() []previewCapCase {
 			},
 			consume: func(id string) error { _, err := fix.consume(id); return err },
 			size:    func() int { return len(fix.records) },
-		},
-		{
-			name: "property",
-			setup: func(clock func() time.Time, maxRecords int) {
-				property = newPropertyPreviewStore(propertyPreviewTTL)
-				property.now, property.maxRecords = clock, maxRecords
-			},
-			store: func(t *testing.T) string {
-				receipt, err := property.store(propertyPreviewRecord{Kind: propertyPreviewNotes})
-				if err != nil {
-					t.Fatalf("store: %v", err)
-				}
-				return receipt.ID
-			},
-			consume: func(id string) error { _, err := property.consume(id, propertyPreviewNotes); return err },
-			size:    func() int { return len(property.records) },
 		},
 	}
 }
@@ -116,8 +99,5 @@ func TestPreviewStoresDefaultToSharedCap(t *testing.T) {
 	}
 	if got := newFixPreviewStore(0).maxRecords; got != previewStoreMaxRecords {
 		t.Fatalf("fix maxRecords = %d, want %d", got, previewStoreMaxRecords)
-	}
-	if got := newPropertyPreviewStore(0).maxRecords; got != previewStoreMaxRecords {
-		t.Fatalf("property maxRecords = %d, want %d", got, previewStoreMaxRecords)
 	}
 }
