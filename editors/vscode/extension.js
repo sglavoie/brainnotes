@@ -1731,4 +1731,5 @@ async function deactivate() {
   }
 }
 
-module.exports = { activate, deactivate };
+// __test lets inbox.test.cjs drive production commands against a real server.
+module.exports = { activate, deactivate, __test: { inboxAppend, setClient: (c) => { client = c; } } };

@@ -293,7 +293,7 @@ plan, request a new preview.
 
 `bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.
-Matches are `{uri, title}` in path order, with `linkTarget` when a wikilink needs a path to disambiguate the title. The default and maximum limit is 500.
+Matches are `{uri, title, relPath}` in path order (`relPath` is vault-relative), with `linkTarget` when a wikilink needs a path to disambiguate the title. The default and maximum limit is 500.
 Zero selects the default. Each facet is `{field, values: [{value, count}]}` and
 counts only the returned matches. The field names are query terms such as `tag`,
 `has` and `broken-links`. Link issue counts use the full graph. An invalid

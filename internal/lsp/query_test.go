@@ -28,7 +28,7 @@ func TestQuerySnapshotAndGraph(t *testing.T) {
 	c := newTestClient(t, nil)
 	c.open("Beta.md", "---\nstatus: draft\ntags: [edited]\n---\n[[Hub]]\n")
 	got := requestQuery(t, c, queryParams{Expr: "tag:edited and links-to:[[Hub]]"})
-	want := []queryMatch{{URI: c.uri("Beta.md"), Title: "Beta"}}
+	want := []queryMatch{{URI: c.uri("Beta.md"), Title: "Beta", RelPath: "Beta.md"}}
 	if !got.Valid || !slices.Equal(got.Matches, want) {
 		t.Fatalf("query = %#v", got)
 	}
@@ -45,7 +45,7 @@ func TestQueryLinksDisambiguateTitles(t *testing.T) {
 		"A/Review.md": "---\ntags: [alpha]\n---\n", "B/Review.md": "# Review\n",
 	}})
 	got := requestQuery(t, c, queryParams{Expr: "tag:alpha"})
-	want := []queryMatch{{URI: c.uri("A/Review.md"), Title: "Review", LinkTarget: "A/Review"}}
+	want := []queryMatch{{URI: c.uri("A/Review.md"), Title: "Review", RelPath: "A/Review.md", LinkTarget: "A/Review"}}
 	if !slices.Equal(got.Matches, want) {
 		t.Fatalf("copy link for one of two reviews: got %#v, want %#v", got.Matches, want)
 	}

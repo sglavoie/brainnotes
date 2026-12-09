@@ -125,6 +125,9 @@ npx @vscode/vsce package
 code --install-extension brainnotes-0.7.0.vsix
 ```
 
+`node --test inbox.test.cjs` runs the inbox command tests against a real `bn lsp`
+(it builds `bn` with Go unless `BN_BIN` names a binary).
+
 ## Settings
 
 | Setting | Default | Meaning |
