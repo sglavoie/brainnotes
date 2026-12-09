@@ -23,6 +23,7 @@ const views = [];
 let statusItem;
 let extensionUri;
 let graphPanel;
+let previewDialog;
 let lastNoteColumn = vscode.ViewColumn.One;
 
 // noteEventsFeature tells the server this client follows bn/noteRenamed,
@@ -1161,6 +1162,156 @@ async function fixTask(item) {
   }
 }
 
+// loadInbox lists the capture inbox's entries; New Note… and Append to Note…
+// act on them.
+async function loadInbox() {
+  const inbox = await client.sendRequest("bn/inbox", {});
+  if (!inbox.configured) {
+    return [messageItem("Set [capture] inbox_note and heading to triage captures.")];
+  }
+  if (!inbox.exists) {
+    return [messageItem("The inbox note does not exist yet.")];
+  }
+  if (inbox.entries.length === 0) {
+    return [messageItem(`No captures under ${inbox.heading}.`)];
+  }
+  return inbox.entries.map((entry) => {
+    const item = new vscode.TreeItem(entry.text.split("\n")[0], vscode.TreeItemCollapsibleState.None);
+    item.description = entry.capturedAt ? new Date(entry.capturedAt).toLocaleString() : "";
+    item.tooltip = entry.text;
+    item.contextValue = "inboxEntry";
+    item.command = openAt(inbox.uri, { start: { line: entry.line, character: 0 }, end: { line: entry.line, character: 0 } });
+    item.entry = entry;
+    item.inboxUri = inbox.uri;
+    return item;
+  });
+}
+
+function previewText(v) {
+  return v.present ? v.text : "(absent)";
+}
+
+function inboxPreviewLines(preview) {
+  return preview.notes.flatMap((n) => n.changes.map((c) => {
+    const where = c.kind === "body" ? `line ${c.line}` : c.kind === "path" ? "path" : c.key;
+    return `${n.rel_path}  ${where}: ${previewText(c.old)} → ${previewText(c.new)}`;
+  }));
+}
+
+// inboxSplit previews an inbox split, confirms it and applies its receipt.
+// It returns the apply result with the preview, or nothing when cancelled or
+// refused. A stale entry refreshes the views so the user picks it again.
+async function inboxSplit(title, params) {
+  try {
+    const preview = await client.sendRequest("bn/inboxPreview", params);
+    let result;
+    await previewDialog(title, inboxPreviewLines(preview), async () => {
+      result = await withSaveRetry(() => client.sendRequest("workspace/executeCommand",
+        { command: "bn.inboxApply", arguments: [{ receipt: preview.receipt }] }));
+    });
+    if (result) {
+      refreshViews();
+      return { ...result, preview };
+    }
+  } catch (err) {
+    if (err?.data?.code === "preview_stale") {
+      refreshViews();
+      vscode.window.showWarningMessage("Brain Notes: The inbox changed; pick the entry again.");
+    } else {
+      vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+    }
+  }
+  return undefined;
+}
+
+async function inboxPromote(item) {
+  const entry = item?.entry;
+  if (!entry) {
+    return;
+  }
+  const title = await vscode.window.showInputBox({ prompt: "Title of the new note", value: entry.suggestedTitle });
+  if (!title) {
+    return;
+  }
+  const folder = await vscode.window.showInputBox({ prompt: "Create in which folder? (vault-relative, empty for the root)" });
+  if (folder === undefined) {
+    return;
+  }
+  const result = await inboxSplit(`Move this capture into a new note “${title}”?`,
+    { mode: "promote", fingerprint: entry.fingerprint, title, folder });
+  if (!result) {
+    return;
+  }
+  await vscode.window.showTextDocument(vscode.Uri.parse(result.uri), { preview: false });
+  const { active } = await client.sendRequest("bn/unfiled", {});
+  if (active && await vscode.window.showInformationMessage(`File “${title}” under a hub?`, "Yes", "Not now") === "Yes") {
+    await fileNote(result.uri);
+  }
+}
+
+// headingPicks lists the target's headings the append writer can address: it
+// finds a section by level and title, so only the first of repeated headings
+// and only titled ones are offered.
+async function headingPicks(uri) {
+  await vscode.workspace.openTextDocument(uri);
+  const symbols = await client.sendRequest("textDocument/documentSymbol", { textDocument: { uri: uri.toString() } });
+  const seen = new Set();
+  const picks = [];
+  const walk = (list) => {
+    for (const s of list || []) {
+      const title = s.name.trim();
+      const key = `${s.detail} ${title.normalize("NFC").toLowerCase()}`;
+      if (/^#{1,6}$/.test(s.detail || "") && title && !seen.has(key)) {
+        seen.add(key);
+        picks.push({ label: `${s.detail} ${title}`, heading: `${s.detail} ${title}` });
+      }
+      walk(s.children);
+    }
+  };
+  walk(symbols);
+  return picks;
+}
+
+// bodyOffset is the number of lines a note's frontmatter takes before its body.
+function bodyOffset(text) {
+  const lines = text.replace(/^﻿/, "").split("\n");
+  const delim = (l) => /^---[ \t]*\r?$/.test(l);
+  const end = delim(lines[0]) ? lines.findIndex((l, i) => i > 0 && delim(l)) : -1;
+  return end < 0 ? 0 : end + 1;
+}
+
+async function inboxAppend(item) {
+  const entry = item?.entry;
+  if (!entry) {
+    return;
+  }
+  const { matches } = await client.sendRequest("bn/query", { expr: "" });
+  const note = await vscode.window.showQuickPick(
+    matches.filter((n) => n.uri !== item.inboxUri).map((n) => ({ label: n.title, description: n.relPath, note: n })),
+    { placeHolder: "Append this capture to which note?", matchOnDescription: true },
+  );
+  if (!note) {
+    return;
+  }
+  const uri = vscode.Uri.parse(note.note.uri);
+  const heading = await vscode.window.showQuickPick([{ label: "End of note", heading: "" }, ...await headingPicks(uri)],
+    { placeHolder: `Append to which part of ${note.label}?` });
+  if (!heading) {
+    return;
+  }
+  const result = await inboxSplit(`Append this capture to “${note.label}”${heading.heading ? ` under ${heading.heading}` : ""}?`,
+    { mode: "append", fingerprint: entry.fingerprint, target: note.note.uri, targetHeading: heading.heading });
+  if (!result) {
+    return;
+  }
+  const target = vscode.Uri.parse(result.uri);
+  const bodyLine = result.preview.notes[1].changes.find((c) => c.kind === "body")?.line || 1;
+  const line = bodyOffset(fs.readFileSync(target.fsPath, "utf8")) + bodyLine - 1;
+  const at = new vscode.Range(line, 0, line, 0);
+  const editor = await vscode.window.showTextDocument(target, { selection: at, preview: false });
+  editor.revealRange(at, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+}
+
 // SavedViewsView lists the [[views]] in brainnotes.toml; each expands to the
 // notes it selects, run by the CLI.
 class SavedViewsView {
@@ -1428,14 +1579,16 @@ function registerViews(context) {
   const brief = new NoteView(loadBrief);
   const mentions = new NoteView(loadMentions);
   const savedViews = new SavedViewsView();
-  const previewDialog = registerPreviewDialog(context);
+  previewDialog = registerPreviewDialog(context);
   const query = registerQueryView(context, savedViews, previewDialog);
   const properties = registerProperties(context, { NoteView, noteItem, request: (method, params) => client.sendRequest(method, params), runCommand, previewDialog });
   const home = new NoteView(loadHome);
   const pinned = new NoteView(loadPinned);
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
+  const inbox = new NoteView(loadInbox);
   const triage = new GroupsView([
+    { label: "Inbox", provider: inbox },
     { label: "Unfiled", provider: unfiled },
     { label: "Fixes", provider: fixes, collapsed: true },
   ]);
@@ -1443,7 +1596,7 @@ function registerViews(context) {
     { label: "Pinned", provider: pinned },
     { label: "Saved views", provider: savedViews },
   ]);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1526,6 +1679,8 @@ async function activate(context) {
     "brainnotes.synthesize": synthesize,
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.fixTask": fixTask,
+    "brainnotes.inboxPromote": inboxPromote,
+    "brainnotes.inboxAppend": inboxAppend,
     "brainnotes.showGraph": showGraph,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
@@ -1544,7 +1699,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties, Inbox.
   return { client: () => client, views, extendMarkdownIt };
 }
 

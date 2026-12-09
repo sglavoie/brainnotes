@@ -227,8 +227,14 @@ the active tab.
 - **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.
-- **Vault** has Triage, Library, Query, and Properties. Triage groups Unfiled (File under hub…)
-  and Fixes (Fix…); Library groups Pinned and Saved views (expand a saved view to open a matching
+- **Vault** has Triage, Library, Query, and Properties. Triage groups Inbox, Unfiled (File under hub…)
+  and Fixes (Fix…). Inbox lists the capture inbox's entries (`bn/inbox`); selecting one opens the
+  inbox at its line. An entry's context menu offers New Note… (promote: title and folder) and
+  Append to Note… (a note, then the end or one of its headings), each previewed with
+  `bn/inboxPreview`, confirmed, then applied with `bn.inboxApply` as one journaled change to both
+  files, as the browser's `/triage` inbox split does. After a promote the new note opens and, when
+  Home is active, File under a hub? runs File Under Hub… on it. A preview made stale by an inbox
+  edit writes nothing and refreshes Triage. Both actions are disabled while the vault refuses writes; Library groups Pinned and Saved views (expand a saved view to open a matching
   note). They replace the former Pinned, Unfiled, Fixes and Views tabs. The former History tab
   left the sidebar: the palette's Undo a Change… lists the journal entries and previews a restore. Edit Query opens a small webview
   with caret-aware completion, inline errors and the workspace’s ten most recent expressions.

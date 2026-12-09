@@ -157,6 +157,18 @@
         "title": "Fix…"
       },
       {
+        "command": "brainnotes.inboxPromote",
+        "title": "New Note…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.inboxAppend",
+        "title": "Append to Note…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
         "command": "brainnotes.showGraph",
         "title": "Brain Notes: Show Local Graph",
         "icon": "$(type-hierarchy)"
@@ -554,6 +566,16 @@
           "group": "inline"
         },
         {
+          "command": "brainnotes.inboxPromote",
+          "when": "view == brainnotes.vault && viewItem == inboxEntry",
+          "group": "inbox@1"
+        },
+        {
+          "command": "brainnotes.inboxAppend",
+          "when": "view == brainnotes.vault && viewItem == inboxEntry",
+          "group": "inbox@2"
+        },
+        {
           "command": "brainnotes.editQuery",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
           "group": "query"
@@ -615,6 +637,14 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "brainnotes.inboxPromote",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.inboxAppend",
+          "when": "false"
+        },
         {
           "command": "brainnotes.showBacklinks",
           "when": "false"

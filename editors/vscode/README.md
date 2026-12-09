@@ -55,8 +55,16 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     offers Useful, Later and Dismiss, and Mentions opens unlinked mentions at their source.
     The backlink and related-note code lenses select their tabs. **Show Unlinked Mentions**
     selects Mentions.
-  - **Vault** holds Triage, Library, Query, and Properties. Triage groups Unfiled (File under hub…)
-    and Fixes (Daily Fixes actions, collapsed), each with a count. Library groups Pinned and Saved
+  - **Vault** holds Triage, Library, Query, and Properties. Triage groups Inbox, Unfiled (File under
+    hub…) and Fixes (Daily Fixes actions, collapsed), each with a count. Inbox lists the capture
+    inbox's entries (first line, capture time, full text on hover); select one to open the inbox at
+    its line. Right-click an entry for **New Note…** (a title prefilled from the capture, then a
+    vault-relative folder, empty for the root) or **Append to Note…** (a note, then "End of note"
+    or one of its headings). Both preview the inbox and destination changes, confirm, and write
+    both files as one undoable change. After New Note… the note opens and, when Home is active,
+    **File under a hub?** offers File Under Hub…. Append opens the note at the moved text. If the
+    inbox changed since the preview, nothing is written, Triage refreshes and you pick the entry
+    again. Both actions are disabled while the vault refuses writes (the status bar says why). Library groups Pinned and Saved
     views (expand a saved view to open its notes). These replace the former Pinned, Unfiled, Fixes
     and Views tabs. The former History tab is gone: the palette's **Undo a Change…** lists the
     same journal entries and previews a restore.
