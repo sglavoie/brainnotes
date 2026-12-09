@@ -104,49 +104,49 @@ frontmatter keys the counters read (`tags`, `categories`, `status`,
 
 ## Writes
 
-The server writes nothing itself and never returns a text edit for the editor
-to apply on bn's behalf: an edit the editor saves is not journaled, locked or
-snapshotted. Every write has a mutation-matrix row
-(`internal/mutationmatrix/matrix_lsp_test.go`) driven through `bn lsp` from
-argv:
+The server delegates writes to bn's writers. The matrix drives them through
+`bn lsp` from argv. The last column gives the registered case names under
+`lsp/` in [the editor and CLI cases](../../../internal/mutationmatrix/matrix_lsp_test.go)
+and [the vault and text cases](../../../internal/mutationmatrix/matrix_lsp_more_test.go).
+A case can exercise one representative operation of a command with several variants.
 
-| Write | Calls | Refuses when |
-| --- | --- | --- |
-| `textDocument/rename` on a note or link | `noteops.RenameNote` | an open note that is the target, or mentions its title, has unsaved changes |
-| `textDocument/rename` on a heading line | `noteops.RewriteNoteTexts` (`rename-heading`): the heading line and every link whose fragment `mdsection.Find` resolves to that heading | a note it touches has unsaved changes; the note already has a heading with the new text |
-| `bn.createNote` | `noteops.CreateStubFromBrokenTarget` (the browser's broken-link create) | the destination exists |
-| `bn.repairNote` | `bn repair <note>` through `Options.Repair`, which `internal/cli` supplies to avoid an import cycle | the note has unsaved changes |
-| `bn.fileUnderHub` | `noteops.SetFrontmatter`, adding `[[Hub]]` the way `/api/filing/apply` does (a scalar becomes a two-item list) | the note has unsaved changes; the property is not a hub property or is declared non-list; the hub is the note |
-| `bn.setProperty` | `noteops.SetFrontmatter` with `NewFrontmatterMutation(key, "=", value)`, coerced by the declared type as `bn set` coerces | the note has unsaved changes |
-| `bn.pinNote` / `bn.newNote` | `bn pin <note>` / `bn new <template> <title>` through `Options.Bn` | the note has unsaved changes (pin); what the CLI refuses |
-| `bn.retargetLink` | `noteops.RewriteNoteTexts` (`retarget-link`): one link's target, its heading and alias kept | the note has unsaved changes; the link is no longer where the fix saw it |
-| `bn.extractNote` | `noteops.RewriteNoteTexts` (`extract-note`): the new note (exclusive create, same folder) and the source with a link or embed in place of the selection, in one transaction | the note has unsaved changes; the selection is in the frontmatter or empty; the destination exists |
-| `workspace/didRenameFiles`, `bn.relinkRenamed` | `noteops.RewriteNoteTexts` (`relink-renamed`): links that no longer resolve and named the moved note by its old title or path | (skips and names) notes with unsaved changes; (skips) a move into a folder the vault does not index |
-| `bn.relatedFeedback` | `recall.StateStore.SetFeedback`, as `bn related feedback`; sidecar state, not journaled | the pair is not in the vault |
-| `bn.linkMention` | `noteops.RewriteNoteTexts` (`link-mention`): one mention becomes `[[Title]]`, or `[[Title\|as written]]` when the text spells it otherwise | the note has unsaved changes; the text is no longer there; the link does not name exactly one note |
-| `bn.cockpitTask` (`exempt_dead_end`) | `noteops.SetFrontmatter`, `dead_end: false` on the task's note, as the browser's cockpit item action | the task is gone from a queue rebuilt from disk; an affected note has unsaved changes or no longer holds the hashed revision |
-| `bn.cockpitTask` (`clean_long_tail`) | `noteops.BulkUnsetFrontmatter`, the flagged property off every affected note, one journal entry | as above |
-| `bn.cockpitTask` (`mark_done`, `snooze`) | `cockpit.StateStore.MarkDone` / `Snooze` (tomorrow); sidecar state, not journaled | the task is gone from a queue rebuilt from disk |
-| `textDocument/rename` on a frontmatter key or value | `bn rename-key` / `bn replace` through `Options.Bn`, across the vault | any open note has unsaved changes; what the CLI refuses |
-| `bn.capture` | `bn capture <text>` through `Options.Bn` (offered on a body selection) | the inbox note is open with unsaved changes; what the CLI refuses |
-| `bn.moveNote` | `bn move <note> <folder>` through `Options.Bn`, then `bn/noteRenamed` | any open note has unsaved changes; what the CLI refuses |
-| `bn.addToThread` | `noteops.RewriteNoteTexts` (`thread-add`): the thread note rewritten through `threads.Document.Add`, the browser's passage format, with the source's saved revision as provenance | the source or thread has unsaved changes; the thread does not parse; the thread is full |
-| `bn.undo` | `noteops.Undo`, unforced, for the entry `bn/undoPreview` showed; journaled itself | no entry ID; a path it restores is open with unsaved changes; a path moved on since the entry (the restore's own conflict check) |
-| `bn.today` | `bn today --print [--template]` through `Options.Bn`, then `noteCreated` | what the CLI refuses |
-| `bn.unpinNote` | `bn unpin <note>` through `Options.Bn` | the note has unsaved changes |
-| `bn.unsetProperty` | `noteops.UnsetFrontmatter`, as `bn unset` | the note has unsaved changes |
-| `bn.removeNote` | `bn remove --yes <note>` through `Options.Bn` (the code action title, and the VS Code confirmation, are the preview), then `bn/noteRemoved {uri, trashUri}` with the destination the CLI printed | the note has unsaved changes; what the CLI refuses |
-| `bn.relinkNote` / `bn.relinkVault` | `bn relink [note]` through `Options.Bn`, after rerunning `bn relink --dry-run` and comparing it with the preview the action (or `bn/relinkPreview`) carried | the dry run changed (`conflict`); nothing to relink; the note (or, vault-wide, any open note) has unsaved changes |
-| `bn.toggleTask` | `noteops.RewriteNoteTexts` (`toggle-task`): the one state character of the task on that line | the note has unsaved changes; the line is no longer a task or is already in that state |
-| `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note |
-| `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) |
-| `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) |
-| `bn.bulkApply {receipt}` | `noteops.BulkSetFrontmatter` or `BulkUnsetFrontmatter` with an LSP journal command | unsaved selected notes or configuration, expired receipt, changed note revisions or either configuration layer |
-| `bn.replaceValues {receipt}` | Reruns the scoped `bn replace --dry-run` through `Options.Bn`, compares the confirmed output, then runs the same replacement as one CLI journal entry | dirty notes in scope, expired receipt, changed dry run |
-| `bn.propertyApply {receipt}` | `propworkbench.Apply` journals all changed notes and any renamed definition together | unsaved affected file, expired or stale receipt, changed configuration or selection, blocked plan |
-| `bn.schemaApply {receipt}` | `propworkbench.Apply` journals the previewed portable configuration patch | unsaved configuration, expired or stale receipt, changed configuration layers |
-| `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | invalid query, unsaved configuration or stale layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. |
-| `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit |
+| Write | Calls | Refuses when | Matrix case |
+| --- | --- | --- | --- |
+| `textDocument/rename` on a note or link | `noteops.RenameNote` | an open note that is the target, or mentions its title, has unsaved changes | `rename` |
+| `textDocument/rename` on a heading line | `noteops.RewriteNoteTexts` (`rename-heading`): the heading line and every link whose fragment `mdsection.Find` resolves to that heading | a note it touches has unsaved changes; the note already has a heading with the new text | `rename-heading` |
+| `bn.createNote` | `noteops.CreateStubFromBrokenTarget` (the browser's broken-link create) | the destination exists | `create-note` |
+| `bn.repairNote` | `bn repair <note>` through `Options.Repair`, which `internal/cli` supplies to avoid an import cycle | the note has unsaved changes | `repair` |
+| `bn.fileUnderHub` | `noteops.SetFrontmatter`, adding `[[Hub]]` the way `/api/filing/apply` does (a scalar becomes a two-item list) | the note has unsaved changes; the property is not a hub property or is declared non-list; the hub is the note | `file-under-hub` |
+| `bn.setProperty` | `noteops.SetFrontmatter` with `NewFrontmatterMutation(key, "=", value)`, coerced by the declared type as `bn set` coerces | the note has unsaved changes | `set-property` |
+| `bn.pinNote` / `bn.newNote` | `bn pin <note>` / `bn new <template> <title>` through `Options.Bn` | the note has unsaved changes (pin); what the CLI refuses | `pin`, `new-note` |
+| `bn.retargetLink` | `noteops.RewriteNoteTexts` (`retarget-link`): one link's target, its heading and alias kept | the note has unsaved changes; the link is no longer where the fix saw it | `retarget-link` |
+| `bn.extractNote` | `noteops.RewriteNoteTexts` (`extract-note`): the new note (exclusive create, same folder) and the source with a link or embed in place of the selection, in one transaction | the note has unsaved changes; the selection is in the frontmatter or empty; the destination exists | `extract-note` |
+| `workspace/didRenameFiles`, `bn.relinkRenamed` | `noteops.RewriteNoteTexts` (`relink-renamed`): links that no longer resolve and named the moved note by its old title or path | (skips and names) notes with unsaved changes; (skips) a move into a folder the vault does not index | `relink-renamed` |
+| `bn.relatedFeedback` | `recall.StateStore.SetFeedback`, as `bn related feedback`; sidecar state, not journaled | the pair is not in the vault | `related-feedback` |
+| `bn.linkMention` | `noteops.RewriteNoteTexts` (`link-mention`): one mention becomes `[[Title]]`, or `[[Title\|as written]]` when the text spells it otherwise | the note has unsaved changes; the text is no longer there; the link does not name exactly one note | `link-mention` |
+| `bn.cockpitTask` (`exempt_dead_end`) | `noteops.SetFrontmatter`, `dead_end: false` on the task's note, as the browser's cockpit item action | the task is gone from a queue rebuilt from disk; an affected note has unsaved changes or no longer holds the hashed revision | `cockpit-exempt-dead-end` |
+| `bn.cockpitTask` (`clean_long_tail`) | `noteops.BulkUnsetFrontmatter`, the flagged property off every affected note, one journal entry | as above | `cockpit-clean-long-tail` |
+| `bn.cockpitTask` (`mark_done`, `snooze`) | `cockpit.StateStore.MarkDone` / `Snooze` (tomorrow); sidecar state, not journaled | the task is gone from a queue rebuilt from disk | `cockpit-mark-done` |
+| `textDocument/rename` on a frontmatter key or value | `bn rename-key` / `bn replace` through `Options.Bn`, across the vault | any open note has unsaved changes; what the CLI refuses | `rename-key`, `replace-value` |
+| `bn.capture` | `bn capture <text>` through `Options.Bn` (offered on a body selection) | the inbox note is open with unsaved changes; what the CLI refuses | `capture` |
+| `bn.moveNote` | `bn move <note> <folder>` through `Options.Bn`, then `bn/noteRenamed` | any open note has unsaved changes; what the CLI refuses | `move` |
+| `bn.addToThread` | `noteops.RewriteNoteTexts` (`thread-add`): the thread note rewritten through `threads.Document.Add`, the browser's passage format, with the source's saved revision as provenance | the source or thread has unsaved changes; the thread does not parse; the thread is full | `add-to-thread` |
+| `bn.undo` | `noteops.Undo`, unforced, for the entry `bn/undoPreview` showed; journaled itself | no entry ID; a path it restores is open with unsaved changes; a path moved on since the entry (the restore's own conflict check) | `undo` |
+| `bn.today` | `bn today --print [--template]` through `Options.Bn`, then `noteCreated` | what the CLI refuses | `today` |
+| `bn.unpinNote` | `bn unpin <note>` through `Options.Bn` | the note has unsaved changes | `unpin` |
+| `bn.unsetProperty` | `noteops.UnsetFrontmatter`, as `bn unset` | the note has unsaved changes | `unset-property` |
+| `bn.removeNote` | `bn remove --yes <note>` through `Options.Bn` (the code action title, and the VS Code confirmation, are the preview), then `bn/noteRemoved {uri, trashUri}` with the destination the CLI printed | the note has unsaved changes; what the CLI refuses | `remove` |
+| `bn.relinkNote` / `bn.relinkVault` | `bn relink [note]` through `Options.Bn`, after rerunning `bn relink --dry-run` and comparing it with the preview the action (or `bn/relinkPreview`) carried | the dry run changed (`conflict`); nothing to relink; the note (or, vault-wide, any open note) has unsaved changes | `relink-note`, `relink-vault` |
+| `bn.toggleTask` | `noteops.RewriteNoteTexts` (`toggle-task`): the one state character of the task on that line | the note has unsaved changes; the line is no longer a task or is already in that state | `toggle-task` |
+| `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note | `convert-markdown-link` |
+| `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) | `query-links` |
+| `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) | `add-attachment` |
+| `bn.bulkApply {receipt}` | `noteops.BulkSetFrontmatter` or `BulkUnsetFrontmatter` with an LSP journal command | unsaved selected notes or configuration, expired receipt, changed note revisions or either configuration layer | `bulk-apply` |
+| `bn.replaceValues {receipt}` | Reruns the scoped `bn replace --dry-run` through `Options.Bn`, compares the confirmed output, then runs the same replacement as one CLI journal entry | dirty notes in scope, invalid or expired receipt, invalidated scope or changed dry run | `replace-values` |
+| `bn.propertyApply {receipt}` | `propworkbench.Apply` journals all changed notes and any renamed definition together | unsaved affected file, expired or stale receipt, changed configuration or selection, blocked plan | `property-apply` |
+| `bn.schemaApply {receipt}` | `propworkbench.Apply` journals the previewed portable configuration patch | unsaved configuration, expired or stale receipt, changed configuration layers | `schema-apply` |
+| `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | empty name or expression, invalid query, unsaved `brainnotes.toml` or stale configuration layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. | `save-view` |
+| `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit | `create-synthesis` |
 
 `noteops.RewriteNoteTexts` is the shared writer for span edits: callers
 replace spans of a note's saved text (so every other byte, frontmatter
@@ -244,11 +244,15 @@ packet `bn context` exports), `bn/search` (`bn search --json` matches),
 `bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries), `bn/undoPreview` (the dry
 run of `bn undo` for an entry, or why it would refuse), `bn/views`,
 `bn/viewNotes`, `bn/status`, `bn/relinkPreview` and `bn/synthesisPreview`
-requests read only. `bn/todayPanel` also reads only. Its `today` is the routed URI and
-existence flag, or null when the daily template is missing. `touched` merges journal
+requests read only.
+
+`bn/todayPanel` also reads only. Its `today` is the routed URI and
+existence flag, or null when the daily template is missing. A missing note on
+a write-refused vault also carries the guard reason in `today.refused`. `touched` merges journal
 times and file mtimes since local midnight, newest first, capped at 30 distinct notes.
 `openLoops` carries the WIP notes, configured flag and limit. The optional `inbox`
 contains the URI and count, including zero, when both capture settings are explicit.
+
 `bn/properties` lists configured and observed keys with note counts, observed kinds and optional definitions.
 `bn/propertyDetail {key}` returns typed value buckets, their note counts and the notes in each bucket.
 `bn/propertyPreview {action, key, from?, to}` previews a typed value rename, a merge of two or more
@@ -256,15 +260,21 @@ typed sources into one scalar target, or a key rename. Actions are `rename-value
 and `rename-key`. The response contains per-note changes, any config diff and blockers, and a
 one-use receipt for an applicable change. A merge coalesces matching list elements in place.
 `bn/schemaPreview {key, definition | delete: true}` returns the portable configuration diff
-and a receipt. Definitions use type, optional list items, required and allowed values. Redeem either
-receipt on the issuing connection. A dirty-file refusal preserves it for the save retry.
+and a receipt for an applicable change. Definitions use type, optional list items, required
+and allowed values. Property and schema previews plan against saved files. Blockers and
+no-ops carry no receipt.
 
-`bn/bulkPreview {uris, op, key, value?}` returns per-note changes and a receipt for a batch.
+`bn/bulkPreview {uris, op, key, value?}` returns the changed notes and issues a receipt only for a batch with changes.
 Use `set`, `add` or `remove` with a string value, coerced as for `bn set`, or `unset` with just the key.
 `bn/folderNotes {uri}` lists every indexed note URI under a vault folder, including descendants.
 `bn/replacePreview {key, from, to, uris? | expr?}` returns the CLI preview text, a
 `changed` flag and a one-use receipt binding the values and scope. Only omitting both scope
-fields selects the whole vault. Apply re-evaluates a query and skips a confirmed empty change.
+fields selects the whole vault. An empty URI list selects zero notes. Apply re-evaluates a query
+with the same 500-match limit and skips a confirmed empty change.
+
+Property, schema, bulk and replace receipts are one-use and belong to the issuing connection.
+An unsaved-file refusal preserves the receipt for the save retry. If the retry detects a stale
+plan, request a new preview.
 
 `bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.

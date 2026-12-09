@@ -134,13 +134,13 @@ editor at it and Markdown notes in the vault get:
 | Disabled actions | When the vault takes no writes at all (Darwin File Provider storage), every action is listed disabled with the guard's reason instead of failing when picked. |
 | Other folders | One server serves one vault. A Markdown file outside it gets no features (rather than diagnostics judged against a vault it is not in), and a workspace folder that neither holds the vault nor sits inside it is named once in a warning. |
 
-Its writes are bn's own, never text edits handed to the editor: each goes
-through the same guard, lock, journal and Git snapshot as the CLI, and `bn
-undo` reverses it. A write that rewrites a note on disk is refused while that
-note has unsaved changes in the editor. The refusal names those notes
+The language server uses bn's writers. Note edits and portable configuration
+changes are journaled for `bn undo`. Related feedback and Daily Fixes
+done/snooze actions update their respective sidecars. The server refuses to
+rewrite a note with unsaved changes in the editor. The refusal names those notes
 (`data.code` is `unsaved`, `data.uris` lists them as the editor opened them),
-so a client can save them and send the same request again: the VS Code
-extension does this, so writes there just work on a dirty buffer.
+so a client can save them and send the same request again. VS Code retries once.
+A stale preview after the save requires a fresh review.
 
 The server also answers requests an editor can build side views from:
 `bn/related` (the notes `bn related` ranks for a note), `bn/unfiled` (the
@@ -155,7 +155,7 @@ selects, as `bn views` and `bn find --view` give them), `bn/status` (whether
 the vault takes writes, a checkpoint holding it, sync state) and
 `bn/relinkPreview` (the `bn relink --dry-run` of the whole vault),
 `bn/todayPanel` (the daily note, today's touched notes, WIP notes and configured inbox count),
-`bn/query` (up to 500 matching notes with facet counts) and `bn/queryCompletions`
+`bn/query` (up to 500 matching notes with facet counts), `bn/queryCompletions`
 (field and value suggestions at a UTF-16 caret offset),
 `bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
 note, the capture inbox, and each query block in Home with its matches,
@@ -182,6 +182,21 @@ image or a file dropped from outside the vault); `bn/synthesisPreview` answers t
 synthesis of chosen sources and a draft would create, with a receipt, and
 `bn.createSynthesis` creates it from that receipt, refusing when a source,
 the configuration or the destination changed since.
+
+Editors can also offer query and property tools through these protocol calls.
+
+| Task | Requests and commands |
+| --- | --- |
+| Save a query | `bn.saveView` writes a named view to the portable configuration. An existing name returns a diff and a receipt to confirm replacement. |
+| Browse properties | `bn/properties` lists observed and declared keys. `bn/propertyDetail` groups their notes by typed value. |
+| Rename or merge | `bn/propertyPreview` previews a vault-wide key rename, value rename or merge. `bn.propertyApply` applies the reviewed note edits and any definition rename together. |
+| Edit the schema | `bn/schemaPreview` previews adding, editing or removing a definition. `bn.schemaApply` writes the portable configuration. Note values stay in place. |
+| Edit a batch | `bn/bulkPreview` previews assigning a value, adding or removing a list element, or unsetting a key on explicit note URIs. `bn.bulkApply` applies the batch. |
+| Replace a frontmatter value | `bn/replacePreview` previews a replacement in query results, explicit notes or the whole vault. Use `bn/folderNotes` for all indexed descendants of a folder. `bn.replaceValues` reruns the dry run and requires the same output before writing. |
+
+The four property apply commands take a one-use receipt from the same connection.
+Review a new preview if the receipt expires or the server reports changed inputs.
+See the [LSP write contract](internals/packages/lsp.md#writes) for refusal conditions.
 
 The server tells the editor about the notes its writes create, rename or
 remove: through `window/showDocument` for any client that supports it, so
@@ -219,9 +234,10 @@ the active tab.
   copy their wikilinks, insert a query block at the Markdown caret, or save the query under Views.
   Inserting a block leaves the editor dirty. Saving a view journals the configuration change and
   asks for confirmation before replacing an existing name.
-  Right-click Query results or selected Markdown files in Explorer to assign a property, add or
-  remove a list element, unset a key, or replace a frontmatter value. The palette's **Replace
-  Property Value…** searches current results, a selected folder and its descendants, or the whole
+  Right-click the query expression, Results group, or a result to act on all displayed matches
+  (up to 500). In Explorer, the same operations act on the selected Markdown files.
+  Assign a property, add or remove a list element, unset a key, or replace a frontmatter value.
+  The palette's **Replace Property Value…** searches current results, a selected folder and its descendants, or the whole
   vault. Preview each affected path and value before confirming. One undo restores the batch.
   Expand a Properties key and value to find its notes. Context actions rename keys or values,
   merge selected values, and edit or remove schema definitions. Each action previews the changes,

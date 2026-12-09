@@ -14,7 +14,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
 - **Links as you type** in prose. Type `Machine Lea` and accept **Machine Learning** to
   replace the whole phrase with `[[Machine Learning]]`. Suggestions start at three
   characters and omit shared titles and the current note. If Markdown quick suggestions
-  are off, **Enable in this workspace** turns them on for Markdown prose. Dismiss the
+  are off, the extension offers **Enable in this workspace** once for Markdown prose. Dismiss the
   prompt to keep your settings and use the editor’s manual completion command.
 - **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches;
   the same note preview beside the selected completion.
@@ -41,10 +41,12 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   remove a property, unpin the note, and move it to Trash. While the vault takes no writes (File
   Provider storage), every action is shown disabled with the reason.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
-  beside the view title identify the selected tab. Each workspace remembers its selections.
+  beside the view title identify the selected tab. A new workspace starts on Today,
+  Backlinks and Pinned, then remembers your selections.
   - **Today** shows the routed daily note, the 30 most recently touched notes since local midnight,
     open loops matching `[cockpit] wip_statuses` against `max_wip`, and the capture count when both
-    inbox settings are configured. Select today's note to open or create it. The tab refreshes on
+    `[capture]` settings (`inbox_note` and `heading`) are explicit. Select today's note to open
+    it or create it from the daily template. The tab refreshes on
     save, after a server write and on window focus. Brief shows the saved Daily Brief. Home lists the Home
     note, the inbox, and the matches for each query block in Home.
   - **Note** follows the active editor. Backlinks groups linking lines by note, Related
@@ -57,15 +59,19 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     the caret. Use Down then Enter to choose one, or click it. Enter in the text field runs the query
     and shows any error inline. Clear the field to pick from the last ten queries in this workspace.
     Click a facet value to add it to the entire expression or click it again to remove it.
-    Open a result, copy the results as wikilinks, or insert a fenced query at the Markdown caret.
+    Select a result to open its note. Right-click the expression, **Results**, or any result to act
+    on the whole query. **Copy as Links** copies up to 500 matches, using paths for shared titles.
+    **Insert as Query Block** inserts the expression at the active Markdown caret for you to save.
     **Save as View…** journals the change to `brainnotes.toml` and asks before replacing a view.
-    Right-click **Results** or a selection of Markdown files in Explorer to set or unset a property,
-    add or remove a list element, or replace a frontmatter value. **Replace Property Value…** in the
-    Command Palette also offers the current results, a folder (including its subfolders), or the whole
-    vault. Review the per-note changes before applying. One undo restores the entire edit.
+    The same menu lets you set or unset a property, add or remove a list element, or replace a
+    frontmatter value across the displayed results. Explorer offers these actions on selected Markdown
+    files. **Replace Property Value…** in the Command Palette also offers the current results, a folder
+    (including its subfolders), or the whole vault. Review the per-note changes before applying.
+    One undo restores the batch.
     In **Properties**, expand a key to see its typed values and note counts. Expand a value to open
-    its notes. Right-click a value to rename it, or choose **Merge Values into…** and select the
-    source values. Right-click a key to rename it, edit its definition, or remove the definition.
+    its notes. Right-click a supported value to rename it. From a key or supported value, choose
+    **Merge Values into…** to combine two or more values. Right-click a key to rename it, add or
+    edit its definition, or remove an existing definition. Removing a definition keeps note values.
     Review the first changes in the confirmation or use **Show all** to read the full preview before
     applying. One `bn undo` restores the files from a property change.
 - **Markdown preview**: VS Code's preview shows `[[links]]` as links (broken ones struck
@@ -89,9 +95,10 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   (filed under `[attachments].dir` and saved with the note), Synthesize a Note… (pick related
   sources, review the exact note, confirm) and Show Local Graph.
 
-Writes never ask you to save first: when the server refuses a write because a
-note it touches has unsaved changes, the extension saves those notes and runs
-the write again.
+When a write reports unsaved documents, the extension saves the named files and
+retries once. If saving changes a previewed input and the server reports a stale
+preview, review a fresh preview before applying. The status bar shows the reason
+when the vault refuses writes.
 
 See [docs/integrations.md](../../docs/integrations.md) for what each feature reads and writes.
 
@@ -102,7 +109,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.5.0.vsix
+code --install-extension brainnotes-0.6.0.vsix
 ```
 
 ## Settings
@@ -111,6 +118,6 @@ code --install-extension brainnotes-0.5.0.vsix
 | --- | --- | --- |
 | `brainnotes.linkSuggestions` | `true` | Suggest note links in prose. Changes take effect while the server is running. |
 | `brainnotes.path` | `bn` | The `bn` executable. |
-| `brainnotes.vault` | first workspace folder | Vault root passed as `--vault`. |
+| `brainnotes.vault` | `""` | Vault root passed as `--vault`. Empty uses the first workspace folder. |
 
 Run **Brain Notes: Restart Language Server** after installing a new `bn`.
