@@ -223,15 +223,17 @@ The Brain Notes sidebar remembers the selected tab in each view for this workspa
 Use the title-bar buttons to switch tabs. A filled dot and the view description identify
 the active tab.
 
-- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries.
+- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Selecting the inbox count opens Vault → Triage. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries.
 - **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.
-- **Vault** has Pinned, Unfiled (File under hub…), Fixes (Fix…), Views (expand a saved
-  view to open a matching note), History (Undo…), Query, and Properties. Edit Query opens a small webview
+- **Vault** has Triage, Library, Query, and Properties. Triage groups Unfiled (File under hub…)
+  and Fixes (Fix…); Library groups Pinned and Saved views (expand a saved view to open a matching
+  note). They replace the former Pinned, Unfiled, Fixes and Views tabs. The former History tab
+  left the sidebar: the palette's Undo a Change… lists the journal entries and previews a restore. Edit Query opens a small webview
   with caret-aware completion, inline errors and the workspace’s ten most recent expressions.
   Select a facet to narrow the whole query, and select it again to remove it. Open matches,
-  copy their wikilinks, insert a query block at the Markdown caret, or save the query under Views.
+  copy their wikilinks, insert a query block at the Markdown caret, or save the query under Library's Saved views.
   Inserting a block leaves the editor dirty. Saving a view journals the configuration change and
   asks for confirmation before replacing an existing name.
   Right-click the query expression, Results group, or a result to act on all displayed matches

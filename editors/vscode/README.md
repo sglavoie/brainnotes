@@ -42,19 +42,24 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   Provider storage), every action is shown disabled with the reason.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
   beside the view title identify the selected tab. A new workspace starts on Today,
-  Backlinks and Pinned, then remembers your selections.
+  Backlinks and Triage, then remembers your selections. A tab removed in 0.7 (Pinned, Unfiled,
+  Fixes, Views, History) falls back to Triage.
   - **Today** shows the routed daily note, the 30 most recently touched notes since local midnight,
     open loops matching `[cockpit] wip_statuses` against `max_wip`, and the capture count when both
     `[capture]` settings (`inbox_note` and `heading`) are explicit. Select today's note to open
-    it or create it from the daily template. The tab refreshes on
+    it or create it from the daily template. Select the capture count to open Vault → Triage.
+    Home still lists the inbox note. The tab refreshes on
     save, after a server write and on window focus. Brief shows the saved Daily Brief. Home lists the Home
     note, the inbox, and the matches for each query block in Home.
   - **Note** follows the active editor. Backlinks groups linking lines by note, Related
     offers Useful, Later and Dismiss, and Mentions opens unlinked mentions at their source.
     The backlink and related-note code lenses select their tabs. **Show Unlinked Mentions**
     selects Mentions.
-  - **Vault** holds Pinned, Unfiled (File under hub…), Fixes (Daily Fixes actions),
-    Views (expand a saved view to open its notes), History (Undo… previews a restore), Query, and Properties.
+  - **Vault** holds Triage, Library, Query, and Properties. Triage groups Unfiled (File under hub…)
+    and Fixes (Daily Fixes actions, collapsed), each with a count. Library groups Pinned and Saved
+    views (expand a saved view to open its notes). These replace the former Pinned, Unfiled, Fixes
+    and Views tabs. The former History tab is gone: the palette's **Undo a Change…** lists the
+    same journal entries and previews a restore.
     In Query, select **Edit Query…** to open a small webview editor. Suggestions complete the term at
     the caret. Use Down then Enter to choose one, or click it. Enter in the text field runs the query
     and shows any error inline. Clear the field to pick from the last ten queries in this workspace.

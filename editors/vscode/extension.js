@@ -4,8 +4,8 @@
 // implements the few commands that open an editor view rather than write (the
 // Note tabs, the file-under-hub picker, the undo, relink and synthesis
 // confirmations, the attachment file picker), draws the Related, Unlinked
-// Mentions, Unfiled, Brief, Saved Views, Home, Pinned, Backlinks, Daily Fixes
-// and History views from the server's bn/*
+// Mentions, Unfiled, Brief, Saved Views, Home, Pinned, Backlinks and Daily Fixes
+// views from the server's bn/*
 // requests, and shows the vault's write status in the status bar. Writes always go back to the server
 // through workspace/executeCommand, so bn journals them.
 "use strict";
@@ -166,9 +166,9 @@ function toRange(r) {
   return new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
 }
 
-async function showNoteTab(name) {
-  await vscode.commands.executeCommand(`brainnotes.note.tab.${name}`);
-  await vscode.commands.executeCommand("brainnotes.note.focus");
+async function showTab(view, name) {
+  await vscode.commands.executeCommand(`brainnotes.${view}.tab.${name}`);
+  await vscode.commands.executeCommand(`brainnotes.${view}.focus`);
 }
 
 function activeNoteUri() {
@@ -300,11 +300,7 @@ async function undo() {
 }
 
 // undoEntry shows what restoring one journal entry changes, then restores it.
-async function undoEntry(idOrItem) {
-  const id = typeof idOrItem === "string" ? idOrItem : idOrItem?.entry?.id;
-  if (!id) {
-    return;
-  }
+async function undoEntry(id) {
   const preview = await client.sendRequest("bn/undoPreview", { entryId: id });
   if (preview.blocked) {
     vscode.window.showWarningMessage(`Brain Notes: ${preview.blocked}`);
@@ -1050,9 +1046,8 @@ async function loadToday() {
         : [messageItem("Set [cockpit] wip_statuses to track open loops.")]),
   ];
   if (inbox) {
-    const uri = vscode.Uri.parse(inbox.uri);
     const item = messageItem(`Inbox (${inbox.count})`);
-    item.command = { command: "vscode.open", title: "Open inbox", arguments: [uri] };
+    item.command = { command: "brainnotes.showTriage", title: "Show Triage" };
     items.push(item);
   }
   return items;
@@ -1166,18 +1161,6 @@ async function fixTask(item) {
   }
 }
 
-async function loadHistory() {
-  const history = await client.sendRequest("bn/history", {});
-  return history.map((e) => {
-    const item = new vscode.TreeItem(e.command, vscode.TreeItemCollapsibleState.None);
-    item.description = new Date(e.timestamp).toLocaleString();
-    item.tooltip = e.paths.join("\n");
-    item.contextValue = "historyEntry";
-    item.entry = e;
-    return item;
-  });
-}
-
 // SavedViewsView lists the [[views]] in brainnotes.toml; each expands to the
 // notes it selects, run by the CLI.
 class SavedViewsView {
@@ -1220,6 +1203,47 @@ class SavedViewsView {
       return [messageItem(err.message)];
     }
   }
+}
+
+// GroupsView shows other providers' top-level items under one counted group
+// each; expanding an item asks the provider it came from, so lazy children
+// (saved views) still load on demand.
+class GroupsView {
+  constructor(groups) {
+    this.groups = groups;
+    this.emitter = new vscode.EventEmitter();
+    this.onDidChangeTreeData = this.emitter.event;
+    for (const { provider } of groups) {
+      provider.onDidChangeTreeData(() => this.emitter.fire());
+    }
+  }
+
+  getTreeItem(item) {
+    return item;
+  }
+
+  async getChildren(parent) {
+    if (parent?.groupChildren) {
+      return parent.groupChildren;
+    }
+    if (parent) {
+      return tagOrigin(await parent.origin.getChildren(parent), parent.origin);
+    }
+    return Promise.all(this.groups.map(async ({ label, provider, collapsed }) => {
+      const children = tagOrigin(await provider.getChildren(), provider);
+      const item = groupItem(label, String(children.filter((c) => c.contextValue !== "message").length), []);
+      item.collapsibleState = collapsed ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded;
+      item.groupChildren = children;
+      return item;
+    }));
+  }
+}
+
+function tagOrigin(items, origin) {
+  for (const item of items) {
+    item.origin = origin;
+  }
+  return items;
 }
 
 function refreshViews() {
@@ -1411,8 +1435,15 @@ function registerViews(context) {
   const pinned = new NoteView(loadPinned);
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
-  const history = new NoteView(loadHistory);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today, query, properties);
+  const triage = new GroupsView([
+    { label: "Unfiled", provider: unfiled },
+    { label: "Fixes", provider: fixes, collapsed: true },
+  ]);
+  const library = new GroupsView([
+    { label: "Pinned", provider: pinned },
+    { label: "Saved views", provider: savedViews },
+  ]);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1435,7 +1466,7 @@ function registerViews(context) {
   return Promise.all([
     registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home }),
     registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
-    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history, Query: query, Properties: properties }),
+    registerTabbedView(context, "brainnotes.vault", { Triage: triage, Library: library, Query: query, Properties: properties }),
   ]);
 }
 
@@ -1470,15 +1501,16 @@ async function activate(context) {
       }
       await start();
     },
-    "brainnotes.showBacklinks": () => showNoteTab("Backlinks"),
-    "brainnotes.showRelated": () => showNoteTab("Related"),
+    "brainnotes.showBacklinks": () => showTab("note", "Backlinks"),
+    "brainnotes.showRelated": () => showTab("note", "Related"),
+    "brainnotes.showTriage": () => showTab("vault", "Triage"),
     "brainnotes.fileNote": fileNote,
     "brainnotes.newNote": newNote,
     "brainnotes.setProperty": setProperty,
     "brainnotes.extractNote": extractNote,
     "brainnotes.pinNote": pinNote,
     "brainnotes.undo": undo,
-    "brainnotes.showMentions": () => showNoteTab("Mentions"),
+    "brainnotes.showMentions": () => showTab("note", "Mentions"),
     "brainnotes.openMention": openMention,
     "brainnotes.captureSelection": captureSelection,
     "brainnotes.moveNote": moveNote,
@@ -1495,7 +1527,6 @@ async function activate(context) {
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.fixTask": fixTask,
     "brainnotes.showGraph": showGraph,
-    "brainnotes.undoEntry": undoEntry,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
     "brainnotes.relatedLater": (item) => relatedFeedback(item, "later"),
@@ -1513,7 +1544,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today, Query, Properties.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties.
   return { client: () => client, views, extendMarkdownIt };
 }
 

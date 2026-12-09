@@ -1,7 +1,7 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, pasted attachments, Home, pinned, Daily Fixes and history views, related notes, unlinked mentions, filing, saved views, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, pasted attachments, Home, triage (unfiled and Daily Fixes), library (pinned and saved views), related notes, unlinked mentions, filing, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
   "version": "0.6.0",
   "publisher": "sglavoie",
   "license": "MIT",
@@ -157,10 +157,6 @@
         "title": "Fix…"
       },
       {
-        "command": "brainnotes.undoEntry",
-        "title": "Undo…"
-      },
-      {
         "command": "brainnotes.showGraph",
         "title": "Brain Notes: Show Local Graph",
         "icon": "$(type-hierarchy)"
@@ -226,53 +222,23 @@
         "icon": "$(circle-filled)"
       },
       {
-        "command": "brainnotes.vault.tab.Pinned",
-        "title": "Pinned",
-        "icon": "$(pinned)"
-      },
-      {
-        "command": "brainnotes.vault.tab.Pinned.selected",
-        "title": "Pinned (selected)",
-        "icon": "$(circle-filled)"
-      },
-      {
-        "command": "brainnotes.vault.tab.Unfiled",
-        "title": "Unfiled",
+        "command": "brainnotes.vault.tab.Triage",
+        "title": "Triage",
         "icon": "$(inbox)"
       },
       {
-        "command": "brainnotes.vault.tab.Unfiled.selected",
-        "title": "Unfiled (selected)",
+        "command": "brainnotes.vault.tab.Triage.selected",
+        "title": "Triage (selected)",
         "icon": "$(circle-filled)"
       },
       {
-        "command": "brainnotes.vault.tab.Fixes",
-        "title": "Fixes",
-        "icon": "$(tools)"
+        "command": "brainnotes.vault.tab.Library",
+        "title": "Library",
+        "icon": "$(library)"
       },
       {
-        "command": "brainnotes.vault.tab.Fixes.selected",
-        "title": "Fixes (selected)",
-        "icon": "$(circle-filled)"
-      },
-      {
-        "command": "brainnotes.vault.tab.Views",
-        "title": "Views",
-        "icon": "$(list-tree)"
-      },
-      {
-        "command": "brainnotes.vault.tab.Views.selected",
-        "title": "Views (selected)",
-        "icon": "$(circle-filled)"
-      },
-      {
-        "command": "brainnotes.vault.tab.History",
-        "title": "History",
-        "icon": "$(history)"
-      },
-      {
-        "command": "brainnotes.vault.tab.History.selected",
-        "title": "History (selected)",
+        "command": "brainnotes.vault.tab.Library.selected",
+        "title": "Library (selected)",
         "icon": "$(circle-filled)"
       },
       {
@@ -486,54 +452,24 @@
           "group": "navigation@3"
         },
         {
-          "command": "brainnotes.vault.tab.Pinned",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab != Pinned",
+          "command": "brainnotes.vault.tab.Triage",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Triage",
           "group": "navigation@1"
         },
         {
-          "command": "brainnotes.vault.tab.Pinned.selected",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab == Pinned",
+          "command": "brainnotes.vault.tab.Triage.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Triage",
           "group": "navigation@1"
         },
         {
-          "command": "brainnotes.vault.tab.Unfiled",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab != Unfiled",
+          "command": "brainnotes.vault.tab.Library",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Library",
           "group": "navigation@2"
         },
         {
-          "command": "brainnotes.vault.tab.Unfiled.selected",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab == Unfiled",
+          "command": "brainnotes.vault.tab.Library.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Library",
           "group": "navigation@2"
-        },
-        {
-          "command": "brainnotes.vault.tab.Fixes",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab != Fixes",
-          "group": "navigation@3"
-        },
-        {
-          "command": "brainnotes.vault.tab.Fixes.selected",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab == Fixes",
-          "group": "navigation@3"
-        },
-        {
-          "command": "brainnotes.vault.tab.Views",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab != Views",
-          "group": "navigation@4"
-        },
-        {
-          "command": "brainnotes.vault.tab.Views.selected",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab == Views",
-          "group": "navigation@4"
-        },
-        {
-          "command": "brainnotes.vault.tab.History",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab != History",
-          "group": "navigation@5"
-        },
-        {
-          "command": "brainnotes.vault.tab.History.selected",
-          "when": "view == brainnotes.vault && brainnotes.vault.tab == History",
-          "group": "navigation@5"
         },
         {
           "command": "brainnotes.vault.tab.Query",
@@ -615,11 +551,6 @@
         {
           "command": "brainnotes.fixTask",
           "when": "view == brainnotes.vault && viewItem == fixTask",
-          "group": "inline"
-        },
-        {
-          "command": "brainnotes.undoEntry",
-          "when": "view == brainnotes.vault && viewItem == historyEntry",
           "group": "inline"
         },
         {
@@ -761,10 +692,6 @@
           "when": "false"
         },
         {
-          "command": "brainnotes.undoEntry",
-          "when": "false"
-        },
-        {
           "command": "brainnotes.showGraph",
           "when": "editorLangId == markdown"
         },
@@ -817,43 +744,19 @@
           "when": "false"
         },
         {
-          "command": "brainnotes.vault.tab.Pinned",
+          "command": "brainnotes.vault.tab.Triage",
           "when": "false"
         },
         {
-          "command": "brainnotes.vault.tab.Pinned.selected",
+          "command": "brainnotes.vault.tab.Triage.selected",
           "when": "false"
         },
         {
-          "command": "brainnotes.vault.tab.Unfiled",
+          "command": "brainnotes.vault.tab.Library",
           "when": "false"
         },
         {
-          "command": "brainnotes.vault.tab.Unfiled.selected",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.Fixes",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.Fixes.selected",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.Views",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.Views.selected",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.History",
-          "when": "false"
-        },
-        {
-          "command": "brainnotes.vault.tab.History.selected",
+          "command": "brainnotes.vault.tab.Library.selected",
           "when": "false"
         },
         {
