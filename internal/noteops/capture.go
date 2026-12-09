@@ -50,6 +50,12 @@ type captureOptions struct {
 	command        string
 	journalOptions []journal.RecorderOption
 	ctx            context.Context
+	requires       []captureRequire
+}
+
+type captureRequire struct {
+	path   string
+	expect vault.FileExpectation
 }
 
 // CaptureOption customizes ApplyCapture.
@@ -74,6 +80,15 @@ func WithCaptureContext(ctx context.Context) CaptureOption {
 func WithCaptureJournalOptions(opts ...journal.RecorderOption) CaptureOption {
 	return func(o *captureOptions) {
 		o.journalOptions = append(o.journalOptions, opts...)
+	}
+}
+
+// WithCaptureRequire pins a file the write depends on but does not change,
+// such as a configuration layer, so CommitCaptureSplit refuses at the commit
+// boundary if it moved. ApplyCapture ignores it.
+func WithCaptureRequire(path string, expect vault.FileExpectation) CaptureOption {
+	return func(o *captureOptions) {
+		o.requires = append(o.requires, captureRequire{path: path, expect: expect})
 	}
 }
 

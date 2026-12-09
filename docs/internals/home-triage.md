@@ -122,6 +122,10 @@ Both remove the entry from the inbox in the same transaction
 `FileTxn`, journal command `bn web capture-promote` or `bn web capture-append`).
 Undo restores both files. A stale fingerprint is `preview_stale`.
 
+`bn lsp` offers the same split as `bn/inbox`, `bn/inboxPreview` and
+`bn.inboxApply` (journal command `bn lsp capture-promote` or
+`bn lsp capture-append`); see [the lsp package](packages/lsp.md).
+
 ## Surfaces
 
 - `/` redirects (302) to the Home note while the filing index is active, and

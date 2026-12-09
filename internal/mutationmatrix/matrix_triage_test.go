@@ -77,3 +77,36 @@ func firstInboxFingerprint(t *testing.T, h *harness) string {
 	}
 	return payload.Entries[0].Fingerprint
 }
+
+// lspInboxRow lists the inbox, previews moving its one capture and applies the
+// preview, all over one language-server connection.
+func lspInboxRow(name string, request func(*harness) map[string]any, touches ...string) mutation {
+	m := connectedReceiptMutation(name, "bn/inboxPreview", "bn.inboxApply", func(t *testing.T, h *harness, send lspSend) any {
+		var listing struct {
+			Entries []struct{ Fingerprint string }
+		}
+		reply := send("bn/inbox", "10", nil)
+		if err := json.Unmarshal(reply.Result, &listing); err != nil || len(listing.Entries) != 1 {
+			t.Fatalf("bn/inbox: %s, %v", reply.Result, err)
+		}
+		params := request(h)
+		params["fingerprint"] = listing.Entries[0].Fingerprint
+		return params
+	}, touches...)
+	m.prepare = func(_ *testing.T, h *harness) any {
+		commitFiles(h, map[string]string{"Inbox.md": matrixInbox})
+		return nil
+	}
+	return m
+}
+
+func lspInboxMutations() []mutation {
+	return []mutation{
+		lspInboxRow("inbox-promote", func(*harness) map[string]any {
+			return map[string]any{"mode": "promote", "title": "Matrix capture"}
+		}, "Inbox.md", matrixPromoteRel),
+		lspInboxRow("inbox-append", func(h *harness) map[string]any {
+			return map[string]any{"mode": "append", "target": lspURI(h, "Notes/Gamma.md")}
+		}, "Inbox.md", "Notes/Gamma.md"),
+	}
+}

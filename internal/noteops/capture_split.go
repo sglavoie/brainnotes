@@ -440,16 +440,30 @@ func CommitCaptureSplit(vaultRoot string, plan *CaptureSplitPlan, opts ...Captur
 	if err != nil {
 		return nil, WrapError(CodeInternal, "capture: open transaction", err)
 	}
-	if err := txn.Write(plan.Inbox.Path.AbsPath, plan.Inbox.Content, 0, plan.Inbox.Expect); err != nil {
-		return nil, ClassifyTxnError("capture: plan inbox write", err)
-	}
-	if err := txn.Write(plan.Target.Path.AbsPath, plan.Target.Content, 0, plan.Target.Expect); err != nil {
-		return nil, ClassifyTxnError("capture: plan target write", err)
+	if err := stageCaptureSplit(txn, plan, cfg.requires); err != nil {
+		return nil, err
 	}
 	if err := txn.Commit(j); err != nil {
 		return nil, ClassifyTxnError("capture: split inbox entry", err)
 	}
 	return j.Finalize()
+}
+
+// stageCaptureSplit stages both writes, each pinned to its planned revision,
+// and the read-only requirements.
+func stageCaptureSplit(txn *vault.FileTxn, plan *CaptureSplitPlan, requires []captureRequire) error {
+	if err := txn.Write(plan.Inbox.Path.AbsPath, plan.Inbox.Content, 0, plan.Inbox.Expect); err != nil {
+		return ClassifyTxnError("capture: plan inbox write", err)
+	}
+	if err := txn.Write(plan.Target.Path.AbsPath, plan.Target.Content, 0, plan.Target.Expect); err != nil {
+		return ClassifyTxnError("capture: plan target write", err)
+	}
+	for _, req := range requires {
+		if err := txn.Require(req.path, req.expect); err != nil {
+			return ClassifyTxnError("capture: pin "+req.path, err)
+		}
+	}
+	return nil
 }
 
 // SuggestCaptureTitle proposes a note title from capture text: its first line,

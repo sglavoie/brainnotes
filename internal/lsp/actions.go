@@ -189,6 +189,7 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 func (s *Server) resultCommands() map[string]func(context.Context, []json.RawMessage) (any, error) {
 	return map[string]func(context.Context, []json.RawMessage) (any, error){
 		commandAddAttachment: s.runAddAttachment,
+		commandInboxApply:    s.runInboxApply,
 	}
 }
 

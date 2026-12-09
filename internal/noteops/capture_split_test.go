@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sglavoie/brainnotes/internal/vault"
 )
 
 const splitInbox = "---\ntitle: Inbox\n---\nIntro line.\n\n## Captures\n- 2026-08-17 09:30 buy milk\n- 2026-08-17 09:45 Read about graph theory\n  with a continuation\n- no timestamp here\n\n## Later\nkeep\n"
@@ -203,5 +205,32 @@ func TestSuggestCaptureTitle(t *testing.T) {
 		if got := SuggestCaptureTitle(in); got != want {
 			t.Errorf("SuggestCaptureTitle(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A required file that changes between planning and commit refuses the split
+// and writes neither file.
+func TestCommitCaptureSplitRequire(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeSplitFile(t, root, "Inbox.md", splitInbox)
+	writeSplitFile(t, root, "brainnotes.toml", "# before\n")
+	entry := splitEntries(t, root).Entries[0]
+	plan, err := PlanCapturePromote(root, CaptureSplitRequest{
+		InboxRel: "Inbox.md", Heading: captureHeading, Fingerprint: entry.Fingerprint, Title: "milk",
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := WithCaptureRequire(filepath.Join(root, "brainnotes.toml"), vault.ExpectHash(vault.HashBytes([]byte("# before\n"))))
+	writeSplitFile(t, root, "brainnotes.toml", "# replaced\n")
+	if _, err := CommitCaptureSplit(root, plan, pinned); err == nil {
+		t.Fatal("commit under a replaced configuration succeeded")
+	}
+	if _, err := os.Stat(filepath.Join(root, "milk.md")); !os.IsNotExist(err) {
+		t.Fatalf("new note written: %v", err)
+	}
+	if got := readSplitFile(t, root, "Inbox.md"); got != splitInbox {
+		t.Fatal("inbox changed although the commit failed")
 	}
 }

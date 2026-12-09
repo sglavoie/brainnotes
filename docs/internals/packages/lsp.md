@@ -148,6 +148,8 @@ A case can exercise one representative operation of a command with several varia
 | `bn.schemaApply {receipt}` | `propworkbench.Apply` journals the previewed portable configuration patch | unsaved configuration, expired or stale receipt, changed configuration layers | `schema-apply` |
 | `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | empty name or expression, invalid query, unsaved `brainnotes.toml` or stale configuration layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. | `save-view` |
 | `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit | `create-synthesis` |
+| `bn.inboxApply {receipt}` (`promote`) | `noteops.CommitCaptureSplit` as `bn lsp capture-promote`: the entry leaves the inbox and becomes a new note (exclusive create), both files in one transaction and one journal entry, the configuration layers required unchanged at commit; answers `{uri}` and sends `bn/noteCreated` | the inbox has unsaved changes (receipt kept for the retry); reused or expired receipt; the inbox, the destination or the configuration changed since the preview (`preview_stale`) | `inbox-promote` |
+| `bn.inboxApply {receipt}` (`append`) | `noteops.CommitCaptureSplit` as `bn lsp capture-append`: the entry's lines move verbatim to the end of the target, or of its `targetHeading` section (created when absent), one transaction and one journal entry; answers `{uri}` | the inbox or target has unsaved changes (receipt kept); reused or expired receipt; the inbox, the target or the configuration changed since the preview (`preview_stale`) | `inbox-append` |
 
 `noteops.RewriteNoteTexts` is the shared writer for span edits: callers
 replace spans of a note's saved text (so every other byte, frontmatter
@@ -268,6 +270,18 @@ no-ops carry no receipt.
 `bn/bulkPreview {uris, op, key, value?}` returns the changed notes and issues a receipt only for a batch with changes.
 Use `set`, `add` or `remove` with a string value, coerced as for `bn set`, or `unset` with just the key.
 `bn/folderNotes {uri}` lists every indexed note URI under a vault folder, including descendants.
+
+`bn/inbox` reads only, from saved files. It answers `{configured, uri?, heading, exists, entries}`,
+each entry `{fingerprint, text, capturedAt?, line, suggestedTitle}` with `line` the zero-based
+document line of its bullet. The inbox counts as configured when the trimmed path and heading are
+both non-empty, defaults included (the web's rule, not Today's explicit-keys rule).
+`bn/inboxPreview {mode, fingerprint, title?, folder?, target?, targetHeading?}` plans a `promote`
+(new note from `title` in `folder`) or an `append` (onto the note URI `target`) with
+`noteops.PlanCapturePromote` / `PlanCaptureAppend`. It returns `{notes, receipt}`: the inbox and
+destination previews and a one-use receipt pinning both files and the configuration layers. A
+planning refusal (stale fingerprint, existing destination, missing target) carries the noteops code
+in `data.code`. Apply checks the pinned files before replanning, so a destination created or a target
+removed after the preview is `preview_stale`.
 `bn/replacePreview {key, from, to, uris? | expr?}` returns the CLI preview text, a
 `changed` flag and a one-use receipt binding the values and scope. Only omitting both scope
 fields selects the whole vault. An empty URI list selects zero notes. Apply re-evaluates a query

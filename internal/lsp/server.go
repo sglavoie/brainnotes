@@ -57,6 +57,7 @@ type Server struct {
 	bulkReceipts     *propworkbench.Store[bulkPlan]
 	replaceReceipts  *propworkbench.Store[replaceReceipt]
 	propertyReceipts *propworkbench.Store[propertyReceipt]
+	inboxReceipts    *propworkbench.Store[inboxReceipt]
 }
 
 // NewServer opens the vault and prepares a session. Nothing is read from the
@@ -76,6 +77,7 @@ func NewServer(opts Options) (*Server, error) {
 	s.bulkReceipts = propworkbench.NewStore[bulkPlan](0, nil)
 	s.replaceReceipts = propworkbench.NewStore[replaceReceipt](0, nil)
 	s.propertyReceipts = propworkbench.NewStore[propertyReceipt](0, nil)
+	s.inboxReceipts = propworkbench.NewStore[inboxReceipt](0, nil)
 	ws.logf = s.logf
 	s.handlers = s.routes()
 	return s, nil
@@ -119,6 +121,8 @@ func (s *Server) routes() map[string]handler {
 		"bn/unfiled":                          s.handleUnfiled,
 		"bn/pinned":                           s.handlePinned,
 		"bn/todayPanel":                       s.handleTodayPanel,
+		"bn/inbox":                            s.handleInbox,
+		"bn/inboxPreview":                     s.handleInboxPreview,
 		"bn/properties":                       s.handleProperties,
 		"bn/propertyDetail":                   s.handlePropertyDetail,
 		"bn/propertyPreview":                  s.handlePropertyPreview,

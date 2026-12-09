@@ -19,6 +19,14 @@ func receiptMutation(name, preview, apply string, params any, paths ...string) m
 }
 
 func plannedReceiptMutation(name, preview, apply string, params func(*harness) any, paths ...string) mutation {
+	return connectedReceiptMutation(name, preview, apply, func(_ *testing.T, h *harness, _ lspSend) any { return params(h) }, paths...)
+}
+
+type lspSend = func(method, id string, params any) lspReply
+
+// connectedReceiptMutation lets params read over the same connection first;
+// its requests must use ids other than 1 to 3.
+func connectedReceiptMutation(name, preview, apply string, params func(*testing.T, *harness, lspSend) any, paths ...string) mutation {
 	return mutation{name: "lsp/" + name, touches: paths, journaled: true, overHTTP: true,
 		apply: func(t *testing.T, h *harness, _ any) error {
 			send := lspConnection(t, h)
@@ -26,7 +34,7 @@ func plannedReceiptMutation(name, preview, apply string, params func(*harness) a
 				return err
 			}
 			send("initialized", "", map[string]any{})
-			reply := send(preview, "2", params(h))
+			reply := send(preview, "2", params(t, h, send))
 			if err := reply.failure(); err != nil {
 				return err
 			}
