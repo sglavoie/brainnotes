@@ -49,6 +49,8 @@ type Mutation struct {
 	Notes    []string               `json:"notes"`
 	Value    *properties.TypedValue `json:"value"`
 	Match    *properties.TypedValue `json:"match"`
+	// Sources is the set of typed values to coalesce in a vault-wide merge.
+	Sources []properties.TypedValue `json:"-"`
 }
 
 // ValueEdit is one immediate single-note edit, guarded by the note
@@ -87,6 +89,10 @@ func (d Definition) definition() config.PropertyDefinition {
 }
 
 func (req Mutation) Normalized() (Mutation, error) {
+	return req.normalize(false)
+}
+
+func (req Mutation) normalize(vaultWide bool) (Mutation, error) {
 	out := req
 	out.Property = strings.TrimSpace(req.Property)
 	out.NewName = strings.TrimSpace(req.NewName)
@@ -95,7 +101,7 @@ func (req Mutation) Normalized() (Mutation, error) {
 	if out.Property == "" {
 		return Mutation{}, noteops.Errorf(noteops.CodeInvalidRequest, "properties: property is required")
 	}
-	if len(out.Notes) == 0 {
+	if !vaultWide && len(out.Notes) == 0 {
 		return Mutation{}, noteops.Errorf(noteops.CodeInvalidRequest, "properties: no notes selected")
 	}
 
@@ -113,7 +119,7 @@ func (req Mutation) validateAction() error {
 		}
 	case Unset, Repair:
 	case ReplaceValue:
-		if req.Match == nil || req.Value == nil {
+		if (req.Match == nil && len(req.Sources) == 0) || req.Value == nil {
 			return noteops.Errorf(noteops.CodeInvalidRequest, "properties: replace_value requires match and value")
 		}
 	case Rename:

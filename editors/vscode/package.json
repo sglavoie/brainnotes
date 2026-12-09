@@ -309,6 +309,46 @@
         "category": "Brain Notes",
         "icon": "$(save)",
         "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.vault.tab.Properties",
+        "title": "Properties",
+        "icon": "$(symbol-property)"
+      },
+      {
+        "command": "brainnotes.vault.tab.Properties.selected",
+        "title": "Properties (selected)",
+        "icon": "$(circle-filled)"
+      },
+      {
+        "command": "brainnotes.renameValue",
+        "title": "Rename Value…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.mergeValues",
+        "title": "Merge Values into…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.renameKey",
+        "title": "Rename Key…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.editDefinition",
+        "title": "Edit Definition…",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.removeDefinition",
+        "title": "Remove Definition",
+        "category": "Brain Notes",
+        "enablement": "brainnotes.vaultWritable"
       }
     ],
     "viewsContainers": {
@@ -482,6 +522,16 @@
           "command": "brainnotes.saveQueryView",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == Query",
           "group": "query"
+        },
+        {
+          "command": "brainnotes.vault.tab.Properties",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab != Properties",
+          "group": "navigation@7"
+        },
+        {
+          "command": "brainnotes.vault.tab.Properties.selected",
+          "when": "view == brainnotes.vault && brainnotes.vault.tab == Properties",
+          "group": "navigation@7"
         }
       ],
       "view/item/context": [
@@ -534,6 +584,31 @@
           "command": "brainnotes.saveQueryView",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
           "group": "query"
+        },
+        {
+          "command": "brainnotes.renameValue",
+          "when": "view == brainnotes.vault && viewItem == propertyValue",
+          "group": "properties"
+        },
+        {
+          "command": "brainnotes.mergeValues",
+          "when": "view == brainnotes.vault && viewItem =~ /^(propertyKey|declaredProperty|propertyValue)$/",
+          "group": "properties"
+        },
+        {
+          "command": "brainnotes.renameKey",
+          "when": "view == brainnotes.vault && viewItem =~ /^(propertyKey|declaredProperty)$/",
+          "group": "properties"
+        },
+        {
+          "command": "brainnotes.editDefinition",
+          "when": "view == brainnotes.vault && viewItem =~ /^(propertyKey|declaredProperty)$/",
+          "group": "properties"
+        },
+        {
+          "command": "brainnotes.removeDefinition",
+          "when": "view == brainnotes.vault && viewItem == declaredProperty",
+          "group": "properties"
         }
       ],
       "commandPalette": [
@@ -715,6 +790,34 @@
         },
         {
           "command": "brainnotes.vault.tab.Query.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Properties",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.vault.tab.Properties.selected",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.renameValue",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.mergeValues",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.renameKey",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.editDefinition",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.removeDefinition",
           "when": "false"
         }
       ],

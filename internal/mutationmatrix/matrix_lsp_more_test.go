@@ -163,12 +163,8 @@ func lspTextMutations() []mutation {
 func lspResult(t *testing.T, h *harness, method string, params, out any) error {
 	t.Helper()
 	msg := lspAnswer(t, lspSession(t, h, method, params), method)
-	if msg.Error != nil {
-		code := noteops.ErrorCode("")
-		if msg.Error.Data != nil {
-			code = noteops.ErrorCode(msg.Error.Data.Code)
-		}
-		return &noteops.Error{Code: code, Message: msg.Error.Message}
+	if err := msg.failure(); err != nil {
+		return err
 	}
 	if err := json.Unmarshal(msg.Result, out); err != nil {
 		t.Fatalf("decode %s result: %v", method, err)
@@ -217,10 +213,25 @@ type lspReply struct {
 	} `json:"error"`
 }
 
+func (msg lspReply) failure() error {
+	if msg.Error != nil {
+		code := noteops.ErrorCode("")
+		if msg.Error.Data != nil {
+			code = noteops.ErrorCode(msg.Error.Data.Code)
+		}
+		return &noteops.Error{Code: code, Message: msg.Error.Message}
+	}
+	return nil
+}
+
 // lspAnswer finds the response to request 2 in a session's output.
 func lspAnswer(t *testing.T, stream, method string) lspReply {
 	t.Helper()
-	r := bufio.NewReader(strings.NewReader(stream))
+	return readLSPReply(t, bufio.NewReader(strings.NewReader(stream)), method, "2")
+}
+
+func readLSPReply(t *testing.T, r *bufio.Reader, method, id string) lspReply {
+	t.Helper()
 	for {
 		var length int
 		if _, err := fmt.Fscanf(r, "Content-Length: %d\r\n\r\n", &length); err != nil {
@@ -237,7 +248,7 @@ func lspAnswer(t *testing.T, stream, method string) lspReply {
 		if err := json.Unmarshal(body, &msg); err != nil {
 			t.Fatalf("decode bn lsp message: %v", err)
 		}
-		if string(msg.ID) == "2" {
+		if string(msg.ID) == id {
 			return msg
 		}
 	}

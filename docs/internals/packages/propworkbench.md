@@ -6,6 +6,9 @@ a `NoteSet` keyed by vault-relative path. Include the load errors alongside
 the loaded notes so the preview can distinguish malformed files from missing ones.
 
 `PlanMutation` prepares set, unset, value replacement, key rename and repair.
+`PlanVaultMutation` selects notes that store the key on each replan. For a merge,
+`Mutation.Sources` identifies the typed values to coalesce into one target per
+affected list.
 Its `Previews()` returns the changes to show for each affected note. A key rename
 can also change the portable definition. A fatal blocker refuses the entire
 selection. Repair skips are advisory. `PlanSchema` patches the portable
@@ -21,6 +24,7 @@ with no config change has no receipt. A `Store[T]` holds payloads in memory for
 five minutes by default and keeps up to 64 outstanding receipts across kinds.
 Consuming an ID spends it even when the kind check or a subsequent apply fails.
 
+The LSP uses `ConsumeWhen` to preserve the receipt while affected editor buffers need saving.
 After consuming the receipt, call `Apply` with the stored revision and a callback
 that replans the stored request against a fresh snapshot and returns its
 `ConfigPin`. Apply checks the file digests before replanning and verifies the

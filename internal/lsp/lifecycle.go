@@ -26,7 +26,7 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
 		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
 		commandAddToThread, commandUnsetProperty, commandToggleTask, commandConvertMarkdown, commandQueryLinks,
-		commandAddAttachment, commandCreateSynthesis, commandSaveView}
+		commandAddAttachment, commandCreateSynthesis, commandSaveView, commandPropertyApply, commandSchemaApply}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
 	}

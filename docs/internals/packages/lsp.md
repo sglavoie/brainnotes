@@ -141,6 +141,8 @@ argv:
 | `bn.convertMarkdownLink` | `noteops.RewriteNoteTexts` (`convert-markdown-link`): the `[text](path)` becomes `[[Target#Heading\|text]]` (alias dropped when it is the title) | the note has unsaved changes; the link is no longer there; it no longer names exactly one note |
 | `bn.writeQueryLinks` | `noteops.RewriteNoteTexts` (`query-links`): a `<!-- bn:query-links -->` … `<!-- bn:query-links:end -->` list of `[[links]]` right after the block's closing fence, replacing the list a previous run left there | the note has unsaved changes; the line no longer opens a query block; the block fails; it now matches a different number of notes than previewed (`conflict`) |
 | `bn.addAttachment` | `attachments.Store.Stage` into `.bnotes/uploads`, then `noteops.SaveSource` with the reference inserted at the caret and the upload as an `AttachmentCommit`: one transaction, one journal entry for note and file; the staged copy is forgotten after, or discarded on failure. Answers `{relPath, reference}` | the note has unsaved changes; the caret is in the frontmatter; the file is too large or its name unusable; the note moved on since it was read (stale revision) |
+| `bn.propertyApply {receipt}` | `propworkbench.Apply` journals all changed notes and any renamed definition together | unsaved affected file, expired or stale receipt, changed configuration or selection, blocked plan |
+| `bn.schemaApply {receipt}` | `propworkbench.Apply` journals the previewed portable configuration patch | unsaved configuration, expired or stale receipt, changed configuration layers |
 | `bn.saveView {name, expr, replace?, receipt?}` | `savedviews.Prepare` and `Plan.Commit`, shared with web views, journal the portable configuration | invalid query, unsaved configuration or stale layers. A duplicate returns `duplicateView` with the diff and receipt. Confirm the diff and retry with `replace: true` and that receipt. |
 | `bn.createSynthesis` | `noteops.ApplySynthesisNote` with the plan rebuilt from the same input, journaled under the server's command (`noteops.WithSynthesisCommand`) | no receipt; a source has unsaved changes; the receipt differs from the rebuilt plan's (`conflict`); the destination exists or a pinned file moved on at commit |
 
@@ -245,6 +247,16 @@ existence flag, or null when the daily template is missing. `touched` merges jou
 times and file mtimes since local midnight, newest first, capped at 30 distinct notes.
 `openLoops` carries the WIP notes, configured flag and limit. The optional `inbox`
 contains the URI and count, including zero, when both capture settings are explicit.
+`bn/properties` lists configured and observed keys with note counts, observed kinds and optional definitions.
+`bn/propertyDetail {key}` returns typed value buckets, their note counts and the notes in each bucket.
+`bn/propertyPreview {action, key, from?, to}` previews a typed value rename, a merge of two or more
+typed sources into one scalar target, or a key rename. Actions are `rename-value`, `merge-values`
+and `rename-key`. The response contains per-note changes, any config diff and blockers, and a
+one-use receipt for an applicable change. A merge coalesces matching list elements in place.
+`bn/schemaPreview {key, definition | delete: true}` returns the portable configuration diff
+and a receipt. Definitions use type, optional list items, required and allowed values. Redeem either
+receipt on the issuing connection. A dirty-file refusal preserves it for the save retry.
+
 `bn/query {expr, limit?}` reads the snapshot, including unsaved edits, through the
 same evaluator as `bn find -q`. It returns `{valid, error?, matches, facets}`.
 Matches are `{uri, title}` in path order, with `linkTarget` when a wikilink needs a path to disambiguate the title. The default and maximum limit is 500.

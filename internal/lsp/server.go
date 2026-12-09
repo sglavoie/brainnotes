@@ -7,6 +7,7 @@ import (
 	"io"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/propworkbench"
 )
 
 // Options configure a Server.
@@ -52,7 +53,8 @@ type Server struct {
 	// inbox queues incoming messages and tracks cancellation (transport.go).
 	inbox *inbox
 	// relinks caches relink dry runs for code actions (vaultcmds.go).
-	relinks relinkCache
+	relinks          relinkCache
+	propertyReceipts *propworkbench.Store[propertyReceipt]
 }
 
 // NewServer opens the vault and prepares a session. Nothing is read from the
@@ -69,6 +71,7 @@ func NewServer(opts Options) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{opts: opts, docs: newDocuments(), ws: ws, linkSuggestions: true}
+	s.propertyReceipts = propworkbench.NewStore[propertyReceipt](0, nil)
 	ws.logf = s.logf
 	s.handlers = s.routes()
 	return s, nil
@@ -112,6 +115,10 @@ func (s *Server) routes() map[string]handler {
 		"bn/unfiled":                          s.handleUnfiled,
 		"bn/pinned":                           s.handlePinned,
 		"bn/todayPanel":                       s.handleTodayPanel,
+		"bn/properties":                       s.handleProperties,
+		"bn/propertyDetail":                   s.handlePropertyDetail,
+		"bn/propertyPreview":                  s.handlePropertyPreview,
+		"bn/schemaPreview":                    s.handleSchemaPreview,
 		"bn/query":                            s.handleQuery,
 		"bn/queryCompletions":                 s.handleQueryCompletions,
 		"bn/home":                             s.handleHome,

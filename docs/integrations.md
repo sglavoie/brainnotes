@@ -213,12 +213,15 @@ the active tab.
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.
 - **Vault** has Pinned, Unfiled (File under hub…), Fixes (Fix…), Views (expand a saved
-  view to open a matching note), History (Undo…), and Query. Edit Query opens a small webview
+  view to open a matching note), History (Undo…), Query, and Properties. Edit Query opens a small webview
   with caret-aware completion, inline errors and the workspace’s ten most recent expressions.
   Select a facet to narrow the whole query, and select it again to remove it. Open matches,
   copy their wikilinks, insert a query block at the Markdown caret, or save the query under Views.
   Inserting a block leaves the editor dirty. Saving a view journals the configuration change and
   asks for confirmation before replacing an existing name.
+  Expand a Properties key and value to find its notes. Context actions rename keys or values,
+  merge selected values, and edit or remove schema definitions. Each action previews the changes,
+  offers the full read-only diff, and records the confirmed write in the journal.
 
 The extension renders wikilinks, full embeds and query blocks in VS Code's Markdown
 preview from `bn/preview`, draws a Local Graph beside the editor from

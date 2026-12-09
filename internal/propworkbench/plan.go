@@ -157,7 +157,30 @@ func (p *Plan) FileStates() []FileState {
 
 // PlanMutation resolves a note-mutation request into the exact bytes it would write.
 func PlanMutation(root string, notes NoteSet, cfg *config.Config, configPath string, req Mutation) (*Plan, error) {
-	req, err := req.Normalized()
+	return planMutation(root, notes, cfg, configPath, req, false)
+}
+
+// PlanVaultMutation selects every note storing the key, including newly matching
+// notes on a replan. A declared key can be renamed even in an empty vault.
+func PlanVaultMutation(root string, notes NoteSet, cfg *config.Config, configPath string, req Mutation) (*Plan, error) {
+	req.Notes = nil
+	for path, note := range notes.Notes {
+		front, err := note.Front()
+		if err != nil {
+			return nil, err
+		}
+		if front != nil && front.Has(req.Property) {
+			req.Notes = append(req.Notes, path)
+		}
+	}
+	for path := range notes.ParseErrors {
+		req.Notes = append(req.Notes, path)
+	}
+	return planMutation(root, notes, cfg, configPath, req, true)
+}
+
+func planMutation(root string, notes NoteSet, cfg *config.Config, configPath string, req Mutation, vaultWide bool) (*Plan, error) {
+	req, err := req.normalize(vaultWide)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +379,7 @@ func applyPropertyAction(front *frontmatter.Map, req Mutation, fm *config.Frontm
 		return []noteops.PreviewChange{noteops.FrontmatterChange(key, true, before, false, nil)}, nil, true, nil
 
 	case ReplaceValue:
-		next, kinds, ok := replacePropertyValue(front, key, *req.Match, *req.Value, replacement)
+		next, kinds, ok := replacePropertyValue(front, req, replacement)
 		if !ok {
 			return nil, nil, false, nil
 		}

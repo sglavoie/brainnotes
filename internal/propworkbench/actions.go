@@ -47,42 +47,64 @@ func applyPropertyRepair(front *frontmatter.Map, key string, fm *config.Frontmat
 // It also reports the kind of every value in the result: a replaced element
 // takes the requested kind and a kept element keeps its current one, which is
 // what lets the caller restore the timestamp spelling that Set drops.
-func replacePropertyValue(front *frontmatter.Map, key string, match, value properties.TypedValue, replacement any) (any, []properties.Kind, bool) {
-	current, ok := properties.ClassifyProperty(front, key)
+func replacePropertyValue(front *frontmatter.Map, req Mutation, replacement any) (any, []properties.Kind, bool) {
+	current, ok := properties.ClassifyProperty(front, req.Property)
 	if !ok {
 		return nil, nil, false
 	}
-	matches := func(value properties.Value) bool { return value.Kind == match.Kind && value.Text == match.Text }
-	raw, _ := front.Get(key)
-
 	if !current.IsList() {
-		if !matches(current) {
-			return nil, nil, false
-		}
-		return replacement, []properties.Kind{value.Kind}, true
+		return replacement, []properties.Kind{req.Value.Kind}, req.matches(current) && !req.retainedTarget(current)
 	}
-
-	items, ok := raw.([]any)
+	items, ok := front.GetList(req.Property)
 	if !ok || len(items) != len(current.Items) {
 		return nil, nil, false
 	}
-	next := make([]any, len(items))
-	kinds := make([]properties.Kind, len(items))
-	replaced := false
-	for i, item := range current.Items {
-		if matches(item) {
-			next[i] = replacement
-			kinds[i] = value.Kind
-			replaced = true
-			continue
+	return replaceListItems(items, current.Items, req, replacement)
+}
+
+func sameValue(item properties.Value, typed properties.TypedValue) bool {
+	return item.Kind == typed.Kind && item.Text == typed.Text
+}
+
+func (req Mutation) matches(item properties.Value) bool {
+	if req.Match != nil {
+		return sameValue(item, *req.Match)
+	}
+	for _, source := range req.Sources {
+		if sameValue(item, source) {
+			return true
 		}
-		next[i] = items[i]
-		kinds[i] = item.Kind
 	}
-	if !replaced {
-		return nil, nil, false
+	return false
+}
+
+// A target may itself be among the merge sources. Keep a note that already
+// holds only that target out of the preview and transaction.
+func (req Mutation) retainedTarget(item properties.Value) bool {
+	return len(req.Sources) > 0 && sameValue(item, *req.Value)
+}
+
+func replaceListItems(items []any, values []properties.Value, req Mutation, replacement any) (any, []properties.Kind, bool) {
+	next := make([]any, 0, len(items))
+	kinds := make([]properties.Kind, 0, len(items))
+	changed, seenTarget := false, false
+	for i, item := range values {
+		raw, kind := items[i], item.Kind
+		matched := req.matches(item) && !req.retainedTarget(item)
+		if matched {
+			raw, kind, changed = replacement, req.Value.Kind, true
+		}
+		// A merge coalesces the selected elements and an existing target in place.
+		if len(req.Sources) > 0 && (matched || req.retainedTarget(item)) {
+			if seenTarget {
+				continue
+			}
+			seenTarget = true
+		}
+		next = append(next, raw)
+		kinds = append(kinds, kind)
 	}
-	return next, kinds, true
+	return next, kinds, changed
 }
 
 // planPropertyConfigRename retargets the property's definition block. A rename

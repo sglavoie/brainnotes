@@ -63,6 +63,11 @@ func (s *Store[T]) Issue(kind string, value T) (Receipt, error) {
 // Consume removes the receipt before returning it, so a replay of the same
 // identifier can never reach apply twice even when the first apply fails.
 func (s *Store[T]) Consume(id string, kind string) (T, error) {
+	return s.ConsumeWhen(id, kind, nil)
+}
+
+// ConsumeWhen preserves a matching receipt when the caller needs the editor to save before retrying.
+func (s *Store[T]) ConsumeWhen(id, kind string, ready func(T) error) (T, error) {
 	var zero T
 	if s == nil {
 		return zero, noteops.Errorf(noteops.CodePreviewRequired, "properties: preview required")
@@ -81,13 +86,17 @@ func (s *Store[T]) Consume(id string, kind string) (T, error) {
 	if !ok {
 		return zero, noteops.Errorf(noteops.CodePreviewRequired, "properties: preview is missing or expired")
 	}
-	delete(s.records, id)
-	if !now.Before(record.ExpiresAt) {
-		return zero, noteops.Errorf(noteops.CodePreviewRequired, "properties: preview is missing or expired")
-	}
+
 	if record.kind != kind {
+		delete(s.records, id)
 		return zero, noteops.Errorf(noteops.CodePreviewRequired, "properties: preview does not match this action")
 	}
+	if ready != nil {
+		if err := ready(record.value); err != nil {
+			return zero, err
+		}
+	}
+	delete(s.records, id)
 	return record.value, nil
 }
 

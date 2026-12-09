@@ -10,6 +10,7 @@
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
+const { registerProperties } = require("./properties");
 const fs = require("fs");
 const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
@@ -54,6 +55,12 @@ function clientOptions() {
       { scheme: "file", pattern: "**/brainnotes.toml" },
     ],
     middleware: {
+      workspace: {
+        async didChangeWatchedFile(event, next) {
+          await next(event);
+          if (/\/brainnotes(?:\.local)?\.toml$/.test(event.uri)) refreshViews();
+        },
+      },
       // Code actions and lenses run their commands through here: save what the
       // server names, then send the command again.
       executeCommand: async (command, args) => {
@@ -1396,12 +1403,13 @@ function registerViews(context) {
   const mentions = new NoteView(loadMentions);
   const savedViews = new SavedViewsView();
   const query = registerQueryView(context, savedViews);
+  const properties = registerProperties(context, { NoteView, noteItem, request: (method, params) => client.sendRequest(method, params), runCommand });
   const home = new NoteView(loadHome);
   const pinned = new NoteView(loadPinned);
   const backlinks = new NoteView(loadBacklinks);
   const fixes = new NoteView(loadFixes);
   const history = new NoteView(loadHistory);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today, query);
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, history, today, query, properties);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1424,7 +1432,7 @@ function registerViews(context) {
   return Promise.all([
     registerTabbedView(context, "brainnotes.today", { Today: today, Brief: brief, Home: home }),
     registerTabbedView(context, "brainnotes.note", { Backlinks: backlinks, Related: related, Mentions: mentions }),
-    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history, Query: query }),
+    registerTabbedView(context, "brainnotes.vault", { Pinned: pinned, Unfiled: unfiled, Fixes: fixes, Views: savedViews, History: history, Query: query, Properties: properties }),
   ]);
 }
 
@@ -1502,7 +1510,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today, Query.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, History, Today, Query, Properties.
   return { client: () => client, views, extendMarkdownIt };
 }
 

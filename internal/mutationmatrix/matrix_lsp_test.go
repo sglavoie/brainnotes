@@ -88,7 +88,7 @@ func commitFiles(h *harness, files map[string]string) {
 // rename, create and repair.
 func lspEditorMutations() []mutation {
 	alphaLink := map[string]any{"start": map[string]any{"line": 5, "character": 16}, "end": map[string]any{"line": 5, "character": 32}}
-	return []mutation{
+	return append([]mutation{
 		saveViewMutation(),
 		{
 			name: "lsp/file-under-hub",
@@ -185,7 +185,7 @@ func lspEditorMutations() []mutation {
 			touches:  []string{".bnotes/recall.json"},
 			overHTTP: true,
 		},
-	}
+	}, propertyApplyMutation(), schemaApplyMutation())
 }
 
 // lspAdviceMutations are the writes behind the unlinked-mention, cockpit
@@ -427,4 +427,17 @@ func saveViewMutation() mutation {
 		},
 		touches: []string{"brainnotes.toml"}, journaled: true, overHTTP: true,
 	}
+}
+
+func propertyApplyMutation() mutation {
+	return receiptMutation("property-apply", "bn/propertyPreview", "bn.propertyApply", map[string]any{
+		"key": "title", "action": "rename-value", "from": map[string]string{"kind": "string", "text": "Alpha"},
+		"to": map[string]string{"kind": "string", "text": "First"},
+	}, "Alpha.md")
+}
+
+func schemaApplyMutation() mutation {
+	return receiptMutation("schema-apply", "bn/schemaPreview", "bn.schemaApply", map[string]any{
+		"key": "area", "definition": map[string]any{"type": "string"},
+	}, "brainnotes.toml")
 }

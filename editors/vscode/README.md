@@ -52,13 +52,18 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     The backlink and related-note code lenses select their tabs. **Show Unlinked Mentions**
     selects Mentions.
   - **Vault** holds Pinned, Unfiled (File under hub…), Fixes (Daily Fixes actions),
-    Views (expand a saved view to open its notes), History (Undo… previews a restore), and Query.
+    Views (expand a saved view to open its notes), History (Undo… previews a restore), Query, and Properties.
     In Query, select **Edit Query…** to open a small webview editor. Suggestions complete the term at
     the caret. Use Down then Enter to choose one, or click it. Enter in the text field runs the query
     and shows any error inline. Clear the field to pick from the last ten queries in this workspace.
     Click a facet value to add it to the entire expression or click it again to remove it.
     Open a result, copy the results as wikilinks, or insert a fenced query at the Markdown caret.
     **Save as View…** journals the change to `brainnotes.toml` and asks before replacing a view.
+    In **Properties**, expand a key to see its typed values and note counts. Expand a value to open
+    its notes. Right-click a value to rename it, or choose **Merge Values into…** and select the
+    source values. Right-click a key to rename it, edit its definition, or remove the definition.
+    Review the first changes in the confirmation or use **Show all** to read the full preview before
+    applying. One `bn undo` restores the files from a property change.
 - **Markdown preview**: VS Code's preview shows `[[links]]` as links (broken ones struck
   through), `![[embeds]]` with the embedded note's full text (nested embeds too, under the
   browser's limits), embedded images, and each `bn-query` block's matches. A link or embed the
