@@ -7,9 +7,10 @@
 // vaults are seeded and served at all; see performance-selection.mjs.
 
 import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { E2E_DIR, REPO_ROOT } from "./manifest.mjs";
+import { E2E_DIR, REPO_ROOT, readManifest } from "./manifest.mjs";
 import { needsPerformance } from "./performance-selection.mjs";
 
 const args = process.argv.slice(2);
@@ -22,4 +23,12 @@ function run(command, commandArgs) {
 }
 
 run(process.execPath, [join(E2E_DIR, "prepare.mjs")]);
+if (process.platform === "darwin") {
+  // Firefox consults Application Support even with a temporary profile. Create the
+  // special folders before macOS gives them a deny-delete ACL that prevents teardown.
+  env.CFFIXED_USER_HOME = readManifest().home;
+  for (const dir of ["Library/Application Support", "Library/Caches", "Downloads"]) {
+    mkdirSync(join(env.CFFIXED_USER_HOME, dir), { recursive: true });
+  }
+}
 run(join(REPO_ROOT, "node_modules", ".bin", "playwright"), ["test", ...args]);
