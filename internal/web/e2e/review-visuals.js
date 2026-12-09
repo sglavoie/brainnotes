@@ -124,12 +124,22 @@ export const reviewVisuals = (snapshot) => {
     else await page.getByLabel("Writing layout").selectOption("write");
     await expect(page.locator(SURFACE)).toBeVisible();
     await page.locator("[data-source-save]").click();
-    await expect(page.locator("[data-source-conflict]")).toBeVisible();
-    await page.locator("[data-source-conflict]").scrollIntoViewIfNeeded();
     await expect(page.locator(".comparison-legend")).toContainText("Your draft");
+    await frameEditorConflict(page);
     await snapshot(page, "editor-conflict");
   });
 };
+
+async function frameEditorConflict(page) {
+  await expect(page.locator("[data-source-draft-status]")).toContainText("Draft kept in this browser");
+  await page.mouse.move(0, 0);
+  await page.waitForLoadState("networkidle");
+  await page.evaluate(() => document.fonts.ready);
+  // Switching panes can leave both CodeMirror and the page scrolled to different lines.
+  await page.locator(".cm-scroller").evaluate((editor) => { editor.scrollTop = editor.scrollHeight; });
+  await page.locator("[data-source-conflict]").evaluate((panel) => panel.scrollIntoView({ block: "end", behavior: "instant" }));
+  await expect(page.locator("[data-source-conflict-discard]")).toBeInViewport({ ratio: 1 });
+}
 
 export const fixedRecentNotes = async (page) => {
   // Other browser journeys write to this vault. Pin the recent list's
