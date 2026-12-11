@@ -199,7 +199,8 @@ disabled_rules = []
 # Rule kinds to surface first, overriding the built-in ordering.
 priority = []
 # A long-tail task flags a rare frontmatter value only when the property also
-# has a dominant sibling value to consolidate into.
+# has a dominant sibling value to consolidate into. YAML dates and timestamps
+# (created, updated, …) are never flagged: each one is naturally unique.
 # How many qualifying values per property become long-tail tasks (rarest first).
 long_tail_limit = 5
 # Highest per-value count that still counts as rare.

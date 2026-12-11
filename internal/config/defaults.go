@@ -157,7 +157,7 @@ type = "float"
 # A rare value is flagged only if the property's dominant value is at least this many times as frequent.
 # long_tail_head_factor = 3
 # Frontmatter properties the long-tail rule never flags (open-vocabulary / naturally-unique fields).
-# long_tail_ignore_properties = ["created", "tags", "topics", "ingredients"]
+# long_tail_ignore_properties = ["tags", "topics", "ingredients"]
 # Maximum number of tasks the daily cockpit view surfaces at once.
 # daily_limit = 10
 # Frontmatter property that records when a note was last reviewed.

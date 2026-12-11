@@ -315,7 +315,9 @@ func diagnosticPropertyCounts(notes []diagnosticLoadedNote) map[string]map[strin
 				counts = map[string]int{}
 				countsByProperty[key] = counts
 			}
-			countDiagnosticValue(value, counts)
+			for _, str := range cockpit.LongTailValueStrings(value) {
+				counts[str]++
+			}
 		}
 	}
 

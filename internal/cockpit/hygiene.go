@@ -3,6 +3,7 @@ package cockpit
 import (
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/sglavoie/brainnotes/internal/query"
 )
@@ -83,35 +84,7 @@ func longTailValueTasks(notes []loadedNote, limit, maxCount, headFactor int, ign
 		headFactor = defaultLongTailHeadFactor
 	}
 	ignored := LongTailIgnoreSet(ignore)
-
-	countsByProperty := map[string]map[string]int{}
-	notesByValue := map[longTailKey][]loadedNote{}
-	for _, item := range notes {
-		front, err := item.note.Front()
-		if err != nil {
-			continue
-		}
-		for _, key := range front.Keys() {
-			value, ok := front.Get(key)
-			if !ok {
-				continue
-			}
-			counts := countsByProperty[key]
-			if counts == nil {
-				counts = map[string]int{}
-				countsByProperty[key] = counts
-			}
-			seen := map[string]bool{}
-			for _, str := range longTailValueStrings(value) {
-				counts[str]++
-				if !seen[str] {
-					seen[str] = true
-					vk := longTailKey{property: key, value: str}
-					notesByValue[vk] = append(notesByValue[vk], item)
-				}
-			}
-		}
-	}
+	countsByProperty, notesByValue := collectLongTailValues(notes)
 
 	properties := make([]string, 0, len(countsByProperty))
 	for property := range countsByProperty {
@@ -141,6 +114,40 @@ func longTailValueTasks(notes []loadedNote, limit, maxCount, headFactor int, ign
 		}
 	}
 	return tasks
+}
+
+// collectLongTailValues counts every property's values across notes and
+// records which notes use each (property, value) pair.
+func collectLongTailValues(notes []loadedNote) (map[string]map[string]int, map[longTailKey][]loadedNote) {
+	countsByProperty := map[string]map[string]int{}
+	notesByValue := map[longTailKey][]loadedNote{}
+	for _, item := range notes {
+		front, err := item.note.Front()
+		if err != nil {
+			continue
+		}
+		for _, key := range front.Keys() {
+			value, ok := front.Get(key)
+			if !ok {
+				continue
+			}
+			counts := countsByProperty[key]
+			if counts == nil {
+				counts = map[string]int{}
+				countsByProperty[key] = counts
+			}
+			seen := map[string]bool{}
+			for _, str := range LongTailValueStrings(value) {
+				counts[str]++
+				if !seen[str] {
+					seen[str] = true
+					vk := longTailKey{property: key, value: str}
+					notesByValue[vk] = append(notesByValue[vk], item)
+				}
+			}
+		}
+	}
+	return countsByProperty, notesByValue
 }
 
 // SelectLongTailValues returns the non-empty values from counts worth flagging
@@ -230,17 +237,20 @@ func LongTailIgnoreSet(ignore []string) map[string]bool {
 	return set
 }
 
-// longTailValueStrings flattens a frontmatter value into its comparable string
-// forms. Lists contribute one string per element; maps contribute nothing. It
-// mirrors the web diagnostics value counter so long-tail selection matches.
-func longTailValueStrings(value any) []string {
+// LongTailValueStrings flattens a frontmatter value into its comparable string
+// forms. Lists contribute one string per element; maps contribute nothing.
+// Dates and timestamps contribute nothing either: they are naturally unique
+// (created, updated, reviewed, …), so a busy day would otherwise make every
+// other date look like a typo. The cockpit queue and the web diagnostics card
+// both count through this helper so their long-tail selection matches.
+func LongTailValueStrings(value any) []string {
 	switch typed := value.(type) {
-	case nil:
+	case nil, time.Time:
 		return nil
 	case []any:
 		var out []string
 		for _, item := range typed {
-			out = append(out, longTailValueStrings(item)...)
+			out = append(out, LongTailValueStrings(item)...)
 		}
 		return out
 	case []string:

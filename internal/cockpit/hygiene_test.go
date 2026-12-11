@@ -238,6 +238,31 @@ func TestBuildQueueLongTailIgnoresConfiguredProperties(t *testing.T) {
 	}
 }
 
+func TestBuildQueueLongTailSkipsDateValues(t *testing.T) {
+	// A bulk import leaves one dominant created date; the other dates (and any
+	// date-valued key such as last) are naturally unique, not typos. Quoted
+	// strings stay plain strings, so kind = poem proves the rule still runs.
+	v := newTestVault(t, map[string]string{
+		"A.md": "---\ncreated: 2026-01-01\nlast: 2026-01-01T10:00:00Z\nkind: essay\n---\n[[B]]\n",
+		"B.md": "---\ncreated: 2026-01-01\nlast: 2026-01-01T10:00:00Z\nkind: essay\n---\n[[A]]\n",
+		"C.md": "---\ncreated: 2026-01-01\nlast: 2026-01-01T10:00:00Z\nkind: essay\n---\n[[A]]\n",
+		"D.md": "---\ncreated: 2026-02-03\nlast: 2026-02-03T09:00:00Z\nkind: poem\n---\n[[A]]\n",
+	})
+
+	got, err := BuildQueue(v, &config.Config{})
+	if err != nil {
+		t.Fatalf("BuildQueue: %v", err)
+	}
+
+	details := make([]string, 0)
+	for _, task := range tasksOfKind(got, RuleLongTailValue) {
+		details = append(details, task.Detail)
+	}
+	if !reflect.DeepEqual(details, []string{"kind = poem"}) {
+		t.Fatalf("long-tail details = %#v, want [kind = poem]", details)
+	}
+}
+
 func TestBuildQueueHygieneTasksSortAfterCoreRules(t *testing.T) {
 	// A broken target (priority 30) must sort before orphan (50), dead-end
 	// (60), and long-tail (70) tasks in the assembled queue. type=note is the

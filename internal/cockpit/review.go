@@ -18,7 +18,7 @@ import (
 const statusProperty = "status"
 
 // scalarString renders a single frontmatter scalar as its comparable string
-// form. It mirrors the scalar branches of longTailValueStrings so status/type
+// form. It mirrors the scalar branches of LongTailValueStrings so status/type
 // comparisons stringify the same way the long-tail counter does; lists and maps
 // are not scalars and yield "". Timestamps use FormatTimestamp for stable,
 // date-aware output.
