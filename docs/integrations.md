@@ -145,8 +145,11 @@ A stale preview after the save requires a fresh review.
 The server also answers requests an editor can build side views from:
 `bn/related` (the notes `bn related` ranks for a note), `bn/unfiled` (the
 `/triage` queue and the hubs Home does not reach), `bn/brief` (today's Daily
-Brief as the browser chose it; the editor never chooses one, since choosing
-records state), `bn/filingSuggestions`, `bn/templates`, `bn/threads`,
+Brief: the cards the browser or an editor chose first today, choosing them
+when neither has, with each card's reasons, unavailable slots, and where its
+note opens, Continue at the passage it quotes, and for a Connect card
+where each of its two notes mentions the note that connects them; it records the day's visit in
+`.bnotes/brief.json` as the browser's Brief page does), `bn/filingSuggestions`, `bn/templates`, `bn/threads`,
 `bn/context` (the `bn context` packet), `bn/search` (`bn search` matches), `bn/mentions` (the
 notes naming a note in prose without linking to it), `bn/history` (recent
 undo journal entries), `bn/undoPreview` (what `bn undo` would restore),
@@ -172,7 +175,10 @@ links of it, either direction, the links among them, and each note's filing
 role, capped at 150 notes, the outer ring cut first). The
 `bn.undo` command restores the entry a preview named, as `bn undo <id>`
 does, and is itself journaled; `bn.relinkVault` applies the relink preview it
-is given, refusing when the dry run has changed since.
+is given, refusing when the dry run has changed since. `bn.briefOpen {id}`
+records that a Brief card was opened and `bn.briefAnother {id}` replaces it
+with another for its slot (a new Continue also chooses a new Connect), as the
+browser's Brief does; both refuse a card no longer in today's Brief.
 
 Commands with no code action of their own: `bn.today` opens today's daily
 note (`bn today`, creating it from its template first);
@@ -224,7 +230,7 @@ The Brain Notes sidebar remembers the selected tab in each view for this workspa
 Use the title-bar buttons to switch tabs. A filled dot and the view description identify
 the active tab.
 
-- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Selecting the inbox count opens Vault → Triage. Brief shows the saved Daily Brief, and Home lists the inbox and Home queries. Tasks lists every unchecked task in the vault by note, most recently modified note first (only that note starts expanded); select a task to open its line, or Mark Done to tick it (`bn.toggleTask`, journaled).
+- **Today** shows the daily note, recent changes since local midnight, open loops and the configured inbox count. Selecting a missing daily note creates it from the daily template. Selecting the inbox count opens Vault → Triage. Brief shows today's Daily Brief, choosing it if neither the browser nor the editor has yet; select a card to open its note (Continue at the passage it quotes), hover it for why it was chosen, or choose **Another** to replace it. On a Connect card, **Explore Connection** opens both notes side by side at their passages about the connection (`pair` in the `bn/brief` answer) and **Write a Thought…** creates a note citing both through `bn/synthesisPreview` and `bn.createSynthesis`. Home lists the inbox and Home queries. Tasks lists every unchecked task in the vault by note, most recently modified note first (only that note starts expanded); select a task to open its line, or Mark Done to tick it (`bn.toggleTask`, journaled).
 - **Note** follows the active note with Backlinks, Related (Useful, Later and Dismiss),
   and Mentions. The backlink and related-note code lenses and the Show Unlinked Mentions
   command open the corresponding tab.

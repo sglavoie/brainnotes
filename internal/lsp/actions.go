@@ -158,6 +158,8 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandRetargetLink:    s.runRetargetLink,
 		commandExtractNote:     s.runExtractNote,
 		commandRelatedFeedback: func(_ context.Context, a []json.RawMessage) error { return s.runRelatedFeedback(a) },
+		commandBriefOpen:       func(_ context.Context, a []json.RawMessage) error { return s.runBriefOpen(a) },
+		commandBriefAnother:    func(_ context.Context, a []json.RawMessage) error { return s.runBriefAnother(a) },
 		commandNewNote:         s.runNewNote,
 		commandRelinkRenamed:   s.runRelinkRenamed,
 		commandLinkMention:     s.runLinkMention,

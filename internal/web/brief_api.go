@@ -176,42 +176,16 @@ func (s *Server) executeBriefAction(w http.ResponseWriter, runtime briefRuntime,
 	}
 }
 
-func openTargetRelPathForCard(card brief.Card) string {
-	if card.Slot == brief.SlotConnect && card.Candidate != nil {
-		candidate := strings.TrimSpace(card.Candidate.RelPath)
-		if candidate != "" {
-			return candidate
-		}
-	}
-	return card.Source.RelPath
-}
+// openTargetRelPathForCard is the note a card opens, the rule the language
+// server shares.
+var openTargetRelPathForCard = brief.OpenTarget
 
 func (s *Server) newBriefRuntime(snapshot vaultSnapshot) (briefRuntime, error) {
-	cfg := s.config()
-	selection, err := brief.BuildSelectionCorpus(s.vault.Root, snapshot.notes, snapshot.graph, brief.SelectionCorpusOptions{
-		MetadataProperties: append([]string(nil), cfg.Related.MetadataProperties...),
-		ExcludeFolders:     append([]string(nil), cfg.Brief.ExcludeFolders...),
-		ExcludeTypes:       append([]string(nil), cfg.Brief.ExcludeTypes...),
-		ExcludePaths:       []string{cfg.Capture.InboxNote},
-	})
+	rt, err := brief.NewRuntime(s.vault.Root, s.config(), snapshot.notes, snapshot.graph, s.briefState, s.briefNow)
 	if err != nil {
 		return briefRuntime{}, err
 	}
-	selector, err := brief.NewDeterministicSelector(selection, brief.DeterministicSelectorOptions{
-		State: s.briefState,
-		Now:   s.briefNow,
-	})
-	if err != nil {
-		return briefRuntime{}, err
-	}
-	service, err := brief.NewService(s.briefState, selector, brief.WithServiceClock(s.briefNow))
-	if err != nil {
-		return briefRuntime{}, err
-	}
-	return briefRuntime{
-		service:   service,
-		selection: selection,
-	}, nil
+	return briefRuntime{service: rt.Service, selection: rt.Selection}, nil
 }
 
 func (s *Server) briefNowAndDate() (time.Time, brief.LocalDate, error) {

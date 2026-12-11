@@ -1,6 +1,7 @@
 package brief
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,48 @@ type briefOpenRecord struct {
 	OpenedAt time.Time `json:"opened_at"`
 }
 
+// mutateLocked is the single write boundary for brief.json. The caller holds
+// store.mu, which serializes writers inside this process; a vault path lock
+// held through the fresh read, mutation and replacement serializes them across
+// processes, so the browser and an editor's language server never lose each
+// other's selections or opens. mutate reports whether it changed anything.
+//
+// shortcut: state kept outside the vault (WithStateRoot, a hosted replica) takes
+// no cross-process lock, because only the web server writes it there and a
+// read-only replica cannot create the vault lock directory; add one if a second
+// writer ever shares that directory.
+func (store *FileStateStore) mutateLocked(at time.Time, mutate func(*briefStateFile) (bool, error)) error {
+	ctx := context.Background()
+	if store.storageRoot == "" {
+		root, err := store.rootPath()
+		if err != nil {
+			return err
+		}
+		// Before the path lock, never after: see internal/checkpoint on why a
+		// writer must not ask for the barrier while holding a vault lock.
+		joined, barrier, err := checkpoint.JoinContext(ctx, root)
+		if err != nil {
+			return fmt.Errorf("brief: %w", err)
+		}
+		defer barrier()
+		release, err := vault.LockPaths(root, briefStateRelPath)
+		if err != nil {
+			return fmt.Errorf("brief: lock state: %w", err)
+		}
+		defer release()
+		ctx = joined
+	}
+	state, _, err := store.prepareWriteLocked(at)
+	if err != nil {
+		return err
+	}
+	changed, err := mutate(&state)
+	if err != nil || !changed {
+		return err
+	}
+	return store.saveLocked(ctx, state)
+}
+
 func (store *FileStateStore) prepareWriteLocked(at time.Time) (briefStateFile, map[string]struct{}, error) {
 	store.state = nil
 	store.stateExists = false
@@ -56,13 +99,19 @@ func (store *FileStateStore) loadLocked() (briefStateFile, bool, error) {
 	if store == nil {
 		return briefStateFile{}, false, errors.New("brief: nil state store")
 	}
-	if store.state != nil {
-		return *store.state, store.stateExists, nil
-	}
 	statePath, err := store.statePath()
 	if err != nil {
 		return briefStateFile{}, false, err
 	}
+	// Another process (the browser or an editor's language server) may have
+	// replaced the file since it was cached; its stamp says whether it did.
+	stamp := stateFileStamp(statePath)
+	if store.state != nil && stamp == store.stamp {
+		return *store.state, store.stateExists, nil
+	}
+	store.state = nil
+	store.stateExists = false
+	store.stamp = stamp
 	data, err := os.ReadFile(statePath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -73,12 +122,24 @@ func (store *FileStateStore) loadLocked() (briefStateFile, bool, error) {
 		return briefStateFile{}, false, fmt.Errorf("brief: read state %q: %w", statePath, err)
 	}
 
+	state, err := decodeBriefState(statePath, data)
+	if err != nil {
+		return briefStateFile{}, false, err
+	}
+	store.state = &state
+	store.stateExists = true
+	return state, true, nil
+}
+
+// decodeBriefState parses and validates one state file, filling the
+// collections an older or hand-edited file leaves out.
+func decodeBriefState(statePath string, data []byte) (briefStateFile, error) {
 	var state briefStateFile
 	if err := json.Unmarshal(data, &state); err != nil {
-		return briefStateFile{}, false, fmt.Errorf("%w: parse %q: %v", ErrCorruptState, statePath, err)
+		return briefStateFile{}, fmt.Errorf("%w: parse %q: %v", ErrCorruptState, statePath, err)
 	}
 	if state.Version != briefStateVersion {
-		return briefStateFile{}, false, fmt.Errorf(
+		return briefStateFile{}, fmt.Errorf(
 			"%w: got %d want %d",
 			ErrUnsupportedStateVersion,
 			state.Version,
@@ -101,11 +162,9 @@ func (store *FileStateStore) loadLocked() (briefStateFile, bool, error) {
 		state.Opens = []briefOpenRecord{}
 	}
 	if err := validateBriefState(state); err != nil {
-		return briefStateFile{}, false, err
+		return briefStateFile{}, err
 	}
-	store.state = &state
-	store.stateExists = true
-	return state, true, nil
+	return state, nil
 }
 
 func newBriefState() briefStateFile {
@@ -165,7 +224,7 @@ func cloneCard(card Card) Card {
 	return cloned
 }
 
-func (store *FileStateStore) saveLocked(state briefStateFile) error {
+func (store *FileStateStore) saveLocked(ctx context.Context, state briefStateFile) error {
 	state.Version = briefStateVersion
 	vaultRoot, err := store.rootPath()
 	if err != nil {
@@ -180,12 +239,13 @@ func (store *FileStateStore) saveLocked(state briefStateFile) error {
 		return fmt.Errorf("brief: encode state: %w", err)
 	}
 	data = append(data, '\n')
-	if err := store.writeState(vaultRoot, statePath, data); err != nil {
+	if err := store.writeState(ctx, vaultRoot, statePath, data); err != nil {
 		return err
 	}
 	snapshot := cloneBriefState(state)
 	store.state = &snapshot
 	store.stateExists = true
+	store.stamp = stateFileStamp(statePath)
 	return nil
 }
 
@@ -307,8 +367,8 @@ func (store *FileStateStore) currentTime() time.Time {
 // which owns the location refusal, the path-continuous replacement, and the
 // exact-path snapshot. Rendering a brief is a read and stays available on a
 // vault that cannot be written; only recording one here is refused.
-func writeBriefStateAtomic(vaultRoot, statePath string, data []byte, permissions os.FileMode) error {
-	return vaultstate.Save(vaultRoot, "brief-state", statePath, data, permissions)
+func writeBriefStateAtomic(ctx context.Context, vaultRoot, statePath string, data []byte, permissions os.FileMode) error {
+	return vaultstate.SaveContext(ctx, vaultRoot, "brief-state", statePath, data, permissions)
 }
 
 // External replica activity is operational state, with no vault Git lifecycle.
@@ -319,9 +379,9 @@ func writeBriefStateAtomic(vaultRoot, statePath string, data []byte, permissions
 // together, and the pair is only consistent if a checkpoint excludes writes to
 // both. The in-vault route below reaches the same barrier through
 // vaultstate.Save; this one has to say so itself.
-func (store *FileStateStore) writeState(vaultRoot, path string, data []byte) error {
+func (store *FileStateStore) writeState(ctx context.Context, vaultRoot, path string, data []byte) error {
 	if store.storageRoot == "" {
-		return writeBriefStateAtomic(vaultRoot, path, data, 0o644)
+		return writeBriefStateAtomic(ctx, vaultRoot, path, data, 0o644)
 	}
 	barrier, err := checkpoint.Join(vaultRoot)
 	if err != nil {
@@ -348,4 +408,19 @@ func (store *FileStateStore) writeState(vaultRoot, path string, data []byte) err
 		return err
 	}
 	return vault.WriteStateFile(path, data, 0o600)
+}
+
+// stateFileStamp identifies one version of the state file: its modification
+// time and size, or the zero stamp when it is absent or unreadable.
+func stateFileStamp(path string) fileStamp {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileStamp{}
+	}
+	return fileStamp{modTime: info.ModTime().UnixNano(), size: info.Size()}
+}
+
+type fileStamp struct {
+	modTime int64
+	size    int64
 }

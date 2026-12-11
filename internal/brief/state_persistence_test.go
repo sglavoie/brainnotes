@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ func TestExternalStateWriteJoinsVaultCheckpoint(t *testing.T) {
 		t.Fatalf("Hold: %v", err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- store.writeState(root, statePath, []byte("{}\n")) }()
+	go func() { done <- store.writeState(context.Background(), root, statePath, []byte("{}\n")) }()
 
 	select {
 	case err := <-done:

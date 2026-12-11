@@ -664,7 +664,12 @@ async function synthesize() {
   if (!draft) {
     return;
   }
-  const args = { title, draft, sources: [anchor, ...supporters.map((s) => s.uri)] };
+  await createSynthesis({ title, draft, sources: [anchor, ...supporters.map((s) => s.uri)] });
+}
+
+// createSynthesis shows the exact note a synthesis would create beside the
+// editor and creates it once confirmed; the server then opens it.
+async function createSynthesis(args) {
   let preview;
   try {
     preview = await client.sendRequest("bn/synthesisPreview", args);
@@ -1088,15 +1093,78 @@ async function loadToday() {
 
 async function loadBrief() {
   const result = await client.sendRequest("bn/brief", {});
-  if (result.cards.length === 0) {
-    return [messageItem(result.message || "No Brief for today.")];
-  }
-  return result.cards.map((card) => {
+  const items = result.cards.map((card) => {
     const label = card.candidate ? `${card.source.title} ↔ ${card.candidate.title}` : card.source.title;
-    const item = noteItem({ ...card.source, title: label }, card.slot, "briefCard");
-    item.tooltip = [card.explanation, card.excerpt].filter(Boolean).join("\n\n");
+    const item = noteItem({ ...card.source, title: label }, card.slot, card.pair ? "briefConnectCard" : "briefCard");
+    item.tooltip = briefTooltip(card);
+    item.command = { command: "brainnotes.openBriefCard", title: "Open", arguments: [item] };
+    item.card = card;
     return item;
   });
+  for (const slot of result.unavailable || []) {
+    const item = messageItem(slot.message);
+    item.description = slot.slot;
+    items.push(item);
+  }
+  if (result.message) {
+    items.push(messageItem(result.message));
+  }
+  return items.length > 0 ? items : [messageItem("No Brief for today.")];
+}
+
+// briefTooltip answers "Why this note?" as the browser's card does: the
+// reason, where the note is, and what ranked it.
+function briefTooltip(card) {
+  const tip = new vscode.MarkdownString();
+  tip.appendText(card.explanation || "");
+  const where = card.candidate ? `${card.source.relPath} ↔ ${card.candidate.relPath}` : card.source.relPath;
+  tip.appendMarkdown("\n\n");
+  tip.appendText(where);
+  const why = [card.relationship, card.bridge && `via ${card.bridge}`, ...(card.reasons || [])].filter(Boolean);
+  if (why.length > 0) {
+    tip.appendMarkdown("\n\n");
+    tip.appendText(why.join(" · "));
+  }
+  if (card.excerpt) {
+    tip.appendMarkdown("\n\n---\n\n");
+    tip.appendText(card.excerpt);
+  }
+  return tip;
+}
+
+// exploreConnection opens a Connect card's two notes side by side, each at
+// its passage about the connection. Like the browser's explorer it records
+// no open.
+async function exploreConnection(item) {
+  const [source, candidate] = item.card.pair;
+  await vscode.window.showTextDocument(vscode.Uri.parse(source.uri), { selection: toRange(source.range), viewColumn: vscode.ViewColumn.One });
+  await vscode.window.showTextDocument(vscode.Uri.parse(candidate.uri), { selection: toRange(candidate.range), viewColumn: vscode.ViewColumn.Two });
+}
+
+// connectionThought writes a thought about a Connect card's two notes as a
+// new note citing both, through the synthesis preview: thought first, then a
+// title suggested from its first sentence. The note opens to keep writing.
+async function connectionThought(item) {
+  const { source, candidate } = item.card;
+  const draft = await vscode.window.showInputBox({ prompt: `Your thought about ${source.title} ↔ ${candidate.title}` });
+  if (!draft) {
+    return;
+  }
+  const suggested = draft.split(/(?<=[.!?])\s/)[0].replace(/[.!?]$/, "").slice(0, 80);
+  const title = await vscode.window.showInputBox({ prompt: "Title of the new note", value: suggested });
+  if (!title) {
+    return;
+  }
+  await createSynthesis({ title, draft, sources: [source.uri, candidate.uri] });
+}
+
+// openBriefCard opens the card's note (Continue at the passage it quotes)
+// and records the open for the Brief's activity, as the browser does. The
+// record is best-effort: a vault that refuses writes still opens the note.
+async function openBriefCard(item) {
+  const open = item.card.open;
+  await vscode.commands.executeCommand("vscode.open", vscode.Uri.parse(open.uri), { selection: toRange(open.range) });
+  client.sendRequest("workspace/executeCommand", { command: "bn.briefOpen", arguments: [{ id: item.card.id }] }).catch(() => {});
 }
 
 function groupItem(label, description, children, contextValue) {
@@ -1768,6 +1836,10 @@ async function activate(context) {
     "brainnotes.inboxPromote": inboxPromote,
     "brainnotes.inboxAppend": inboxAppend,
     "brainnotes.showGraph": showGraph,
+    "brainnotes.openBriefCard": openBriefCard,
+    "brainnotes.briefAnother": (item) => runCommand("bn.briefAnother", { id: item.card.id }),
+    "brainnotes.exploreConnection": exploreConnection,
+    "brainnotes.connectionThought": connectionThought,
     "brainnotes.relatedUseful": (item) => relatedFeedback(item, "useful"),
     "brainnotes.relatedDismiss": (item) => relatedFeedback(item, "dismissed"),
     "brainnotes.relatedLater": (item) => relatedFeedback(item, "later"),
@@ -1796,4 +1868,4 @@ async function deactivate() {
 }
 
 // __test lets inbox.test.cjs drive production commands against a real server.
-module.exports = { activate, deactivate, __test: { inboxAppend, setClient: (c) => { client = c; } } };
+module.exports = { activate, deactivate, __test: { inboxAppend, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };

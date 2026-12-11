@@ -27,7 +27,7 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 		s.warnForeignFolders(s.client.folders)
 	}
 	commands := []string{commandCreateNote, commandFileUnderHub, commandSetProperty, commandRetargetLink,
-		commandExtractNote, commandRelatedFeedback, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
+		commandExtractNote, commandRelatedFeedback, commandBriefOpen, commandBriefAnother, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
 		commandAddToThread, commandUnsetProperty, commandToggleTask, commandConvertMarkdown, commandQueryLinks,
 		commandAddAttachment, commandCreateSynthesis, commandSaveView, commandPropertyApply, commandSchemaApply, commandBulkApply, commandInboxApply}
 	if s.opts.Repair != nil {

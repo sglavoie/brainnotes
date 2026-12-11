@@ -282,6 +282,13 @@ var barrierDoors = []barrierDoor{
 	{
 		file:  "internal/brief/state_file.go",
 		recv:  "FileStateStore",
+		fn:    "mutateLocked",
+		calls: joinsBarrier,
+		why:   "it joins before its own vault lock, because vaultstate.Save would otherwise join from inside one",
+	},
+	{
+		file:  "internal/brief/state_file.go",
+		recv:  "FileStateStore",
 		fn:    "writeState",
 		calls: joinsBarrier,
 		why:   "activity kept outside the vault is copied together with it, so the pair is only consistent under one barrier",

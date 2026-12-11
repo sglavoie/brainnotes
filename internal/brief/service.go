@@ -257,26 +257,37 @@ func (service *Service) ensureSelection(corpus CorpusSnapshot, now time.Time, al
 		}, nil
 	}
 	if !ok {
-		composed, unavailable, err := service.composeSelection(date, corpus)
-		if err != nil {
+		return service.chooseSelection(date, corpus, allowReadWarning)
+	}
+	return service.repairedSelection(date, selection, corpus)
+}
+
+// chooseSelection composes today's Brief and saves it, unless another process
+// saved one first: then that one is shown, so every client agrees.
+func (service *Service) chooseSelection(date LocalDate, corpus CorpusSnapshot, allowReadWarning bool) (ensuredSelection, error) {
+	composed, unavailable, err := service.composeSelection(date, corpus)
+	if err != nil {
+		return ensuredSelection{}, err
+	}
+	chosen, err := service.state.ChooseDailySelection(composed)
+	if err != nil {
+		if !allowReadWarning {
 			return ensuredSelection{}, err
 		}
-		if err := service.state.SaveDailySelection(composed); err != nil {
-			if !allowReadWarning {
-				return ensuredSelection{}, err
-			}
-			return ensuredSelection{
-				date:        date,
-				selection:   composed,
-				unavailable: unavailable,
-				warnings:    []ServiceWarning{stateUnreadableWarning(err)},
-			}, nil
-		}
 		return ensuredSelection{
-			date:      date,
-			selection: composed,
+			date:        date,
+			selection:   composed,
+			unavailable: unavailable,
+			warnings:    []ServiceWarning{stateUnreadableWarning(err)},
 		}, nil
 	}
+	if !sameCardIDs(chosen.Cards, composed.Cards) {
+		return service.repairedSelection(date, chosen, corpus)
+	}
+	return ensuredSelection{date: date, selection: composed}, nil
+}
+
+func (service *Service) repairedSelection(date LocalDate, selection DailySelection, corpus CorpusSnapshot) (ensuredSelection, error) {
 	repaired, unavailable, err := service.repairSelection(date, selection, corpus)
 	if err != nil {
 		return ensuredSelection{}, err
@@ -345,4 +356,16 @@ func (service *Service) composeSelection(date LocalDate, corpus CorpusSnapshot) 
 		return DailySelection{}, nil, err
 	}
 	return selection, unavailable, nil
+}
+
+func sameCardIDs(a, b []Card) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].ID != b[i].ID {
+			return false
+		}
+	}
+	return true
 }

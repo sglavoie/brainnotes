@@ -1,3 +1,4 @@
 **/*.map
 .vscode/**
 *.test.cjs
+testkit.cjs

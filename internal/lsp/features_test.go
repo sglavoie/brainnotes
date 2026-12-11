@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -218,6 +219,23 @@ func TestAllowedValuesRankByUse(t *testing.T) {
 	}
 }
 
+func TestBriefIsChosenInTheEditor(t *testing.T) {
+	c := newTestClient(t, nil)
+	b, redisc := briefNow(t, c, "rediscover")
+	if len(b.Cards) == 0 || b.Message != "" {
+		t.Fatalf("brief = %+v, want today's Brief chosen in the editor", b)
+	}
+	// The card opens on the file line its excerpt quotes, past the frontmatter.
+	lines := strings.Split(c.vault.Read(t, redisc.Source.RelPath), "\n")
+	if at := redisc.Open.Range.Start.Line; !strings.Contains(lines[at], strings.Fields(redisc.Excerpt)[0]) {
+		t.Fatalf("Rediscover %s opens at line %d (%q), want the line its excerpt %q starts on",
+			redisc.Source.RelPath, at, lines[at], redisc.Excerpt)
+	}
+	if again, _ := briefNow(t, c, "rediscover"); !reflect.DeepEqual(again.Cards, b.Cards) {
+		t.Fatalf("a second bn/brief chose again:\n%+v\n%+v", b.Cards, again.Cards)
+	}
+}
+
 func TestBnRequestsForSideViews(t *testing.T) {
 	c := newTestClient(t, nil)
 	var related relatedResult
@@ -231,11 +249,6 @@ func TestBnRequestsForSideViews(t *testing.T) {
 	c.request("bn/unfiled", nil, &unfiled)
 	if unfiled.Active || !strings.Contains(unfiled.Message, "[home]") {
 		t.Fatalf("unfiled without Home = %+v", unfiled)
-	}
-	var b briefResult
-	c.request("bn/brief", nil, &b)
-	if len(b.Cards) != 0 || !strings.Contains(b.Message, "not been chosen") {
-		t.Fatalf("brief = %+v", b)
 	}
 	var templates struct {
 		Templates []string `json:"templates"`

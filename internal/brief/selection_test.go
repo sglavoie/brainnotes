@@ -28,6 +28,10 @@ func (stub *selectorStateStub) SaveDailySelection(DailySelection) error {
 	return nil
 }
 
+func (stub *selectorStateStub) ChooseDailySelection(selection DailySelection) (DailySelection, error) {
+	return selection, nil
+}
+
 func (stub *selectorStateStub) ReplaceDailySelection(LocalDate, []Card) (DailySelection, error) {
 	return DailySelection{}, nil
 }

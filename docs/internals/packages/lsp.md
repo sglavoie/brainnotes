@@ -241,7 +241,7 @@ journal and locks every write here goes through.
 Code lenses name `brainnotes.showBacklinks`, `brainnotes.showRelated` and
 `brainnotes.fileNote`, which are not in `executeCommandProvider`: each opens
 an editor view, so the client implements it (`editors/vscode/extension.js`).
-The `bn/related`, `bn/unfiled`, `bn/brief`, `bn/filingSuggestions`,
+The `bn/related`, `bn/unfiled`, `bn/filingSuggestions`,
 `bn/templates`, `bn/threads` (the idea threads), `bn/context` (the Markdown
 packet `bn context` exports), `bn/search` (`bn search --json` matches),
 `bn/mentions` (the notes naming one note in prose without a link), `bn/history` (recent journal entries), `bn/undoPreview` (the dry
@@ -316,6 +316,18 @@ insertion text. For example, in `tag:"🌱" or tag:al and status:draft`, a caret
 
 An undo client previews first and sends `bn.undo` with the previewed entry ID,
 so what runs is what was shown; the restore is unforced, so a path that moved
-on since the preview stops it. `bn/brief` reads today's saved selection
-from `.bnotes/brief.json` and never chooses one, because choosing records
-state.
+on since the preview stops it.
+
+`bn/brief` is the one side-view request that writes, and only Brief state:
+it builds the Brief with `brief.NewRuntime` over the notes as saved on disk
+(the corpus the browser ranks), chooses today's selection when none is saved,
+and records the day's visit. The first selection of a day wins
+(`ChooseDailySelection`): a client that composed one while another process
+saved its own shows the saved one, so the browser and the editor never show
+different cards. Every `.bnotes/brief.json` write holds the vault path lock
+for that file from its fresh read to its replacement, and a cached read is
+dropped when the file's modification time or size changes, so two processes
+lose neither selections nor opens. Where the state cannot be written (File
+Provider storage, a checkpoint) the cards still show with the reason in
+`message`. `bn.briefOpen` and `bn.briefAnother` take a card `id` from that
+answer and refuse one that is no longer in today's Brief.

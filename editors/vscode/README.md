@@ -49,7 +49,13 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     `[capture]` settings (`inbox_note` and `heading`) are explicit. Select today's note to open
     it or create it from the daily template. Select the capture count to open Vault → Triage.
     Home still lists the inbox note. The tab refreshes on
-    save, after a server write and on window focus. Brief shows the saved Daily Brief. Home lists the Home
+    save, after a server write and on window focus. Brief shows today's Daily Brief, the same cards as the browser's:
+    whichever opens it first in a day chooses them. Select a card to open its note (Continue
+    opens at the passage it quotes) and count the open; hover it for why it was chosen; choose
+    **Another** (inline or right-click) for a different card in that slot. On a Connect card,
+    **Explore Connection** opens both notes side by side, each at its passage mentioning the
+    note that connects them, and **Write a Thought…** takes your thought, suggests a title from
+    its first sentence, previews a note citing both, and opens it to keep writing. Home lists the Home
     note, the inbox, and the matches for each query block in Home. Tasks lists every unchecked
     task (`- [ ]`, `* [ ]`, `+ [ ]`, `1. [ ]`) outside code, grouped by note, the most recently
     modified note first (only that note starts expanded). Select a task to open its line;
@@ -127,11 +133,11 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.8.0.vsix
+code --install-extension brainnotes-0.9.0.vsix
 ```
 
-`node --test inbox.test.cjs` runs the inbox command tests against a real `bn lsp`
-(it builds `bn` with Go unless `BN_BIN` names a binary).
+`node --test inbox.test.cjs brief.test.cjs` runs the inbox and Brief command tests
+against a real `bn lsp` (it builds `bn` with Go unless `BN_BIN` names a binary).
 
 ## Settings
 

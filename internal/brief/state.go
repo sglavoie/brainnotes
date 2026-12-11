@@ -46,6 +46,7 @@ type FileStateStore struct {
 	mu          sync.Mutex
 	state       *briefStateFile
 	stateExists bool
+	stamp       fileStamp
 	notePaths   map[string]struct{}
 }
 
@@ -119,13 +120,43 @@ func (store *FileStateStore) saveDailySelectionAt(selection DailySelection, at t
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	state, _, err := store.prepareWriteLocked(at)
-	if err != nil {
-		return err
+	return store.mutateLocked(at, func(state *briefStateFile) (bool, error) {
+		state.DailySelections[string(selection.Date)] = cloneDailySelection(selection)
+		recordExposures(*state, selection.Cards, at)
+		return true, nil
+	})
+}
+
+// ChooseDailySelection saves selection as its day's Brief unless one is
+// already saved, and returns the day's Brief either way. The first choice of
+// a day wins: another process (the browser or an editor) may have chosen it
+// since this one read the state, and replacing it would show the two clients
+// different cards.
+func (store *FileStateStore) ChooseDailySelection(selection DailySelection) (DailySelection, error) {
+	if store == nil {
+		return DailySelection{}, errors.New("brief: nil state store")
 	}
-	state.DailySelections[string(selection.Date)] = cloneDailySelection(selection)
-	recordExposures(state, selection.Cards, at)
-	return store.saveLocked(state)
+	selection, err := normalizeDailySelection(selection)
+	if err != nil {
+		return DailySelection{}, err
+	}
+	at := store.currentTime()
+	if at.IsZero() {
+		return DailySelection{}, errors.New("brief: save timestamp must not be zero")
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	chosen := selection
+	err = store.mutateLocked(at, func(state *briefStateFile) (bool, error) {
+		if existing, ok := state.DailySelections[string(selection.Date)]; ok {
+			chosen = cloneDailySelection(existing)
+			return false, nil
+		}
+		state.DailySelections[string(selection.Date)] = cloneDailySelection(selection)
+		recordExposures(*state, selection.Cards, at)
+		return true, nil
+	})
+	return chosen, err
 }
 
 // ReplaceDailySelection atomically updates one or more slots for date while
@@ -153,10 +184,21 @@ func (store *FileStateStore) ReplaceDailySelection(date LocalDate, cards []Card)
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	state, _, err := store.prepareWriteLocked(now)
+	var updatedSelection DailySelection
+	err = store.mutateLocked(now, func(state *briefStateFile) (bool, error) {
+		updated, err := replaceSlots(state, date, replacements, now)
+		updatedSelection = updated
+		return err == nil, err
+	})
 	if err != nil {
 		return DailySelection{}, err
 	}
+	return cloneDailySelection(updatedSelection), nil
+}
+
+// replaceSlots swaps the replacement cards into state's selection for date,
+// keeping the slots they do not name.
+func replaceSlots(state *briefStateFile, date LocalDate, replacements []Card, now time.Time) (DailySelection, error) {
 	selection, ok := state.DailySelections[string(date)]
 	if !ok {
 		return DailySelection{}, fmt.Errorf("brief: no daily selection for %s", date)
@@ -183,11 +225,8 @@ func (store *FileStateStore) ReplaceDailySelection(date LocalDate, cards []Card)
 		return DailySelection{}, err
 	}
 	state.DailySelections[string(date)] = cloneDailySelection(updatedSelection)
-	recordExposures(state, replacements, now)
-	if err := store.saveLocked(state); err != nil {
-		return DailySelection{}, err
-	}
-	return cloneDailySelection(updatedSelection), nil
+	recordExposures(*state, replacements, now)
+	return updatedSelection, nil
 }
 
 // RecordVisit idempotently records that the brief was displayed for one date.
@@ -206,17 +245,19 @@ func (store *FileStateStore) RecordVisit(date LocalDate, at time.Time) (RollingA
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	state, _, err := store.prepareWriteLocked(at)
+	var after briefStateFile
+	err = store.mutateLocked(at, func(state *briefStateFile) (bool, error) {
+		_, exists := state.Visits[string(date)]
+		if !exists {
+			state.Visits[string(date)] = at
+		}
+		after = *state
+		return !exists, nil
+	})
 	if err != nil {
 		return RollingActivity{}, err
 	}
-	if _, exists := state.Visits[string(date)]; !exists {
-		state.Visits[string(date)] = at
-		if err := store.saveLocked(state); err != nil {
-			return RollingActivity{}, err
-		}
-	}
-	return rollingActivityForState(state, at)
+	return rollingActivityForState(after, at)
 }
 
 // RecordOpen records one successful card-open event.
@@ -234,15 +275,16 @@ func (store *FileStateStore) RecordOpen(cardID CardID, at time.Time) (RollingAct
 	store.mu.Lock()
 	defer store.mu.Unlock()
 
-	state, _, err := store.prepareWriteLocked(at)
+	var after briefStateFile
+	err := store.mutateLocked(at, func(state *briefStateFile) (bool, error) {
+		state.Opens = append(state.Opens, briefOpenRecord{CardID: cardID, OpenedAt: at})
+		after = *state
+		return true, nil
+	})
 	if err != nil {
 		return RollingActivity{}, err
 	}
-	state.Opens = append(state.Opens, briefOpenRecord{CardID: cardID, OpenedAt: at})
-	if err := store.saveLocked(state); err != nil {
-		return RollingActivity{}, err
-	}
-	return rollingActivityForState(state, at)
+	return rollingActivityForState(after, at)
 }
 
 // LastNoteExposure reports when noteRelPath was most recently exposed.

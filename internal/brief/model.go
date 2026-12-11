@@ -137,6 +137,7 @@ type Clock interface {
 type StateStore interface {
 	ReadDailySelection(date LocalDate) (DailySelection, bool, error)
 	SaveDailySelection(selection DailySelection) error
+	ChooseDailySelection(selection DailySelection) (DailySelection, error)
 	ReplaceDailySelection(date LocalDate, cards []Card) (DailySelection, error)
 	RecordVisit(date LocalDate, at time.Time) (RollingActivity, error)
 	RecordOpen(cardID CardID, at time.Time) (RollingActivity, error)

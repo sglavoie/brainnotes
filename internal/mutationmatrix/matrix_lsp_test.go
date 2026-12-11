@@ -459,3 +459,46 @@ func bulkApplyMutation() mutation {
 		return map[string]any{"uris": []string{lspURI(h, "Alpha.md"), lspURI(h, "Notes/Gamma.md")}, "key": "status", "op": "set", "value": "done"}
 	}, "Alpha.md", "Notes/Gamma.md")
 }
+
+// lspBriefMutations are the Daily Brief card actions.
+func lspBriefMutations() []mutation {
+	return []mutation{
+		briefCardMutation("lsp/brief-open", "bn.briefOpen"),
+		briefCardMutation("lsp/brief-another", "bn.briefAnother"),
+	}
+}
+
+// briefCardMutation acts on a card of today's Brief, which prepare has the
+// language server choose (Brief state is setup there, as a visit would be).
+func briefCardMutation(name, command string) mutation {
+	return mutation{
+		name: name,
+		prepare: func(t *testing.T, h *harness) any {
+			commitFiles(h, map[string]string{
+				"Delta.md":   "---\ntitle: Delta\n---\n\nDelta is a longer passage of prose about [[Gamma]] and how it grows.\n",
+				"Epsilon.md": "---\ntitle: Epsilon\n---\n\nEpsilon is another passage of prose that links [[Gamma]] and [[Delta]].\n",
+			})
+			if err := runLSP(t, h, "Alpha.md", "bn/brief", map[string]any{}); err != nil {
+				t.Fatalf("bn/brief: %v", err)
+			}
+			var state struct {
+				DailySelections map[string]struct{ Cards []struct{ ID string } } `json:"daily_selections"`
+			}
+			if err := json.Unmarshal([]byte(h.readFile(".bnotes/brief.json")), &state); err != nil {
+				t.Fatalf("brief state: %v", err)
+			}
+			for _, day := range state.DailySelections {
+				for _, card := range day.Cards {
+					return card.ID
+				}
+			}
+			t.Fatal("the Brief chose no card")
+			return nil
+		},
+		apply: func(t *testing.T, h *harness, id any) error {
+			return lspCommand(t, h, command, map[string]any{"id": id})
+		},
+		touches:  []string{".bnotes/brief.json"},
+		overHTTP: true,
+	}
+}
