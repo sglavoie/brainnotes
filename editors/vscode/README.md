@@ -16,7 +16,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   characters and omit shared titles and the current note. If Markdown quick suggestions
   are off, the extension offers **Enable in this workspace** once for Markdown prose. Dismiss the
   prompt to keep your settings and use the editor’s manual completion command.
-- **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches;
+- **Hover** previews of a linked note, of what a `![[embed]]` shows, and of a query block's matches (each one a link);
   the same note preview beside the selected completion.
 - **Code lenses** with the backlink count, the closest related notes, and filing status.
 - **Inlay hints** for links spelled in another case, ambiguous links and query block counts.
@@ -56,7 +56,8 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     **Explore Connection** opens both notes side by side, each at its passage mentioning the
     note that connects them, and **Write a Thought…** takes your thought, suggests a title from
     its first sentence, previews a note citing both, and opens it to keep writing. Home lists the Home
-    note, the inbox, and the matches for each query block in Home. Tasks lists every unchecked
+    note, the inbox, and the matches for each query block in Home; the Home note's
+    **Open Preview to the Side** button shows it rendered, its query blocks as clickable lists. Tasks lists every unchecked
     task (`- [ ]`, `* [ ]`, `+ [ ]`, `1. [ ]`) outside code, grouped by note, the most recently
     modified note first (only that note starts expanded). Select a task to open its line;
     **Mark Done** ticks it, journaled.

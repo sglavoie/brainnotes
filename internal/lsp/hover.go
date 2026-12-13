@@ -134,13 +134,16 @@ func (c *docContext) queryHover(ctx context.Context, f queryFence) any {
 	}
 	shown := min(len(matched), limit, hoverQueryItems)
 	for _, n := range matched[:shown] {
-		fmt.Fprintf(&b, "- %s\n", n.Title())
+		fmt.Fprintf(&b, "- [%s](%s)\n", linkText.Replace(n.Title()), pathToURI(n.Path))
 	}
 	if len(matched) > shown {
 		fmt.Fprintf(&b, "- … and %d more\n", len(matched)-shown)
 	}
 	return &hover{Contents: markdown(b.String()), Range: &r}
 }
+
+// linkText escapes what would end a Markdown link's text early.
+var linkText = strings.NewReplacer(`\`, `\\`, `[`, `\[`, `]`, `\]`)
 
 func markdown(value string) markupContent {
 	return markupContent{Kind: "markdown", Value: value}

@@ -757,7 +757,7 @@ function wikilinkRule(state, silent) {
   if (!silent) {
     const raw = `[[${inner}]]`;
     const token = state.push("bn_wikilink", "", 0);
-    token.meta = { raw, inner, embed, link: state.env.bnPreview?.links?.[raw] };
+    token.meta = { raw, inner, embed };
   }
   state.pos = close + 2;
   return true;
@@ -785,50 +785,63 @@ function renderWikilink(meta, reason) {
   return `<span class="bn-link bn-${link.kind}" title="${why}">${text}</span>`;
 }
 
-// embedParagraph is the tokens a paragraph holding only block embeds becomes:
-// each embed's text in a bn-embed block, or its link when the browser would
-// show one. It returns undefined for any other paragraph.
-function embedParagraph(md, state, inline, at) {
-  const data = state.env.bnPreview;
+// VS Code tokenizes without the document (env.currentDocument is unset) and
+// caches the tokens per version, so parsing only marks bn syntax; renderers
+// read bn/preview through the render env, which names the document.
+
+// embedParagraph is the bn_embeds token a paragraph holding only block embeds
+// becomes, or undefined for any other paragraph.
+function embedParagraph(state, inline, at) {
   const children = inline.children || [];
-  const embeds = children.filter((t) => t.type === "bn_wikilink");
-  const onlyEmbeds = embeds.length > 0 && children.every((t) =>
-    (t.type === "bn_wikilink" && t.meta.embed && data.embeds[t.meta.raw]) ||
+  const onlyEmbeds = children.some((t) => t.type === "bn_wikilink") && children.every((t) =>
+    (t.type === "bn_wikilink" && t.meta.embed) ||
     t.type === "softbreak" || (t.type === "text" && t.content.trim() === ""));
   if (!onlyEmbeds) {
     return undefined;
   }
-  const seen = (state.env.bnSeen ||= {});
-  const html = (content) => {
-    const t = new state.Token("html_block", "", 0);
-    t.content = content;
-    t.block = true;
-    t.map = at;
-    return t;
-  };
-  const out = [];
+  const t = new state.Token("bn_embeds", "", 0);
+  t.block = true;
+  t.map = at;
+  t.children = children;
+  return t;
+}
+
+// renderEmbeds shows each embed's text in a bn-embed block, or its link when
+// the browser would show one; a paragraph with an embed bn/preview did not
+// describe renders as a plain paragraph.
+function renderEmbeds(md, token, options, env) {
+  const data = previewData(env);
+  const embeds = token.children.filter((t) => t.type === "bn_wikilink");
+  if (!data || !embeds.every((t) => data.embeds[t.meta.raw])) {
+    return `<p>${md.renderer.renderInline(token.children, options, env)}</p>\n`;
+  }
+  const seen = (env.bnSeen ||= {});
+  let out = "";
   for (const t of embeds) {
     const index = seen[t.meta.raw] || 0;
     seen[t.meta.raw] = index + 1;
     const e = data.embeds[t.meta.raw][index];
+    const meta = { ...t.meta, link: data.links?.[t.meta.raw] };
     if (!e || !e.markdown) {
-      out.push(html(`<p>${renderWikilink(t.meta, e?.reason || "")}</p>\n`));
+      out += `<p>${renderWikilink(meta, e?.reason || "")}</p>\n`;
       continue;
     }
-    out.push(html(`<div class="bn-embed"><div class="bn-embed-title"><a href="${escapeHtml(e.href)}">${escapeHtml(e.title)}</a></div>\n`));
-    for (const nested of md.parse(e.markdown, { ...state.env, bnNested: true, bnSeen: {} })) {
-      nested.map = null; // its lines are the embedded note's, not this one's
-      out.push(nested);
-    }
-    out.push(html("</div>\n"));
+    // Its lines are the embedded note's, not this one's, and its own embeds and queries stay plain.
+    const nested = { ...env, bnNested: true, bnSeen: {} };
+    const tokens = md.parse(e.markdown, nested);
+    tokens.forEach((n) => { n.map = null; });
+    out += `<div class="bn-embed"><div class="bn-embed-title"><a href="${escapeHtml(e.href)}">${escapeHtml(e.title)}</a></div>\n`;
+    out += md.renderer.render(tokens, options, nested);
+    out += "</div>\n";
   }
   return out;
 }
 
-function bnTokens(md) {
+// bnTokens numbers the top-level query blocks, in the order bn/preview lists
+// them, and folds embed-only paragraphs into bn_embeds tokens.
+function bnTokens() {
   return (state) => {
-    const data = state.env.bnPreview;
-    if (!data || state.env.bnNested) {
+    if (state.env.bnNested) {
       return;
     }
     let query = 0;
@@ -837,12 +850,12 @@ function bnTokens(md) {
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
       if (t.type === "fence" && t.info.trim().split(/\s+/)[0] === "bn-query" && t.level === 0) {
-        t.meta = { ...t.meta, bnQuery: data.queries[query++] };
+        t.meta = { ...t.meta, bnQuery: query++ };
       }
       if (t.type === "paragraph_open" && tokens[i + 1]?.type === "inline" && tokens[i + 2]?.type === "paragraph_close") {
-        const replaced = embedParagraph(md, state, tokens[i + 1], t.map);
+        const replaced = embedParagraph(state, tokens[i + 1], t.map);
         if (replaced) {
-          out.push(...replaced);
+          out.push(replaced);
           i += 2;
           continue;
         }
@@ -866,15 +879,17 @@ function renderQuery(q) {
 }
 
 function extendMarkdownIt(md) {
-  md.core.ruler.before("inline", "bn_preview", (state) => {
-    state.env.bnPreview = previewData(state.env);
-  });
   md.inline.ruler.before("link", "bn_wikilink", wikilinkRule);
-  md.core.ruler.push("bn_tokens", bnTokens(md));
-  md.renderer.rules.bn_wikilink = (tokens, idx) => renderWikilink(tokens[idx].meta, "");
+  md.core.ruler.push("bn_tokens", bnTokens());
+  md.renderer.rules.bn_wikilink = (tokens, idx, _options, env) => {
+    const meta = tokens[idx].meta;
+    return renderWikilink({ ...meta, link: previewData(env)?.links?.[meta.raw] }, "");
+  };
+  md.renderer.rules.bn_embeds = (tokens, idx, options, env) => renderEmbeds(md, tokens[idx], options, env);
   const fence = md.renderer.rules.fence;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-    const q = tokens[idx].meta?.bnQuery;
+    const i = tokens[idx].meta?.bnQuery;
+    const q = i === undefined || env.bnNested ? undefined : previewData(env)?.queries?.[i];
     return q ? renderQuery(q) : fence(tokens, idx, options, env, self);
   };
   return md;
@@ -1836,6 +1851,7 @@ async function activate(context) {
     "brainnotes.inboxPromote": inboxPromote,
     "brainnotes.inboxAppend": inboxAppend,
     "brainnotes.showGraph": showGraph,
+    "brainnotes.openPreview": (item) => vscode.commands.executeCommand("markdown.showPreviewToSide", vscode.Uri.parse(item.note.uri)),
     "brainnotes.openBriefCard": openBriefCard,
     "brainnotes.briefAnother": (item) => runCommand("bn.briefAnother", { id: item.card.id }),
     "brainnotes.exploreConnection": exploreConnection,

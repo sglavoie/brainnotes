@@ -148,8 +148,8 @@ func TestHoverPreviewsNotesAndQueryResults(t *testing.T) {
 	h = hover{}
 	line, char = positionOf(t, hub, "status:draft", 0)
 	c.request("textDocument/hover", at(c.uri("Hub.md"), line, char), &h)
-	if !strings.Contains(h.Contents.Value, "1 note matches") || !strings.Contains(h.Contents.Value, "- Alpha") {
-		t.Fatalf("query hover = %q, want Alpha as the one match", h.Contents.Value)
+	if !strings.Contains(h.Contents.Value, "1 note matches") || !strings.Contains(h.Contents.Value, "- [Alpha](file://") {
+		t.Fatalf("query hover = %q, want Alpha linked as the one match", h.Contents.Value)
 	}
 }
 
