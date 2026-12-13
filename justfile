@@ -90,6 +90,31 @@ install:
     @echo '  launchctl kickstart -k "gui/$(id -u)/com.sglavoie.brainnotes.vault-sync"'
     @echo "Then check: bn-vault-sync -check (build_mismatch) and bn doctor (stderr warnings)."
 
+# Package the VS Code extension and install it into `code`, replacing the old one
+install-vscode:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd editors/vscode
+    npm ci --silent
+    # Package outside the checkout so .vsix files do not pile up in editors/vscode.
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    npx --yes @vscode/vsce package --out "$out/brainnotes.vsix"
+    code --install-extension "$out/brainnotes.vsix" --force
+    echo "Installed Brain Notes $(node -p 'require("./package.json").version'); reload VS Code windows to use it."
+
+# Bump the VS Code extension version: major, minor, patch or an explicit X.Y.Z
+bump-vscode VERSION:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd editors/vscode
+    old="$(node -p 'require("./package.json").version')"
+    # npm validates VERSION and updates package.json and package-lock.json together.
+    new="$(npm version {{ quote(VERSION) }} --no-git-tag-version)"
+    new="${new#v}"
+    sed -i "s/brainnotes-${old//./\\.}\.vsix/brainnotes-${new}.vsix/" README.md
+    echo "Bumped the VS Code extension from $old to $new"
+
 # Validate and push a vX.Y.Z release tag; GitHub Actions builds and publishes it
 release VERSION:
     #!/usr/bin/env bash
