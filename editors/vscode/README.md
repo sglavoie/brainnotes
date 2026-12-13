@@ -134,7 +134,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.9.0.vsix
+code --install-extension brainnotes-0.10.0.vsix
 ```
 
 `node --test inbox.test.cjs brief.test.cjs` runs the inbox and Brief command tests
