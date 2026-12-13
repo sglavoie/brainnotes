@@ -225,11 +225,12 @@ func TestBuildQueueTableDrivenCounts(t *testing.T) {
 			wantActive: 5,
 		},
 		{
-			name: "schema violation with orphan, dead end, and long-tail value",
+			name: "schema violation with orphan and dead end, no long-tail for an allowed-list property",
 			// A is an isolated note with the rare status=bogus; B->C->D->B form a
-			// linked cycle carrying the dominant head status=active (count 3), so
-			// bogus (count 1) qualifies as a long-tail value while the cycle nodes
-			// produce no orphan/dead-end tasks.
+			// linked cycle carrying the dominant head status=active (count 3).
+			// status declares an allowed list, so bogus is a schema violation and
+			// not also a long-tail value; the cycle nodes produce no
+			// orphan/dead-end tasks.
 			files: map[string]string{
 				"A.md": "---\nstatus: bogus\n---\nx\n",
 				"B.md": "---\nstatus: active\n---\n[[C]]\n",
@@ -245,9 +246,8 @@ func TestBuildQueueTableDrivenCounts(t *testing.T) {
 				RuleSchemaViolation,
 				RuleOrphanNote,
 				RuleDeadEndNote,
-				RuleLongTailValue,
 			},
-			wantActive: 4,
+			wantActive: 3,
 		},
 	}
 

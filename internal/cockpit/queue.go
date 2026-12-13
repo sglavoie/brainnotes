@@ -108,7 +108,7 @@ func buildQueueFromData(data vaultData, cfg *config.Config, root string, now tim
 	tasks = append(tasks, duplicateTitleTasks(data.loaded, data.graph)...)
 	tasks = append(tasks, issueNoteTasks(data.loaded, data.graph, query.Orphan(data.graph), RuleOrphanNote)...)
 	tasks = append(tasks, issueNoteTasks(data.loaded, data.graph, query.DeadEnd(data.graph), RuleDeadEndNote)...)
-	tasks = append(tasks, longTailValueTasks(data.loaded, cfg.Cockpit.LongTailLimit, cfg.Cockpit.LongTailMaxCount, cfg.Cockpit.LongTailHeadFactor, cfg.Cockpit.LongTailIgnoreProperties)...)
+	tasks = append(tasks, longTailValueTasks(data.loaded, cfg)...)
 	// Status-drift advisory rules (session 3): review-date drift and the
 	// work-in-progress overflow. now is the clock the staleness age measures
 	// against; the public paths pass time.Now() while tests pass a fixed instant.

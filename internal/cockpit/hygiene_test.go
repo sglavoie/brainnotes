@@ -238,6 +238,36 @@ func TestBuildQueueLongTailIgnoresConfiguredProperties(t *testing.T) {
 	}
 }
 
+func TestBuildQueueLongTailSkipsSchemaVocabularyAndWikilinks(t *testing.T) {
+	// status has an allowed list and people holds wikilinks: a rare status or
+	// a person named once is legitimate, so only kind = poem is flagged.
+	v := newTestVault(t, map[string]string{
+		"A.md": "---\nstatus: Backlog\npeople: [\"[[Ann]]\"]\nkind: essay\n---\n[[B]]\n",
+		"B.md": "---\nstatus: Backlog\npeople: [\"[[Ann]]\"]\nkind: essay\n---\n[[A]]\n",
+		"D.md": "---\nstatus: Backlog\npeople: [\"[[Ann]]\"]\nkind: essay\n---\n[[A]]\n",
+		"C.md": "---\nstatus: In Progress\npeople: [\"[[Bob]]\"]\nkind: poem\n---\n[[A]]\n",
+	})
+
+	cfg := &config.Config{}
+	cfg.Frontmatter.Properties = map[string]config.PropertyDefinition{
+		"status": {Type: config.KindString, Allowed: []string{"Backlog", "In Progress"}},
+		"people": {Type: config.KindList, Items: config.KindWikilink},
+	}
+
+	got, err := BuildQueue(v, cfg)
+	if err != nil {
+		t.Fatalf("BuildQueue: %v", err)
+	}
+
+	details := make([]string, 0)
+	for _, task := range tasksOfKind(got, RuleLongTailValue) {
+		details = append(details, task.Detail)
+	}
+	if !reflect.DeepEqual(details, []string{"kind = poem"}) {
+		t.Fatalf("long-tail details = %#v, want [kind = poem]", details)
+	}
+}
+
 func TestBuildQueueLongTailSkipsDateValues(t *testing.T) {
 	// A bulk import leaves one dominant created date; the other dates (and any
 	// date-valued key such as last) are naturally unique, not typos. Quoted

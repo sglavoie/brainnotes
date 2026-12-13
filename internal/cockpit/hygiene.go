@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/query"
 )
 
@@ -73,7 +74,8 @@ type longTailKey struct {
 // For each property it selects the qualifying rare values via
 // SelectLongTailValues (the same helper the web diagnostics long-tail card
 // uses) and lists the notes that use each value as the affected set.
-func longTailValueTasks(notes []loadedNote, limit, maxCount, headFactor int, ignore []string) []Task {
+func longTailValueTasks(notes []loadedNote, cfg *config.Config) []Task {
+	limit, maxCount, headFactor := cfg.Cockpit.LongTailLimit, cfg.Cockpit.LongTailMaxCount, cfg.Cockpit.LongTailHeadFactor
 	if limit <= 0 {
 		limit = defaultLongTailLimit
 	}
@@ -83,7 +85,7 @@ func longTailValueTasks(notes []loadedNote, limit, maxCount, headFactor int, ign
 	if headFactor <= 0 {
 		headFactor = defaultLongTailHeadFactor
 	}
-	ignored := LongTailIgnoreSet(ignore)
+	ignored := LongTailIgnoreSet(cfg)
 	countsByProperty, notesByValue := collectLongTailValues(notes)
 
 	properties := make([]string, 0, len(countsByProperty))
@@ -219,20 +221,30 @@ func SelectLongTailValues(counts map[string]int, limit, maxCount, headFactor int
 }
 
 // LongTailIgnoreSet builds the lookup set of frontmatter property names the
-// long-tail rule must never flag, from the configured
-// [cockpit] long_tail_ignore_properties list. Entries are trimmed and empty
-// entries skipped; matching is case-sensitive against the frontmatter key.
-// Both the cockpit queue and the web diagnostics long-tail card use this helper
-// so the two views apply the same exclusions and can never drift. Returns a
-// non-nil (possibly empty) set so callers can index it unconditionally.
-func LongTailIgnoreSet(ignore []string) map[string]bool {
-	set := make(map[string]bool, len(ignore))
-	for _, name := range ignore {
+// long-tail rule must never flag: the configured
+// [cockpit] long_tail_ignore_properties, plus every property whose
+// [frontmatter.properties] definition declares an allowed list (a closed
+// vocabulary: every allowed value is legitimate however rare, and values
+// outside it are schema violations) or wikilink values (each value names a
+// note, such as a person, so a single use is normal; broken targets are their
+// own rule). Ignore entries are trimmed and empty entries skipped; matching is
+// case-sensitive against the frontmatter key. Both the cockpit queue and the
+// web diagnostics long-tail card use this helper so the two views apply the
+// same exclusions and can never drift. Returns a non-nil (possibly empty) set
+// so callers can index it unconditionally.
+func LongTailIgnoreSet(cfg *config.Config) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range cfg.Cockpit.LongTailIgnoreProperties {
 		trimmed := strings.TrimSpace(name)
 		if trimmed == "" {
 			continue
 		}
 		set[trimmed] = true
+	}
+	for name, def := range cfg.Frontmatter.Properties {
+		if len(def.Allowed) > 0 || def.IsWikilink() {
+			set[name] = true
+		}
 	}
 	return set
 }

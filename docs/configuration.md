@@ -210,6 +210,7 @@ long_tail_max_count = 2
 long_tail_head_factor = 3
 # Frontmatter properties to exclude from the long-tail rule entirely (open
 # vocabularies like tags/topics where a long tail is natural, not a typo).
+# Properties defined with an allowed list or wikilink values are always skipped.
 long_tail_ignore_properties = []
 # Maximum tasks the daily cockpit view surfaces at once (bn doctor --daily,
 # GET /api/cockpit?view=daily). Counts still report the full totals.

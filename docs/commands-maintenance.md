@@ -85,14 +85,18 @@ first, and three keys tune `long_tail_value`: a value is flagged only when it is
 rare — its count is at most `long_tail_max_count` (default `2`) — *and* the
 property has a dominant sibling value at least `long_tail_head_factor` (default
 `3`) times as frequent to consolidate into. This keeps genuine typos/variants
-(e.g. `status = Maintenance` when `status = Completed` dominates) while dropping
+(e.g. `kind = Maintenance` when `kind = Recipe` dominates) while dropping
 both common head values and unique-per-note fields (`email`, `phone`, `url`) that
 have no dominant sibling. Qualifying values are then capped by `long_tail_limit`
 (default `5`, rarest first) so a property with many variants cannot flood the
 queue. `long_tail_ignore_properties` (default empty) excludes named properties
 from the rule entirely — set it to open-vocabulary fields (e.g. `tags`,
 `topics`, `created`) where a long tail is expected and never a typo, keeping the
-rule focused on enum-like properties such as `status`, `kind`, and `type`.
+rule focused on undeclared enum-like properties such as `kind` and `type`. The
+rule also skips every property whose `[frontmatter.properties]` definition has
+an `allowed` list (that list is the vocabulary: any allowed value is fine however
+rare, and others are schema violations) or wikilink values (`people`, `author`:
+each value names a note, so one use is normal).
 
 ```sh
 bn doctor                                   # human-readable queue

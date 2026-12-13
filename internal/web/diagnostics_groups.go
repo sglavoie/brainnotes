@@ -178,7 +178,7 @@ func diagnosticLongTailValues(notes []diagnosticLoadedNote, cfg *config.Config) 
 	// LongTailIgnoreSet is the same helper the cockpit queue uses to skip
 	// ignored properties (internal/cockpit/hygiene.go), so the diagnostics card
 	// and the queue exclude the identical set and never drift.
-	ignored := cockpit.LongTailIgnoreSet(cfg.Cockpit.LongTailIgnoreProperties)
+	ignored := cockpit.LongTailIgnoreSet(cfg)
 
 	out := make([]diagnosticLongTailGroup, 0, len(properties))
 	for _, property := range properties {
