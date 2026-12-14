@@ -56,7 +56,7 @@ func historyActionVerb(command string) string {
 	}
 	verbs := map[string]string{
 		"save": "Edited", "new": "Created", "create": "Created", "synthesize": "Created",
-		"move": "Moved", "rename": "Renamed", "trash": "Trashed", "undo": "Restored",
+		"move": "Moved", "rename": "Renamed", "trash": "Trashed", "archive": "Archived", "undo": "Restored",
 		"capture": "Captured to", "set": "Updated properties in", "unset": "Updated properties in",
 		"frontmatter": "Updated properties in", "property": "Updated properties in",
 		"repair": "Repaired", "relink": "Repaired links in",

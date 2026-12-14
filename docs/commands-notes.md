@@ -244,6 +244,29 @@ bn remove -y
 bn undo 20260817T093000.000000000Z-1a2b3c4d
 ```
 
+### `bn archive` — move a note out of sight
+
+```sh
+bn archive [note] [--dry-run]
+```
+
+Accepts a note title (case-insensitive) or path, or opens the single-note `fzf`
+picker. The note moves to `<vault>/Archive/`, keeping its vault-relative
+folder (`Projects/Old.md` becomes `Archive/Projects/Old.md`), with the same
+collision suffix as `bn remove` (`.archived-<timestamp>-<id>`). Backlinks are
+not rewritten. It does not ask for confirmation: nothing is deleted.
+
+`Archive` is always on the ignore list, so an archived note disappears from
+search, the graph, backlinks and links, related notes, the daily brief, triage,
+and editor completion. bn cannot resolve it any more, so restoring it is a manual
+step: move the file back out of `Archive/` yourself. Right after archiving,
+`bn undo <id>` also reverts the move.
+
+```sh
+bn archive "Old project"
+bn archive --dry-run Projects/Old.md
+```
+
 ### `bn open` — pick a note with fzf and edit it
 
 ```sh

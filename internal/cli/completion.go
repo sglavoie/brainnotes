@@ -40,7 +40,7 @@ var enumFlagValues = map[string]map[string][]string{
 var noteArgCommands = map[string]bool{
 	"bn backlinks": true, "bn context": true, "bn links": true, "bn open": true,
 	"bn pin": true, "bn unpin": true, "bn related": true, "bn remove": true,
-	"bn rename": true,
+	"bn rename": true, "bn archive": true,
 }
 
 // positionalCompleters complete the positional arguments of the commands whose

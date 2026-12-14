@@ -86,6 +86,15 @@ func noteopsMutations() []mutation {
 			journaled: true,
 		},
 		{
+			name: "noteops/archive",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				_, err := noteops.ArchiveNote(h.root, "Alpha.md", noteops.WithTrashCommand("bn archive Alpha.md"))
+				return err
+			},
+			touches:   []string{"Alpha.md", "Archive/Alpha.md"},
+			journaled: true,
+		},
+		{
 			name: "noteops/rename",
 			apply: func(t *testing.T, h *harness, _ any) error {
 				_, err := noteops.RenameNote(h.v, h.cfg, h.abs("Alpha.md"), "Alpha Renamed",

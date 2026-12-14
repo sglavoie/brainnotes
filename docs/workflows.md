@@ -112,7 +112,7 @@ Home, notes whose `type` is in `[cockpit] hub_type_values`, and notes named in
 `bn` keeps a vault-local operation journal at `<vault>/.bnotes/journal/`.
 
 - Journaled commands (apply mode): `new`, `capture`, `set`, `unset`, `replace`,
-  `rename`, `rename-key`, `move`, `remove`, `pin`, `unpin`, `repair`, `relink`,
+  `rename`, `rename-key`, `move`, `remove`, `archive`, `pin`, `unpin`, `repair`, `relink`,
   and `config set` / `config unset` / `config migrate` (which restore
   configuration files rather than notes). `bn serve` management actions journal
   too, under their own command names: note writes such as `bn web source save`

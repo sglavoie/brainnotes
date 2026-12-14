@@ -87,6 +87,7 @@ func BulkPreviewTrashNotes(vaultRoot string, sources []BulkSource, opts ...BulkO
 	trashCfg := trashOptions{
 		now:     options.now,
 		shortID: options.shortID,
+		suffix:  "deleted",
 	}
 	for _, item := range sources {
 		source, err := resolveTrashSource(vaultRoot, item.RelPath)

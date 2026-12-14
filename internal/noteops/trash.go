@@ -37,6 +37,9 @@ type TrashResult struct {
 type trashOptions struct {
 	ctx            context.Context
 	command        string
+	folder         string // Trash or Archive: both are in config.DefaultIgnore
+	kind           string // journal operation kind
+	suffix         string // collision-suffix label
 	now            func() time.Time
 	shortID        func() (string, error)
 	journalOptions []journal.RecorderOption
@@ -99,6 +102,23 @@ func newTrashOptions(opts []TrashOption) trashOptions {
 	return cfg
 }
 
+// archiveOption retargets a Trash move at Archive/, which every vault walk
+// skips, so an archived note leaves search, graph, links and completion until
+// someone moves it back by hand.
+func archiveOption(o *trashOptions) {
+	o.folder, o.kind, o.suffix = "Archive", "archive", "archived"
+}
+
+// PreviewArchive is PreviewTrash with Archive/ as the destination.
+func PreviewArchive(vaultRoot, sourceRel string, opts ...TrashOption) (NotePreview, error) {
+	return PreviewTrash(vaultRoot, sourceRel, append(opts, archiveOption)...)
+}
+
+// ArchiveNote is TrashNote with Archive/ as the destination.
+func ArchiveNote(vaultRoot, sourceRel string, opts ...TrashOption) (*TrashResult, error) {
+	return TrashNote(vaultRoot, sourceRel, append(opts, archiveOption)...)
+}
+
 // PreviewTrash describes what TrashNote would do to sourceRel without writing
 // anything: one path change from the note to its Trash/ destination, in the
 // NotePreview every --dry-run renders. It returns the same source and
@@ -111,7 +131,7 @@ func PreviewTrash(vaultRoot, sourceRel string, opts ...TrashOption) (NotePreview
 	if err != nil {
 		return NotePreview{}, err
 	}
-	dest, err := resolveTrashDestination(vaultRoot, path.Join("Trash", source.RelPath), cfg)
+	dest, err := resolveTrashDestination(vaultRoot, path.Join(cfg.folder, source.RelPath), cfg)
 	if err != nil {
 		return NotePreview{}, err
 	}
@@ -133,14 +153,14 @@ func TrashNote(vaultRoot, sourceRel string, opts ...TrashOption) (*TrashResult, 
 	if err != nil {
 		return nil, err
 	}
-	dest, err := resolveTrashDestination(vaultRoot, path.Join("Trash", source.RelPath), cfg)
+	dest, err := resolveTrashDestination(vaultRoot, path.Join(cfg.folder, source.RelPath), cfg)
 	if err != nil {
 		return nil, err
 	}
 
 	// Ahead of the first Capture, which creates the journal entry directory and
 	// writes a snapshot of the note before anything else runs.
-	j, err := BeginOperationContext(contextOrBackground(cfg.ctx), vaultRoot, "trash", cfg.command,
+	j, err := BeginOperationContext(contextOrBackground(cfg.ctx), vaultRoot, cfg.kind, cfg.command,
 		[]string{source.AbsPath, dest.AbsPath}, cfg.journalOptions...)
 	if err != nil {
 		return nil, err
@@ -202,6 +222,9 @@ func moveToTrash(vaultRoot, source, dest string) error {
 func defaultTrashOptions() trashOptions {
 	return trashOptions{
 		command: "bn web trash",
+		folder:  "Trash",
+		kind:    "trash",
+		suffix:  "deleted",
 		now:     func() time.Time { return time.Now().UTC() },
 		shortID: defaultTrashShortID,
 	}
@@ -270,26 +293,35 @@ func resolveTrashDestinationPlan(vaultRoot, baseRel string, cfg trashOptions) (P
 			return dest, plan, nil
 		}
 
-		shortID, err := cfg.shortID()
+		shortID, err := trashCollisionID(cfg)
 		if err != nil {
-			return PathResolution{}, TrashDestinationPlan{}, WrapError(CodeInternal, "generate trash collision id", err)
-		}
-		shortID = strings.TrimSpace(shortID)
-		if shortID == "" || strings.ContainsAny(shortID, `/\`) || containsControlRune(shortID) {
-			return PathResolution{}, TrashDestinationPlan{}, Errorf(CodeInternal, "invalid trash collision id")
+			return PathResolution{}, TrashDestinationPlan{}, err
 		}
 		plan.CollisionIDs = append(plan.CollisionIDs, shortID)
-		candidateRel = trashCollisionRel(baseRel, now.Format(trashTimestampFormat), shortID)
+		candidateRel = trashCollisionRel(baseRel, cfg.suffix, now.Format(trashTimestampFormat), shortID)
 	}
 	return PathResolution{}, TrashDestinationPlan{}, Errorf(CodeConflict, "could not choose a unique trash destination")
 }
 
-func trashCollisionRel(baseRel, timestamp, shortID string) string {
+// trashCollisionID draws one validated short ID for a collision suffix.
+func trashCollisionID(cfg trashOptions) (string, error) {
+	shortID, err := cfg.shortID()
+	if err != nil {
+		return "", WrapError(CodeInternal, "generate trash collision id", err)
+	}
+	shortID = strings.TrimSpace(shortID)
+	if shortID == "" || strings.ContainsAny(shortID, `/\`) || containsControlRune(shortID) {
+		return "", Errorf(CodeInternal, "invalid trash collision id")
+	}
+	return shortID, nil
+}
+
+func trashCollisionRel(baseRel, suffix, timestamp, shortID string) string {
 	dir := path.Dir(baseRel)
 	name := path.Base(baseRel)
 	ext := path.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
-	next := fmt.Sprintf("%s.deleted-%s-%s%s", stem, timestamp, shortID, ext)
+	next := fmt.Sprintf("%s.%s-%s-%s%s", stem, suffix, timestamp, shortID, ext)
 	if dir == "." || dir == "" {
 		return next
 	}
