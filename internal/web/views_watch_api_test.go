@@ -261,6 +261,25 @@ func TestBriefWatchRejectsExternalDefinitionChangeBeforeRefresh(t *testing.T) {
 	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: fresh.Fingerprint})
 }
 
+// An invalid edit keeps the old definition published, so its fingerprint would
+// still match; the acknowledgement must be refused anyway, while unwatch works.
+func TestBriefWatchRejectsAcknowledgementWithInvalidConfig(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	statePath := filepath.Join(root, ".bnotes", "watches.json")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	active := briefRow(t, srv)
+
+	getWatches(t, ts.URL) // start a refresh interval, so the POST below falls inside it
+	invalid := strings.Replace(viewsTestConfigTOML, `query = "status:draft"`, `query = "status:done"`, 1) + "\n[broken\n"
+	writeTestFile(t, root, config.FileName, invalid)
+	expectStaleAck(t, ts.URL, statePath, "invalid config", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(active), Fingerprint: active.Fingerprint})
+	if status := srv.configState.Status(); status.Status != ReloadInvalid {
+		t.Fatalf("config status = %#v, want invalid", status)
+	}
+	mustPostWatch(t, ts.URL, watchRequest{Action: "unwatch", Name: "Active"})
+}
+
 // expectUnwatch unwatches name once, then checks a second unwatch is a 404.
 func expectUnwatch(t *testing.T, baseURL, name string) {
 	t.Helper()

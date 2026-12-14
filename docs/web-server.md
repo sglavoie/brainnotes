@@ -462,7 +462,9 @@ page loaded stays new and is mentioned in the confirmation. A view whose query
 changed asks to be marked reviewed once to adopt its current matches; a button
 pressed on a page loaded before the query changed (even by a hand edit
 to `brainnotes.toml`) is refused with a request to
-reload, so it never clears notes the new query added. One that
+reload, so it never clears notes the new query added. While `brainnotes.toml`
+is invalid, watching and marking reviewed are refused until it is fixed; **Stop
+watching** still works. One that
 no longer compiles shows its error and offers **Stop watching**, since the
 Library cannot show its toggle; one that was removed or renamed offers it too. A read-only replica shows the section without its buttons.
 

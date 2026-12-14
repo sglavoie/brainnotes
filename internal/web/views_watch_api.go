@@ -113,9 +113,8 @@ func (s *Server) handleViewWatch(w http.ResponseWriter, r *http.Request) {
 	// The request middleware refreshes the configuration only every
 	// configRefreshInterval; reload now so a hand edit inside that window cannot
 	// let a stale fingerprint match the old published definition.
-	if err := s.reloadConfig(); err != nil && req.Action != "unwatch" {
-		writeManagementError(w, noteops.WrapError(noteops.CodeConflict,
-			"the configuration could not be reloaded; fix it, then reload this page", err))
+	if err := s.reloadWatchConfig(req.Action); err != nil {
+		writeManagementError(w, err)
 		return
 	}
 	snapshot, err := s.state.currentSnapshot()
@@ -134,6 +133,25 @@ func (s *Server) handleViewWatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeManagementJSON(w, http.StatusOK, watchesResponse{OK: true, Action: req.Action, View: view, Watches: reviews})
+}
+
+// reloadWatchConfig reloads the configuration and refuses a baseline write while
+// it is invalid: Refresh keeps the last valid definition published, so a stale
+// fingerprint would still match it. Unwatch needs no definition and stays open.
+func (s *Server) reloadWatchConfig(action string) error {
+	if action == "unwatch" {
+		_ = s.reloadConfig()
+		return nil
+	}
+	if err := s.reloadConfig(); err != nil {
+		return noteops.WrapError(noteops.CodeConflict,
+			"the configuration could not be reloaded; fix it, then reload this page", err)
+	}
+	if status := s.configState.Status(); status.Status != ReloadOK {
+		return noteops.Errorf(noteops.CodeConflict,
+			"this vault's configuration is invalid; fix it, then reload this page: %s", status.Error)
+	}
+	return nil
 }
 
 func (s *Server) parseWatchRequest(r *http.Request) (watchRequest, error) {
