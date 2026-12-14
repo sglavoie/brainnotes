@@ -47,7 +47,9 @@ Every caller loads the vault once into a `watch.Snapshot` and evaluates all
 watches against it (`watch.Pending`). The link graph and Home filing index are
 built at most once per snapshot, and only when a watched query needs them; a
 caller that already holds a graph passes it in. With no watches nothing is
-evaluated. Evaluation never writes: rendering the Daily Brief or listing
+evaluated: `GET /api/views/watches` answers `[]` from the state file without
+loading a snapshot, and the Brief maps notes to titles only when some watch
+has new matches. Evaluation never writes: rendering the Daily Brief or listing
 changes must not acknowledge anything.
 
 Membership is the view's **filter**: query plus search, through the same

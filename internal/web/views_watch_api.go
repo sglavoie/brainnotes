@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,6 +79,11 @@ func (s *Server) handleViewWatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		writeManagementErrorStatus(w, http.StatusMethodNotAllowed, noteops.Errorf(noteops.CodeInvalidRequest, "method not allowed"))
+		return
+	}
+	// Nothing watched needs no snapshot: the opt-out path stays off the vault.
+	if records, err := s.watches.List(); err == nil && len(records) == 0 {
+		writeManagementJSON(w, http.StatusOK, watchesResponse{OK: true, Action: "list", Watches: []watchReview{}})
 		return
 	}
 	snapshot, err := s.state.currentSnapshot()
@@ -213,16 +219,19 @@ func (s *Server) watchSnapshot(snapshot vaultSnapshot) *watch.Snapshot {
 }
 
 // watchReviews evaluates every watched view against snapshot. With nothing
-// watched it reads one small state file and returns an empty list.
+// watched, or nothing new, it never walks the snapshot's notes.
 func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]watchReview, error) {
 	results, err := watch.Pending(ctx, s.watches, s.watchSnapshot(snapshot))
 	if err != nil {
 		return nil, err
 	}
-	byRel := make(map[string]*vault.Note, len(snapshot.notes))
-	for _, note := range snapshot.notes {
-		// Watch paths are NFC; the filesystem may report a decomposed name.
-		byRel[textnorm.NFC(noteVaultPath(s.vault.Root, note))] = note
+	var byRel map[string]*vault.Note
+	if slices.ContainsFunc(results, func(r watch.Result) bool { return len(r.New) > 0 }) {
+		byRel = make(map[string]*vault.Note, len(snapshot.notes))
+		for _, note := range snapshot.notes {
+			// Watch paths are NFC; the filesystem may report a decomposed name.
+			byRel[textnorm.NFC(noteVaultPath(s.vault.Root, note))] = note
+		}
 	}
 	cfg := s.config()
 	out := make([]watchReview, 0, len(results))

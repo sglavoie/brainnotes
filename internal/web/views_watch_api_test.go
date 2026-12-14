@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -473,5 +474,55 @@ func TestViewsWatchStatusUsesSavedViewCaseFolding(t *testing.T) {
 	expectUnwatch(t, ts.URL, "ος")
 	if viewWatched(t, ts.URL, "ος") {
 		t.Fatal("view still reported watched after unwatch")
+	}
+}
+
+// With nothing watched the Brief's evaluation never walks the notes: its
+// allocations do not grow with the vault.
+func TestWatchReviewsSkipNotesWithoutWatches(t *testing.T) {
+	_, srv, root := newViewsFixtureServer(t)
+	snapshotOf := func(n int) vaultSnapshot {
+		notes := make([]*vault.Note, n)
+		for i := range notes {
+			notes[i] = &vault.Note{Path: filepath.Join(root, "dir", "Note"+strconv.Itoa(i)+".md")}
+		}
+		return vaultSnapshot{notes: notes}
+	}
+	allocs := func(snapshot vaultSnapshot) float64 {
+		return testing.AllocsPerRun(5, func() {
+			reviews, err := srv.watchReviews(context.Background(), snapshot)
+			if err != nil || reviews == nil || len(reviews) != 0 {
+				t.Fatalf("reviews = %#v, err = %v", reviews, err)
+			}
+		})
+	}
+	if small, large := allocs(snapshotOf(1)), allocs(snapshotOf(2000)); large != small {
+		t.Fatalf("allocations grow with the vault: %v for 1 note, %v for 2000", small, large)
+	}
+}
+
+// The empty watch list answers [] even when no snapshot could be loaded;
+// once a view is watched the list needs, and reports, the snapshot.
+func TestViewWatchesWithoutWatchesSkipsSnapshot(t *testing.T) {
+	ts, srv, _ := newViewsFixtureServer(t)
+	srv.state.source = failingNoteSource{}
+	srv.state.invalidate()
+	resp, err := http.Get(ts.URL + viewsWatchesAPIRoutePath) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := readResponseBody(t, resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, `"watches":[]`) {
+		t.Fatalf("empty watches = %d %s", resp.StatusCode, body)
+	}
+
+	if _, _, err := srv.watches.Watch("Active", "fp", nil); err != nil {
+		t.Fatal(err)
+	}
+	resp, err = http.Get(ts.URL + viewsWatchesAPIRoutePath) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := readResponseBody(t, resp); resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("watched list without a snapshot = %d %s", resp.StatusCode, body)
 	}
 }
