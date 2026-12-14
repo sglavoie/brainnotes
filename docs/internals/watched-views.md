@@ -118,7 +118,10 @@ and `daily-brief-since-review.ts` (the Brief section, server-rendered by the
 `sinceReview` template from `rootPageData.SinceReviewItems`, which keeps only
 views with new matches or a non-active status). Acknowledging from the Brief
 sends the rendered paths, except for a redefined view, which has none and is
-acknowledged whole so it re-baselines. Each row also sends the `fingerprint` it
+acknowledged whole so it re-baselines. A path list whose JSON would pass the
+1 MiB request-body limit goes in sequential batches of at most 512 KiB of
+paths; subset acknowledgements only add to the baseline, so the batches compose
+and the row leaves the page only after the last one succeeds. Each row also sends the `fingerprint` it
 was rendered with; the handler refuses an acknowledgement whose fingerprint no
 longer matches the current definition (409, no write), because the store would
 otherwise re-baseline on a query the reader never saw. Each review carries `href`, the full

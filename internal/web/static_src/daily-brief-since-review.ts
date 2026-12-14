@@ -1,6 +1,6 @@
 import type { ViewWatchAction, ViewWatchRequest, ViewWatchReview } from "./api";
 import type { FetchLike } from "./daily-brief-model";
-import { postViewWatch } from "./saved-views-requests";
+import { postViewWatch, type ViewWatchOutcome } from "./saved-views-requests";
 import { setStatusText } from "./status";
 
 type OpenStore = Pick<Storage, "getItem" | "setItem"> | null;
@@ -66,7 +66,8 @@ export const doneMessage = (action: ViewWatchAction, name: string, watches: View
  * Wires the Daily Brief's "Since your last review" section: remembers which
  * views are expanded, and acknowledges or unwatches one view at a time. An
  * acknowledgement sends the notes on screen, so a match that arrived after the
- * page loaded stays new for the next review.
+ * page loaded stays new for the next review. A list too large for one request
+ * is acknowledged in batches that each fit the server's body limit.
  */
 export const initSinceReview = (deps: SinceReviewDeps = {}): void => {
   const root = document.querySelector<HTMLElement>("[data-since-review]");
@@ -88,12 +89,53 @@ export const initSinceReview = (deps: SinceReviewDeps = {}): void => {
   });
 };
 
-// watchRequest sends the notes on screen and the definition they were rendered
-// from, so the server refuses the acknowledgement once the query has changed.
-const watchRequest = (action: ViewWatchAction, name: string, item: HTMLElement): ViewWatchRequest => {
+// The server refuses a request body over 1 MiB; half of that for paths leaves
+// ample room for the token, name and fingerprint around them.
+export const watchPathBudget = 512 * 1024;
+
+// chunkPaths splits paths into batches whose JSON stays within budget bytes.
+// Acknowledging a subset only adds to the baseline, so batches compose.
+export const chunkPaths = (paths: string[], budget = watchPathBudget): string[][] => {
+  const encoder = new TextEncoder();
+  const chunks: string[][] = [];
+  let chunk: string[] = [];
+  let size = 0;
+  for (const path of paths) {
+    const bytes = encoder.encode(JSON.stringify(path)).length + 1;
+    if (chunk.length && size + bytes > budget) {
+      chunks.push(chunk);
+      chunk = [];
+      size = 0;
+    }
+    chunk.push(path);
+    size += bytes;
+  }
+  if (chunk.length) chunks.push(chunk);
+  return chunks;
+};
+
+// watchRequests sends the notes on screen, in as many requests as the size
+// limit needs, each with the definition they were rendered from, so the server
+// refuses the acknowledgement once the query has changed.
+const watchRequests = (action: ViewWatchAction, name: string, item: HTMLElement): ViewWatchRequest[] => {
   const paths = Array.from(item.querySelectorAll<HTMLElement>("[data-since-review-note]"), (link) => link.dataset.sinceReviewNote || "");
   const fingerprint = item.dataset.sinceReviewFingerprint || "";
-  return { action, name, ...(paths.length ? { paths } : {}), ...(fingerprint ? { fingerprint } : {}) };
+  const base = { action, name, ...(fingerprint ? { fingerprint } : {}) };
+  if (!paths.length || action !== "acknowledge") return [{ ...base, ...(paths.length ? { paths } : {}) }];
+  return chunkPaths(paths).map((chunk) => ({ ...base, paths: chunk }));
+};
+
+// send posts each request in turn and stops at the first failure; batches
+// already accepted stay acknowledged and a retry resends them harmlessly.
+const send = async (ctx: ActionContext, requests: ViewWatchRequest[], pending: string): Promise<ViewWatchOutcome> => {
+  const endpoint = ctx.root.dataset.sinceReviewEndpoint || undefined;
+  let outcome: ViewWatchOutcome = { ok: true, watches: [] };
+  for (const [index, request] of requests.entries()) {
+    if (requests.length > 1) setStatusText(ctx.message, `${pending} (${index + 1} of ${requests.length})`, "is-loading");
+    outcome = await postViewWatch(ctx.fetcher, ctx.root.dataset.sinceReviewCsrf || "", request, endpoint);
+    if (!outcome.ok) return outcome;
+  }
+  return outcome;
 };
 
 type ActionContext = { root: HTMLElement; storage: OpenStore; fetcher: FetchLike; message: HTMLElement | null };
@@ -103,9 +145,9 @@ const act = async (ctx: ActionContext, button: HTMLButtonElement, item: HTMLElem
   const name = viewName(item);
   const action = button.dataset.sinceReviewAction as ViewWatchAction;
   button.disabled = true;
-  setStatusText(message, action === "unwatch" ? `Stopping the watch on “${name}”…` : `Marking “${name}” reviewed…`, "is-loading");
-  const endpoint = root.dataset.sinceReviewEndpoint || undefined;
-  const outcome = await postViewWatch(ctx.fetcher, root.dataset.sinceReviewCsrf || "", watchRequest(action, name, item), endpoint);
+  const pending = action === "unwatch" ? `Stopping the watch on “${name}”…` : `Marking “${name}” reviewed…`;
+  setStatusText(message, pending, "is-loading");
+  const outcome = await send(ctx, watchRequests(action, name, item), pending);
   if (!outcome.ok) {
     button.disabled = false;
     setStatusText(message, outcome.message, "is-error");

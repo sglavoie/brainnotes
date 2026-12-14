@@ -82,6 +82,32 @@ describe("since your last review", () => {
     expect(bodies).toEqual([{ action: "acknowledge", name: "Changed", fingerprint: "f2" }, { action: "unwatch", name: "Gone" }]);
   });
 
+  it("can acknowledge a large list within the request size limit", async () => {
+    // The benchmark's 10,000 notes at 112-byte nested paths: over 1 MiB as one array.
+    const rels = Array.from({ length: 10_000 }, (_, i) => `area/project/${"x".repeat(80)}/note-${String(i).padStart(5, "0")}`.padEnd(109, "y"));
+    mount(item("Big", rels, "acknowledge", "f3"));
+    const all = rels.map((rel) => `${rel}.md`);
+    expect(new TextEncoder().encode(JSON.stringify(all)).length).toBeGreaterThan(1 << 20);
+    const sizes: number[] = [];
+    const sent: string[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = String(init?.body);
+      sizes.push(new TextEncoder().encode(body).length);
+      const parsed = JSON.parse(body) as { paths: string[]; fingerprint: string };
+      expect(parsed.fingerprint).toBe("f3");
+      sent.push(...parsed.paths);
+      return jsonResponse({ ok: true, watches: [{ view: "Big", status: "active", new: [{ rel_path: "late.md" }] }] });
+    });
+    initSinceReview({ fetch: fetcher, storage: null });
+    button("Big").click();
+    await waitForExpect(() => expect(document.querySelector('[data-since-review-view="Big"]')).toBeNull());
+    expect(sizes.length).toBeGreaterThan(1);
+    expect(Math.max(...sizes)).toBeLessThan(1 << 20);
+    // Exactly the shown notes, so a match that arrived later stays new.
+    expect(sent).toEqual(all);
+    expect(message()).toContain("1 newer match arrived");
+  });
+
   it("keeps the item and reports a failed request", async () => {
     mount(item("ML", ["a"]));
     initSinceReview({ fetch: vi.fn(async () => jsonResponse({ ok: false, code: "conflict", message: "notes could not be read" }, 409)), storage: null });
