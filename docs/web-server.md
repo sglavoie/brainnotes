@@ -480,7 +480,10 @@ The browser uses two JSON routes, both beside `/api/views`:
   that arrived after the list was shown stays new; without `paths` it
   acknowledges every current match. An `acknowledge` whose `fingerprint` no
   longer matches the view's definition is refused with a conflict and changes
-  nothing; reload to see the current matches. Watch and acknowledge are refused while
+  nothing; reload to see the current matches. An `acknowledge` with `paths` is
+  also refused with a conflict while the stored baseline belongs to another
+  definition (for example a query restored after a different one was adopted);
+  only a whole-view acknowledgement adopts it. Watch and acknowledge are refused while
   some notes fail to load, so an unreadable note never drops out of a baseline.
 
 `GET /api/views` reports `watched` for each saved view. Review state lives in

@@ -30,6 +30,11 @@ const (
 // ErrNotWatched reports an operation on a view that has no watch record.
 var ErrNotWatched = errors.New("watch: view is not watched")
 
+// ErrRedefined reports a partial acknowledgement of a view whose baseline was
+// taken under a different definition: the listed paths came from another
+// query, so only a whole-view acknowledgement may adopt the current one.
+var ErrRedefined = errors.New("watch: view was redefined since its baseline")
+
 // Record is one watched view's persisted review state.
 type Record struct {
 	// View is the saved view's name as it was when watched or last acknowledged.
@@ -175,7 +180,8 @@ func (s *Store) Unwatch(view string) (removed bool, err error) {
 // stays pending. Either way the baseline keeps only current matches: a note
 // that left and comes back after this acknowledgement is new again. A
 // fingerprint different from the record's (a redefined view) replaces the
-// baseline with all of current, whatever seen says.
+// baseline with all of current when seen is nil; a seen list is refused with
+// ErrRedefined, since it was rendered against another baseline.
 func (s *Store) Acknowledge(view, fingerprint string, current, seen []string) (record Record, err error) {
 	err = s.mutate(func(state *stateFile, now time.Time) (bool, error) {
 		k, ok := find(state, view)
@@ -184,7 +190,10 @@ func (s *Store) Acknowledge(view, fingerprint string, current, seen []string) (r
 			return false, fmt.Errorf("%w: %q", ErrNotWatched, view)
 		}
 		baseline := current
-		if seen != nil && existing.Fingerprint == fingerprint {
+		if seen != nil {
+			if existing.Fingerprint != fingerprint {
+				return false, fmt.Errorf("%w: %q; acknowledge the whole view to adopt its current matches", ErrRedefined, view)
+			}
 			baseline = intersect(current, append(slices.Clone(existing.Baseline), seen...))
 		}
 		existing.View, existing.Fingerprint, existing.AcknowledgedAt = view, fingerprint, now

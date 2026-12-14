@@ -87,8 +87,11 @@ and limit are not part of membership.
 With `seen == nil` every current match is acknowledged. With a list, only those
 paths join the baseline, so a note that entered after the client rendered its
 list stays pending. In both cases the baseline is intersected with the current
-matches. A redefined view is re-baselined on all current matches whatever
-`seen` says.
+matches. A redefined view (record fingerprint differs from the current one) is
+re-baselined on all current matches only with `seen == nil`; a `seen` list was
+rendered against another baseline, so it is refused with `ErrRedefined` and the
+record is unchanged. This holds even when the client's fingerprint matches the
+current query (a query restored after another definition was adopted).
 
 ## Surfaces
 

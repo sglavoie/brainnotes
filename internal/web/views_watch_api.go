@@ -217,6 +217,8 @@ func watchWriteError(err error) error {
 		return nil
 	case errors.Is(err, watch.ErrNotWatched), errors.Is(err, watch.ErrUnavailable):
 		return noteops.WrapError(noteops.CodeNotFound, err.Error(), err)
+	case errors.Is(err, watch.ErrRedefined):
+		return noteops.WrapError(noteops.CodeConflict, "view changed since this page loaded; reload to review its current matches", err)
 	default:
 		return noteops.WrapError(noteops.CodeInternal, "update watch", err)
 	}

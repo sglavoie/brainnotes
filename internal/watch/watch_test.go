@@ -239,7 +239,11 @@ func TestRedefinedViewPausesUntilAcknowledged(t *testing.T) {
 	if got.Status != StatusRedefined || len(got.New) != 0 || len(got.Matches) != 2 {
 		t.Fatalf("redefined: %+v", got)
 	}
-	f.ack("WIP", []string{}) // re-baselines whatever seen says
+	// A partial acknowledgement was rendered against the old baseline.
+	if _, err := AcknowledgeView(context.Background(), f.store, f.snap(), "WIP", []string{}); !errors.Is(err, ErrRedefined) {
+		t.Fatalf("partial acknowledgement of a redefined view: %v", err)
+	}
+	f.ack("WIP", nil) // a whole-view acknowledgement re-baselines
 	f.wantNew("WIP")
 	f.write("C.md", "---\nstatus: done\n---\n")
 	f.wantNew("WIP", "C.md")

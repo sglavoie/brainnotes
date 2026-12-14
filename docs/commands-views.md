@@ -131,7 +131,7 @@ review new matches in the Daily Brief under **Since your last review** (see
 | `bn views unwatch <name>` | Forgets the view's review state (also for a watch whose view was removed or renamed). `--json` prints `{"view", "removed"}`. |
 | `bn views watched` | A `NAME`/`STATUS`/`NEW`/`MATCHES` table. `--json` prints `{"view", "status", "error", "matches", "new", "watched_at", "acknowledged_at"}` records. |
 | `bn views changes [name]` | The vault-relative paths new in each watched view (all views with something to report, or the named one). `--json` prints one `{"view", "status", "error", "new"}` record per watched view. Never acknowledges anything. |
-| `bn views acknowledge <name>` | Marks the view's current matches as reviewed; other watched views are untouched. `--path` (repeatable) acknowledges only the listed notes, so one that entered after you looked stays new. `--json` prints `{"view", "baseline", "pending"}`. |
+| `bn views acknowledge <name>` | Marks the view's current matches as reviewed; other watched views are untouched. `--path` (repeatable) acknowledges only the listed notes, so one that entered after you looked stays new; it is refused for a `redefined` watch, which only a whole-view acknowledgement re-baselines. `--json` prints `{"view", "baseline", "pending"}`. |
 
 A watch's status is `active`, `redefined` (the view's query changed: matches are
 reported but nothing counts as new until the next acknowledgement re-baselines

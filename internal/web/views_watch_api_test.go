@@ -185,6 +185,34 @@ func TestBriefWatchRejectsStaleDefinition(t *testing.T) {
 	expectNew(t, "after adopting", adopted.Watches[0])
 }
 
+// A row rendered for query A stays refused after the view goes to B, B is
+// adopted, and A is restored: its fingerprint matches the current query again,
+// but the stored baseline is B's, so a partial acknowledgement would replace
+// it wholesale and clear notes the row never showed.
+func TestBriefPartialReviewRejectsRestoredDefinition(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	statePath := filepath.Join(root, ".bnotes", "watches.json")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	old := briefRow(t, srv)
+	expectNew(t, "query A", old, "Gamma.md")
+
+	redefineView(t, srv, ts.URL, "Active", "status:done")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: briefRow(t, srv).Fingerprint})
+	redefineView(t, srv, ts.URL, "Active", "status:draft")
+	addWatchTestNote(t, srv, root, "Delta.md", "---\nstatus: draft\ntitle: Delta\n---\nDelta.\n")
+	if restored := briefRow(t, srv); restored.Fingerprint != old.Fingerprint || restored.Status != watch.StatusRedefined {
+		t.Fatalf("restored row = %#v", restored)
+	}
+	expectStaleAck(t, ts.URL, statePath, "old row after restore", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(old), Fingerprint: old.Fingerprint})
+
+	adopted := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: briefRow(t, srv).Fingerprint})
+	if got := adopted.Watches[0]; got.Status != watch.StatusActive || got.Matches != 4 {
+		t.Fatalf("adopted review = %#v", got)
+	}
+	expectNew(t, "after adopting", adopted.Watches[0])
+}
+
 // expectStaleAck posts req and fails unless it is refused with a reloadable
 // conflict that leaves the watch state file byte-identical.
 func expectStaleAck(t *testing.T, baseURL, statePath, step string, req watchRequest) {
