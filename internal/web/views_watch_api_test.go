@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/vault"
 	"github.com/sglavoie/brainnotes/internal/watch"
 )
 
@@ -368,4 +369,51 @@ func cardID(slot rootBriefSlotView) string {
 		return ""
 	}
 	return string(slot.Card.ID)
+}
+
+// A watched view whose query stops compiling keeps its saved definition, so the
+// Library cannot show its toggle; the Brief row must offer Stop watching to a
+// writable browser and omit it when read-only.
+func TestBriefOffersUnwatchForDisabledView(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	// The views API refuses a query that does not compile, so rot it by hand.
+	rotted := strings.Replace(viewsTestConfigTOML, `query = "status:draft"`, `query = "statuz:draft"`, 1)
+	writeTestFile(t, root, config.FileName, rotted)
+	if err := srv.reloadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if row := briefRow(t, srv); row.Status != watch.StatusDisabled {
+		t.Fatalf("row status = %q, want disabled", row.Status)
+	}
+	const control = `data-since-review-action="unwatch" aria-label="Stop watching: Active"`
+	if body := getBrief(t, ts.URL); !strings.Contains(body, control) {
+		t.Fatalf("writable brief lacks the unwatch control:\n%s", body)
+	}
+	if body := getBrief(t, readOnlyTwin(t, srv)); !strings.Contains(body, `data-since-review-view="Active"`) || strings.Contains(body, "data-since-review-action") {
+		t.Fatalf("read-only brief must show the row without write controls:\n%s", body)
+	}
+	expectUnwatch(t, ts.URL, "Active")
+	if viewWatched(t, ts.URL, "Active") { // viewWatched also fails if the definition is gone
+		t.Fatal("Active still watched")
+	}
+}
+
+// readOnlyTwin serves srv's vault and watch store in read-only mode; the
+// template's write predicate is fixed when a server is built.
+func readOnlyTwin(t *testing.T, srv *Server) string {
+	t.Helper()
+	cfg := srv.vault.Config()
+	v, err := vault.OpenReadOnly(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	twin, err := NewServer(cfg, v, Options{CSRFToken: propertyTestToken, ReadOnly: true, StateDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	twin.watches = srv.watches
+	ts := httptest.NewServer(twin.Handler())
+	t.Cleanup(ts.Close)
+	return ts.URL
 }

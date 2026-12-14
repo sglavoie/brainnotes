@@ -462,8 +462,8 @@ page loaded stays new and is mentioned in the confirmation. A view whose query
 changed asks to be marked reviewed once to adopt its current matches; a button
 pressed on a page loaded before the query changed is refused with a request to
 reload, so it never clears notes the new query added. One that
-no longer compiles shows its error, and one that was removed or renamed offers
-**Stop watching**. A read-only replica shows the section without its buttons.
+no longer compiles shows its error and offers **Stop watching**, since the
+Library cannot show its toggle; one that was removed or renamed offers it too. A read-only replica shows the section without its buttons.
 
 The browser uses two JSON routes, both beside `/api/views`:
 

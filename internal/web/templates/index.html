@@ -446,7 +446,7 @@
         <div class="since-review-actions">
           {{if .Href}}<a class="bn-button" href="{{.Href}}" data-since-review-open>Open view</a>{{end}}
           {{if not readOnly}}
-            {{if eq .Status "missing"}}
+            {{if or (eq .Status "missing") (eq .Status "disabled")}}
             <button class="bn-button" type="button" data-since-review-action="unwatch" aria-label="Stop watching: {{.View}}">Stop watching</button>
             {{else if or .New (eq .Status "redefined")}}
             <button class="bn-button bn-primary" type="button" data-since-review-action="acknowledge" aria-label="Mark reviewed: {{.View}}">Mark reviewed</button>
