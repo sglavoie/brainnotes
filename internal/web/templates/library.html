@@ -8,6 +8,7 @@
   <title>{{ .Title }}</title>
   {{template "themeBoot" .}}
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/watched-views.css">
 </head>
 <body>
   {{template "workspaceSkip" .}}
@@ -28,6 +29,13 @@
               <button class="bn-button copy-button" type="button" data-copy-search-link data-copy-text="" data-copy-label="Search link" hidden>Copy search link</button>
               <span class="copy-status" data-copy-status role="status" aria-live="polite"></span>
             </div>
+            {{if not readOnly}}
+            <div class="saved-views-watch" data-saved-views-watch data-saved-views-csrf="{{.CSRFToken}}" hidden>
+              <button class="bn-button saved-views-save-button" type="button" data-saved-views-watch-toggle aria-pressed="false" aria-describedby="saved-view-watch-hint">Watch view</button>
+              <span class="visually-hidden" id="saved-view-watch-hint">New matches appear in the Daily Brief under Since your last review.</span>
+              <p class="saved-views-save-status" data-saved-views-watch-status role="status" aria-live="polite"></p>
+            </div>
+            {{end}}
             <div class="saved-views-save" data-saved-views-save data-saved-views-csrf="{{.CSRFToken}}">
               <button
                 class="bn-button saved-views-save-button"

@@ -121,6 +121,10 @@ in your notes or in `brainnotes.toml`, is not committed, and is not part of
 `bn undo`. Nothing runs in the background; every command evaluates the watches
 when it runs.
 
+The browser workspace shares this state: watch a view from the Library and
+review new matches in the Daily Brief under **Since your last review** (see
+[the web server guide](web-server.md#since-your-last-review-watched-views)).
+
 | Command | Output |
 | --- | --- |
 | `bn views watch <name>` | Starts watching. Watching a view already watched with the same query is a no-op that keeps its pending notes. `--json` prints `{"view", "changed", "baseline"}`. |

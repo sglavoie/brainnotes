@@ -109,3 +109,35 @@ the daily cards are selected (`configureSinceReview`), so it cannot perturb the
 stable daily selection and never writes. `GET /api/views` reports only
 `watched` per view, keeping that route free of a vault walk.
 
+The browser surfaces are `saved-views-watch.ts` (the Library toggle, shown only
+while `savedViewIsCurrent` matches a view; the nav strip marks watched views)
+and `daily-brief-since-review.ts` (the Brief section, server-rendered by the
+`sinceReview` template from `rootPageData.SinceReviewItems`, which keeps only
+views with new matches or a non-active status). Acknowledging from the Brief
+sends the rendered paths, except for a redefined view, which has none and is
+acknowledged whole so it re-baselines. Each review carries `href`, the full
+view's Library URL built the same way as the nav strip's `savedViewParams`.
+Which views are expanded is kept in `sessionStorage` so returning from a note
+restores the list. Their styles live in the separate `watched-views.css` bundle,
+linked by the Brief and Library templates, because `app.css` is at the
+reading-page transfer budget (`reading-performance.spec.js`).
+`internal/web/e2e/watched-views.spec.js` drives watch → edit
+→ brief → visit → acknowledge against the browser fixture vault.
+
+## Evaluation cost
+
+`BenchmarkPending` (`internal/watch/evaluate_bench_test.go`) evaluates five
+watched views (frontmatter, tag, `orphan:true`, `due<=today` and a
+`near:` traversal) over a vault shaped like `internal/web/e2e/performance-seed.mjs`,
+rebuilding the link graph on every run. Measured 2026-12-13 on an Apple M2
+Ultra:
+
+| Notes | Time per evaluation | Allocated |
+| --- | --- | --- |
+| 1,000 | ~11 ms | ~4.7 MB |
+| 10,000 | ~110 ms | ~42 MB |
+
+Cost grows roughly linearly with the note count. The web server reuses its snapshot's graph and the CLI
+loads the vault once for all views, so these numbers are an upper bound for one
+Brief render; no vault is ever re-read per view.
+

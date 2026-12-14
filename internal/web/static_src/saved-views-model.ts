@@ -220,3 +220,12 @@ const savedSearchLimit = (params: URLSearchParams): number => {
   const requested = Number(savedViewLimitParam(params.get("limit")) || 0);
   return window.location.pathname === "/library" ? Math.min(requested || 50, 50) : requested;
 };
+
+// Window events between the nav strip (app.js) and page-only saved-view tools
+// such as the Library watch toggle, which stay out of the shared bundle.
+// savedViewsEvent carries the nav's current views; savedViewsUpdateEvent asks
+// the nav to render a newer list; savedViewsRequestEvent asks it to repeat
+// savedViewsEvent for a listener that started late.
+export const savedViewsEvent = "bn:saved-views";
+export const savedViewsUpdateEvent = "bn:saved-views-update";
+export const savedViewsRequestEvent = "bn:saved-views-request";

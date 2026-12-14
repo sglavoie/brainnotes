@@ -20,7 +20,22 @@ export type SavedViewSummary = {
   enabled: boolean;
   detail: string;
   needs_graph: boolean;
+  // watched reports a personal watch on the view (.bnotes/watches.json).
+  watched?: boolean;
 };
+
+// ViewWatchReview is one watched view as /api/views/watch(es) reports it.
+export type ViewWatchReview = {
+  view: string;
+  status: string;
+  new: { rel_path: string; title: string; path: string }[];
+};
+
+export type ViewWatchAction = "watch" | "unwatch" | "acknowledge";
+
+// ViewWatchRequest is one POST to /api/views/watch; the CSRF token rides in the
+// header. Omitted paths acknowledge every current match.
+export type ViewWatchRequest = { action: ViewWatchAction; name: string; paths?: string[] };
 
 export type SavedViewOp = "upsert" | "rename" | "delete";
 
@@ -49,7 +64,7 @@ export type SavedViewApplyRequest = {
   operation_id?: string;
 };
 
-export type SavedViewsRequestBody = SavedViewMutationRequest | SavedViewApplyRequest;
+export type SavedViewsRequestBody = SavedViewMutationRequest | SavedViewApplyRequest | ViewWatchRequest;
 
 // SavedViewsResult is the one shape all three routes answer with: a list fills
 // only `views`, a preview adds `preview_id`/`expires_at`/`created`, an apply

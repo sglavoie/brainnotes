@@ -25,9 +25,10 @@ export const renderSavedViewsNav = (
       const link = doc.createElement("a");
       link.className = "saved-views-nav-item";
       link.href = savedViewHref(view, basePath);
-      link.title = savedViewTitle(view);
+      link.title = view.watched ? `${savedViewTitle(view)} · Watched` : savedViewTitle(view);
       link.textContent = view.name;
       link.setAttribute("data-saved-view", view.name);
+      if (view.watched) link.setAttribute("data-saved-view-watched", "");
       container.appendChild(link);
       continue;
     }

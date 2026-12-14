@@ -47,6 +47,9 @@ const MACHINE_LOCAL = [
   ".bnotes/captures/",
   ".bnotes/sync/",
   ".bnotes/uploads/",
+  // Watched-view review state is personal and outside the history by design
+  // (docs/internals/watched-views.md), so it is never committed.
+  ".bnotes/watches.json",
 ];
 
 // gitRead runs a read-only git command in a vault under the fixture's own HOME

@@ -4,12 +4,16 @@ import {
   SAVED_VIEWS_APPLY_ENDPOINT,
   SAVED_VIEWS_ENDPOINT,
   SAVED_VIEWS_PREVIEW_ENDPOINT,
+  VIEW_WATCH_ENDPOINT,
   buildSavedViewsRequestInit,
   normalizeSavedViewsResponse,
+  normalizeViewWatches,
   type SavedViewApplyRequest,
   type SavedViewMutationRequest,
   type SavedViewsRequestBody,
   type SavedViewsResult,
+  type ViewWatchRequest,
+  type ViewWatchReview,
 } from "./api";
 import type { FetchLike } from "./saved-views-model";
 
@@ -81,3 +85,27 @@ export const applySavedView = (
     preview_id: previewID,
     ...(operationID ? { operation_id: operationID } : {}),
   } satisfies SavedViewApplyRequest);
+
+export type ViewWatchOutcome =
+  | { ok: true; watches: ViewWatchReview[] }
+  | { ok: false; message: string; uncertain?: boolean };
+
+/**
+ * Watches, unwatches or acknowledges one view. `paths`, when given, limits an
+ * acknowledgement to the notes the reader was shown; later arrivals stay new.
+ */
+export const postViewWatch = async (
+  fetcher: FetchLike,
+  token: string,
+  request: ViewWatchRequest,
+  endpoint = VIEW_WATCH_ENDPOINT
+): Promise<ViewWatchOutcome> => {
+  try {
+    const resp = await fetcher(endpoint, buildSavedViewsRequestInit(token, request));
+    const payload = await readPayload(resp);
+    const failure = responseFailure(resp, payload, "write");
+    return failure || { ok: true, watches: normalizeViewWatches(payload) };
+  } catch {
+    return unansweredRequest("write");
+  }
+};

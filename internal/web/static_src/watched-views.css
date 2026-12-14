@@ -1,0 +1,48 @@
+/* Watched saved views: the Library toggle and the Daily Brief section. Kept
+   out of app.css, which is at its reading-page transfer budget. */
+.saved-views-watch {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.saved-views-watch[hidden] {
+  display: none;
+}
+
+.saved-views-watch [aria-pressed='true'] {
+  background: var(--bn-accent-subtle-bg);
+  border-color: var(--bn-accent-subtle-border);
+  color: var(--bn-accent-subtle-text);
+}
+
+.saved-views-watch [aria-pressed='true']::before {
+  content: "✓ ";
+  /* Empty alt text keeps the mark out of the toggle's accessible name. */
+  content: "✓ " / "";
+}
+
+.saved-views-watch .saved-views-save-status:empty {
+  display: none;
+}
+
+/* A watched view carries a quiet dot; the title spells it out. */
+.saved-views-nav-item[data-saved-view-watched]::after {
+  content: "•";
+  margin-left: 0.35rem;
+  color: var(--bn-muted);
+}
+
+/* Since your last review: rendered only when a watched view has news. */
+.since-review { gap: 0.4rem; }
+.since-review h2 { margin: 0; font-size: 1rem; }
+.since-review h2:focus { outline: none; }
+.since-review-list, .since-review-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.3rem; }
+.since-review-item > details > summary { cursor: pointer; min-height: 2.75rem; box-sizing: border-box; padding: 0.6rem 0; }
+.since-review-name { font-weight: 600; }
+.since-review-count { color: var(--bn-muted); }
+.since-review-notes { padding: 0 0 0.5rem 1rem; }
+.since-review-notes a { text-decoration: underline; }
+.since-review-notes code { color: var(--bn-muted); font-size: 0.8rem; }
+.since-review-error { white-space: pre-wrap; font-size: 0.8rem; }
+.since-review-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-bottom: 0.5rem; }
+.since-review .review-status:empty { display: none; }

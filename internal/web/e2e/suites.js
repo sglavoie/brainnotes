@@ -32,7 +32,8 @@ export const browserSuites = {
     "polish-refinement.spec.js",
     "workflow-completion.spec.js",
     "keyboard-dialog-polish.spec.js",
-    "home-triage.spec.js"
+    "home-triage.spec.js",
+    "watched-views.spec.js"
   ],
   "weekly": [
     "browser-tweaks.spec.js",

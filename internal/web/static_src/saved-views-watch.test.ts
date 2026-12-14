@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { normalizeSavedViewsResponse } from "./api-views";
+import { initSavedViews } from "./saved-views";
+import { initSavedViewWatch } from "./saved-views-watch";
+import { jsonResponse, mountNav, setLocation, viewsPayload, waitForExpect } from "./saved-views.test-helpers";
+
+const mountWatch = (): HTMLButtonElement => {
+  mountNav();
+  document.body.insertAdjacentHTML("beforeend", `
+    <div data-saved-views-watch data-saved-views-csrf="tok" hidden>
+      <button type="button" data-saved-views-watch-toggle aria-pressed="false">Watch view</button>
+      <p data-saved-views-watch-status role="status"></p>
+    </div>`);
+  return document.querySelector<HTMLButtonElement>("[data-saved-views-watch-toggle]")!;
+};
+
+const watchesPayload = (names: string[]) => ({ ok: true, action: "watch", watches: names.map((view) => ({ view, status: "active", new: [] })) });
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("saved view watch toggle", () => {
+  it("stays hidden unless the page shows a saved view exactly", async () => {
+    setLocation("/library?expr=tag%3Aother");
+    mountWatch();
+    initSavedViews({ fetch: vi.fn(async () => jsonResponse(viewsPayload())) });
+    initSavedViewWatch(vi.fn());
+    await waitForExpect(() => expect(document.querySelectorAll("a[data-saved-view]")).toHaveLength(2));
+    expect(document.querySelector<HTMLElement>("[data-saved-views-watch]")!.hidden).toBe(true);
+  });
+
+  it("watches and unwatches the current view, reflecting state in the button and nav", async () => {
+    setLocation("/library?expr=tag%3Afocus+and+not+folder%3AArchive&sort=-modified");
+    const button = mountWatch();
+    const bodies: unknown[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/views") return jsonResponse(viewsPayload());
+      const body = JSON.parse(String(init?.body)) as { action: string };
+      bodies.push(body);
+      expect(new Headers(init?.headers).get("X-BN-CSRF")).toBe("tok");
+      return jsonResponse(watchesPayload(body.action === "watch" ? ["Focus"] : []));
+    });
+    initSavedViews({ fetch: fetcher });
+    initSavedViewWatch(fetcher);
+
+    await waitForExpect(() => expect(button.closest<HTMLElement>("[data-saved-views-watch]")!.hidden).toBe(false));
+    expect(button.textContent).toBe("Watch “Focus”");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+
+    button.click();
+    await waitForExpect(() => expect(button.getAttribute("aria-pressed")).toBe("true"));
+    expect(bodies[0]).toEqual({ action: "watch", name: "Focus" });
+    expect(document.querySelector("[data-saved-views-watch-status]")!.textContent).toContain("Daily Brief");
+    expect(document.querySelector('a[data-saved-view="Focus"]')!.hasAttribute("data-saved-view-watched")).toBe(true);
+
+    button.click();
+    await waitForExpect(() => expect(button.getAttribute("aria-pressed")).toBe("false"));
+    expect(bodies[1]).toEqual({ action: "unwatch", name: "Focus" });
+    expect(document.querySelector('a[data-saved-view="Focus"]')!.hasAttribute("data-saved-view-watched")).toBe(false);
+  });
+
+  it("keeps the state and reports a refused watch", async () => {
+    setLocation("/library?expr=tag%3Afocus+and+not+folder%3AArchive&sort=-modified");
+    const button = mountWatch();
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => String(input) === "/api/views"
+      ? jsonResponse(viewsPayload())
+      : jsonResponse({ ok: false, code: "conflict", message: "2 notes could not be read" }, 409));
+    initSavedViews({ fetch: fetcher });
+    initSavedViewWatch(fetcher);
+    await waitForExpect(() => expect(button.textContent).toBe("Watch “Focus”"));
+    button.click();
+    await waitForExpect(() => expect(document.querySelector("[data-saved-views-watch-status]")!.textContent).toContain("could not be read"));
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(button.disabled).toBe(false);
+  });
+
+  it("reads the watched flag from the views list", () => {
+    const payload = viewsPayload();
+    (payload.views[0] as Record<string, unknown>).watched = true;
+    const views = normalizeSavedViewsResponse(payload).views;
+    expect(views[0].watched).toBe(true);
+    expect(views[1]).not.toHaveProperty("watched");
+  });
+});

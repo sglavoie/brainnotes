@@ -446,6 +446,22 @@ This section is separate from the day's recommendation cards: it never changes
 which notes Continue, Rediscover, or Connect selected, and opening the Brief
 acknowledges nothing. With no watched views, nothing is evaluated.
 
+**Watch a view** from the Library: open a saved view (from the saved-views strip
+or with exactly its query), open **Search actions**, and press **Watch “name”**.
+The button is a toggle (`aria-pressed`); press it again to stop watching. Watched
+views carry a small dot in the saved-views strip.
+
+**Review** in the Brief. The section appears only when a watched view has new
+matches or needs attention, and lists each view as *name — N new matches*.
+Expand a view to see its new notes and open one; when you come back, the views
+you had expanded are still expanded. **Open view** shows the full saved view in
+the Library. **Mark reviewed** acknowledges exactly the notes shown, removes the
+view from the section, and keeps focus in the list; a note that arrived after the
+page loaded stays new and is mentioned in the confirmation. A view whose query
+changed asks to be marked reviewed once to adopt its current matches, one that
+no longer compiles shows its error, and one that was removed or renamed offers
+**Stop watching**. A read-only replica shows the section without its buttons.
+
 The browser uses two JSON routes, both beside `/api/views`:
 
 - `GET /api/views/watches` lists every watched view as `{view, status, error,

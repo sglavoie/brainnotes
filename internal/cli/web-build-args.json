@@ -12,6 +12,7 @@
   "note-embeds=internal/web/static_src/note-embeds.css",
   "query-blocks=internal/web/static_src/query-blocks.css",
   "triage=internal/web/static_src/triage.css",
+  "watched-views=internal/web/static_src/watched-views.css",
   "note-insight-page=internal/web/static_src/note-insight-page.ts",
   "connection-writing=internal/web/static_src/connection-writing.ts",
   "workspace-actions=internal/web/static_src/workspace-actions.ts",

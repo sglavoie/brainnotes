@@ -285,7 +285,11 @@ Timed search, filter, and save checks observe the browser DOM on animation
 frames so assertion retry intervals do not inflate the measured response time.
 Each test attaches JSON measurements with corpus size, long tasks, CPU throttle,
 and the host's available CPU count and load averages sampled after measurement.
-Inspect those artifacts and the retained trace when a budget fails. Host load
+Inspect those artifacts and the retained trace when a budget fails.
+Results go to `internal/web/e2e/.artifacts/results`, except from a checkout on
+the Parallels shared folder (`/Volumes/My Shared Files/...`), where trace writes
+are unreliable and results go to the VM's temporary directory
+(`$TMPDIR/bn-e2e-results`). `BN_E2E_OUTPUT_DIR` overrides both. Host load
 is diagnostic context, not proof of contention or an exemption from a bound;
 use a focused reproduction/profile before changing production code. Do not raise
 a ceiling merely to pass a slower run.

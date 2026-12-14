@@ -21,6 +21,9 @@
 //
 // package.json is `"type": "module"`, so this file is ESM.
 
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { defineConfig, devices } from "@playwright/test";
 
 import { browserSuites } from "./internal/web/e2e/suites.js";
@@ -28,6 +31,16 @@ import { browserSuites } from "./internal/web/e2e/suites.js";
 import { readManifest } from "./internal/web/e2e/manifest.mjs";
 
 const manifest = readManifest();
+
+// Traces and screenshots written into a Parallels shared folder (the VM runner
+// mounts the checkout under /Volumes/My Shared Files) intermittently vanish at
+// context close (ENOENT/ENOTDIR) and fail tests that passed, so a checkout on
+// that share writes them to the VM's own temporary directory instead.
+// BN_E2E_OUTPUT_DIR overrides both.
+const outputDir = process.env.BN_E2E_OUTPUT_DIR
+  || (process.cwd().startsWith("/Volumes/My Shared Files/")
+    ? join(tmpdir(), "bn-e2e-results")
+    : "./internal/web/e2e/.artifacts/results");
 const suite = process.env.BN_E2E_SUITE ?? "all";
 if (!["all", "pr"].includes(suite)) throw new Error(`Unknown browser suite: ${suite}`);
 
@@ -91,7 +104,7 @@ const fixtureServer = (vault, port, baseURL, profileArgs = []) => ({
 export default defineConfig({
   testDir: "./internal/web/e2e",
   testMatch: /.*\.spec\.js$/,
-  outputDir: "./internal/web/e2e/.artifacts/results",
+  outputDir,
   globalTeardown: "./internal/web/e2e/cleanup.mjs",
   // Three servers and several specs write to their own vaults and then assert
   // on Git state. Concurrency here would buy seconds and cost determinism.

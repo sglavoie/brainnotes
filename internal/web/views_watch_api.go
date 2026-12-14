@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
 	"github.com/sglavoie/brainnotes/internal/vault"
 	"github.com/sglavoie/brainnotes/internal/watch"
@@ -31,10 +34,12 @@ type watchReviewNote struct {
 // watchReview is one watched view's evaluation, shared by the watches API and
 // the Daily Brief's "Since your last review" section.
 type watchReview struct {
-	View           string            `json:"view"`
-	Status         watch.Status      `json:"status"`
-	Error          string            `json:"error,omitempty"`
-	Matches        int               `json:"matches"`
+	View    string       `json:"view"`
+	Status  watch.Status `json:"status"`
+	Error   string       `json:"error,omitempty"`
+	Matches int          `json:"matches"`
+	// Href opens the full saved view in the Library; empty when it is missing.
+	Href           string            `json:"href,omitempty"`
 	New            []watchReviewNote `json:"new"`
 	WatchedAt      time.Time         `json:"watched_at"`
 	AcknowledgedAt time.Time         `json:"acknowledged_at"`
@@ -193,6 +198,7 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 	for _, note := range snapshot.notes {
 		byRel[noteVaultPath(s.vault.Root, note)] = note
 	}
+	cfg := s.config()
 	out := make([]watchReview, 0, len(results))
 	for _, result := range results {
 		review := watchReview{
@@ -203,12 +209,64 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 		if result.Err != nil {
 			review.Error = result.Err.Error()
 		}
+		if saved, ok := cfg.View(result.View); ok {
+			review.Href = savedViewLibraryHref(saved)
+		}
 		for _, rel := range result.New {
 			review.New = append(review.New, watchReviewNoteFor(byRel[rel], rel))
 		}
 		out = append(out, review)
 	}
 	return out, nil
+}
+
+// savedViewLibraryHref mirrors savedViewParams in saved-views-model.ts, so the
+// brief opens a view exactly as the nav strip does.
+func savedViewLibraryHref(view config.SavedView) string {
+	params := url.Values{}
+	if view.Query != "" && (view.Search == "" || view.Query != `""`) {
+		params.Set("expr", view.Query)
+	}
+	for key, value := range map[string]string{"sort": view.Sort, "relative_to": view.RelativeTo, "q": view.Search} {
+		if value != "" {
+			params.Set(key, value)
+		}
+	}
+	if view.Limit > 0 {
+		params.Set("limit", strconv.Itoa(view.Limit))
+	}
+	if len(params) == 0 {
+		return libraryRoutePath
+	}
+	return libraryRoutePath + "?" + params.Encode()
+}
+
+// SinceReviewItems is what the brief's section lists: views with new matches
+// or needing attention. An all-quiet watch list renders nothing.
+func (d rootPageData) SinceReviewItems() []watchReview {
+	var out []watchReview
+	for _, review := range d.SinceReview {
+		if len(review.New) > 0 || review.Status != watch.StatusActive {
+			out = append(out, review)
+		}
+	}
+	return out
+}
+
+// Summary is the brief's one-line state for a watched view.
+func (r watchReview) Summary() string {
+	switch r.Status {
+	case watch.StatusRedefined:
+		return "query changed; mark reviewed to start from its current matches"
+	case watch.StatusDisabled:
+		return "query no longer runs"
+	case watch.StatusMissing:
+		return "saved view no longer exists"
+	}
+	if len(r.New) == 1 {
+		return "1 new match"
+	}
+	return strconv.Itoa(len(r.New)) + " new matches"
 }
 
 func watchReviewNoteFor(note *vault.Note, rel string) watchReviewNote {

@@ -8,6 +8,7 @@ import { initOverviewSearchResults } from "./overview-search";
 import { initFacets } from "./facets";
 import { initQueryBar } from "./query-bar";
 import { initLibraryRecent } from "./library-recent";
+import { initSavedViewWatch } from "./saved-views-watch";
 
 initLibrarySearch();
 initLibraryRecent();
@@ -20,3 +21,5 @@ initQueryBar();
 if (document.documentElement.dataset.readOnly !== "true") initFolderSuggestions();
 
 if (document.documentElement.dataset.readOnly !== "true") initHistoryPanel();
+
+initSavedViewWatch();

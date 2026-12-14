@@ -9,6 +9,7 @@
   {{template "themeBoot" .}}
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/idea-thread.css">
+  <link rel="stylesheet" href="/static/watched-views.css">
 </head>
 <body>
   {{template "workspaceSkip" .}}
@@ -92,6 +93,7 @@
     {{end}}
 
     {{template "briefThreads" .}}
+    {{template "sinceReview" .}}
 
     <section {{if and readOnly (not .IsEmptyVault)}}id="workspace-content" tabindex="-1"{{end}}
       class="panel brief-panel"
@@ -421,4 +423,41 @@
   <script src="/static/brief-page.js" defer></script>
 </body>
 </html>
+{{end}}
+
+{{define "sinceReview"}}
+{{$items := .SinceReviewItems}}
+{{if or $items .SinceReviewError}}
+<section class="panel since-review" aria-labelledby="since-review-heading"
+  data-since-review data-since-review-endpoint="{{.ViewWatchEndpoint}}" data-since-review-csrf="{{.CSRFToken}}">
+  <h2 id="since-review-heading" tabindex="-1">Since your last review</h2>
+  {{if .SinceReviewError}}<p class="review-error" role="alert">{{.SinceReviewError}}</p>{{end}}
+  <ul class="since-review-list" data-since-review-list>
+    {{range $items}}
+    <li class="since-review-item" data-since-review-view="{{.View}}" data-since-review-status="{{.Status}}">
+      <details data-since-review-details>
+        <summary><span class="since-review-name">{{.View}}</span> &mdash; <span class="since-review-count">{{.Summary}}</span></summary>
+        {{if .New}}
+        <ul class="since-review-notes" aria-label="New in {{.View}}">
+          {{range .New}}<li><a href="{{.Path}}" data-since-review-note="{{.RelPath}}">{{.Title}}</a> <code>{{.RelPath}}</code></li>{{end}}
+        </ul>
+        {{end}}
+        {{if .Error}}<pre class="since-review-error">{{.Error}}</pre>{{end}}
+        <div class="since-review-actions">
+          {{if .Href}}<a class="bn-button" href="{{.Href}}" data-since-review-open>Open view</a>{{end}}
+          {{if not readOnly}}
+            {{if eq .Status "missing"}}
+            <button class="bn-button" type="button" data-since-review-action="unwatch" aria-label="Stop watching: {{.View}}">Stop watching</button>
+            {{else if or .New (eq .Status "redefined")}}
+            <button class="bn-button bn-primary" type="button" data-since-review-action="acknowledge" aria-label="Mark reviewed: {{.View}}">Mark reviewed</button>
+            {{end}}
+          {{end}}
+        </div>
+      </details>
+    </li>
+    {{end}}
+  </ul>
+  <p class="review-status" data-since-review-message role="status" aria-live="polite"></p>
+</section>
+{{end}}
 {{end}}

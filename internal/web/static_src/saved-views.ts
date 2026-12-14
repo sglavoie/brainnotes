@@ -5,7 +5,10 @@ import { syncCurrentSavedView } from "./saved-views-current";
 import { createSavedViewSaver, type SavedViewSaver } from "./saved-views-actions";
 import {
   savedViewInputFromParams,
+  savedViewsEvent,
   savedViewsNavBasePath,
+  savedViewsRequestEvent,
+  savedViewsUpdateEvent,
   type SavedViewCreateReceipt,
   type SavedViewPendingSave,
   type SavedViewsDeps,
@@ -36,7 +39,10 @@ export type SavedViewsNavHandle = {
  * page, and app.css reserves the row height so hydration does not shift the
  * anchors beside it.
  */
-export const initSavedViewsNav = (deps: SavedViewsDeps = {}): SavedViewsNavHandle | null => {
+export const initSavedViewsNav = (
+  deps: SavedViewsDeps = {},
+  onViews: (views: SavedViewSummary[]) => void = () => undefined
+): SavedViewsNavHandle | null => {
   const container = queryElement(document, "[data-saved-views-nav]", HTMLElement);
   if (!container) {
     return null;
@@ -47,7 +53,10 @@ export const initSavedViewsNav = (deps: SavedViewsDeps = {}): SavedViewsNavHandl
   let generation = 0;
   let loading = false;
   let currentViews: SavedViewSummary[] = [];
-  const refreshCurrent = (): void => syncCurrentSavedView(container, currentViews);
+  const refreshCurrent = (): void => {
+    syncCurrentSavedView(container, currentViews);
+    onViews(currentViews);
+  };
   const render = (views: SavedViewSummary[]): void => {
     // A save supplies a newer list; any outstanding listing is now obsolete.
     generation += 1;
@@ -275,6 +284,15 @@ export const initSavedViewsSave = (
 
 /** The single symbol main.ts consumes for the saved-views cluster. */
 export const initSavedViews = (deps: SavedViewsDeps = {}): void => {
-  const nav = initSavedViewsNav(deps);
+  let latest: SavedViewSummary[] | null = null;
+  const publish = (): void => {
+    if (latest) window.dispatchEvent(new CustomEvent(savedViewsEvent, { detail: latest }));
+  };
+  const nav = initSavedViewsNav(deps, (views) => {
+    latest = views;
+    publish();
+  });
+  window.addEventListener(savedViewsRequestEvent, publish);
+  window.addEventListener(savedViewsUpdateEvent, (event) => nav?.render((event as CustomEvent<SavedViewSummary[]>).detail));
   initSavedViewsSave(deps, nav);
 };

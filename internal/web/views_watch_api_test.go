@@ -7,7 +7,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/sglavoie/brainnotes/internal/config"
+	"github.com/sglavoie/brainnotes/internal/watch"
 )
 
 const watchTestGamma = "---\nstatus: draft\ntitle: Gamma\n---\nGamma body.\n"
@@ -205,14 +209,58 @@ func briefPage(t *testing.T, srv *Server) rootPageData {
 	return data
 }
 
-func getBrief(t *testing.T, baseURL string) {
+func getBrief(t *testing.T, baseURL string) string {
 	t.Helper()
 	resp, err := http.Get(baseURL + briefRoutePath) // #nosec G107 -- test-only local URL
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _ = readResponseBody(t, resp); resp.StatusCode != http.StatusOK {
+	body := readResponseBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("brief status = %d", resp.StatusCode)
+	}
+	return body
+}
+
+// The rendered section stays out of the brief until a watched view has news,
+// then lists the new note, the full view and the acknowledge control.
+func TestBriefSinceReviewRendering(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	if body := getBrief(t, ts.URL); strings.Contains(body, "data-since-review") {
+		t.Fatalf("quiet watch rendered the section:\n%s", body)
+	}
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	body := getBrief(t, ts.URL)
+	for _, want := range []string{
+		"Since your last review", `data-since-review-view="Active"`, "1 new match",
+		`data-since-review-note="Gamma.md"`, `href="/library?expr=status%3Adraft"`,
+		`data-since-review-action="acknowledge"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("brief section lacks %q", want)
+		}
+	}
+}
+
+func TestWatchReviewSummaryAndHref(t *testing.T) {
+	cases := map[string]watchReview{
+		"2 new matches":               {Status: watch.StatusActive, New: make([]watchReviewNote, 2)},
+		"saved view no longer exists": {Status: watch.StatusMissing},
+		"query no longer runs":        {Status: watch.StatusDisabled},
+	}
+	for want, review := range cases {
+		if got := review.Summary(); got != want {
+			t.Errorf("Summary(%s) = %q, want %q", review.Status, got, want)
+		}
+	}
+	data := rootPageData{SinceReview: []watchReview{{View: "Quiet", Status: watch.StatusActive}, {View: "Changed", Status: watch.StatusRedefined}}}
+	if items := data.SinceReviewItems(); len(items) != 1 || items[0].View != "Changed" {
+		t.Errorf("SinceReviewItems = %#v", items)
+	}
+	href := savedViewLibraryHref(config.SavedView{Query: `""`, Search: "tide", Sort: "-modified", Limit: 5})
+	if href != "/library?limit=5&q=tide&sort=-modified" {
+		t.Errorf("search-only href = %q", href)
 	}
 }
 

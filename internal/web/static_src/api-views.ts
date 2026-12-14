@@ -6,11 +6,34 @@ import type {
   SavedViewSummary,
   SavedViewsRequestBody,
   SavedViewsResult,
+  ViewWatchReview,
 } from "./api-types";
 
 export const SAVED_VIEWS_ENDPOINT = "/api/views";
 export const SAVED_VIEWS_PREVIEW_ENDPOINT = "/api/views/preview";
 export const SAVED_VIEWS_APPLY_ENDPOINT = "/api/views/apply";
+export const VIEW_WATCH_ENDPOINT = "/api/views/watch";
+
+// normalizeViewWatches narrows a watches response's list; unnamed entries drop.
+export const normalizeViewWatches = (payload: unknown): ViewWatchReview[] => {
+  const list = asRecord(payload)?.watches;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item) => {
+    const record = asRecord(item);
+    const view = normalizeParamValue(record?.view);
+    if (!record || view === "") return [];
+    const notes = Array.isArray(record.new) ? record.new : [];
+    return [{
+      view,
+      status: normalizeParamValue(record.status),
+      new: notes.flatMap((note) => {
+        const entry = asRecord(note);
+        const relPath = normalizeParamValue(entry?.rel_path);
+        return relPath ? [{ rel_path: relPath, title: normalizeParamValue(entry?.title) || relPath, path: normalizeParamValue(entry?.path) }] : [];
+      }),
+    }];
+  });
+};
 
 // normalizeSavedViewSummary narrows one entry. A summary with no name is
 // dropped by the caller: it cannot be linked to, saved over, or reported.
@@ -35,6 +58,7 @@ const normalizeSavedViewSummary = (input: unknown): SavedViewSummary | null => {
     enabled: readBoolean(record.enabled),
     detail: typeof record.detail === "string" ? record.detail : "",
     needs_graph: readBoolean(record.needs_graph),
+    ...(readBoolean(record.watched) ? { watched: true } : {}),
   };
 };
 

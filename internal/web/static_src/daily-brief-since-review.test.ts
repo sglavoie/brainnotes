@@ -1,0 +1,103 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { initSinceReview, sinceReviewOpenKey } from "./daily-brief-since-review";
+import { jsonResponse, waitForExpect } from "./shared.test-helpers";
+
+const item = (view: string, notes: string[], action = "acknowledge"): string => `
+  <li data-since-review-view="${view}">
+    <details><summary>${view} — ${notes.length} new matches</summary>
+      <ul>${notes.map((rel) => `<li><a href="/n/${rel}" data-since-review-note="${rel}.md">${rel}</a></li>`).join("")}</ul>
+      <button type="button" data-since-review-action="${action}">Act</button>
+    </details>
+  </li>`;
+
+const mount = (...items: string[]): HTMLElement => {
+  document.body.innerHTML = `
+    <section data-since-review data-since-review-endpoint="/api/views/watch" data-since-review-csrf="tok">
+      <h2 id="since-review-heading" tabindex="-1">Since your last review</h2>
+      <ul>${items.join("")}</ul>
+      <p data-since-review-message role="status"></p>
+    </section>`;
+  return document.querySelector<HTMLElement>("[data-since-review]")!;
+};
+
+const memoryStorage = (initial: Record<string, string> = {}) => {
+  const values = new Map(Object.entries(initial));
+  return { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => void values.set(key, value), values };
+};
+
+const button = (view: string) => document.querySelector<HTMLButtonElement>(`[data-since-review-view="${view}"] [data-since-review-action]`)!;
+const message = () => document.querySelector("[data-since-review-message]")!.textContent || "";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("since your last review", () => {
+  it("acknowledges only the shown notes of one view and keeps the others", async () => {
+    mount(item("ML", ["a", "b"]), item("WIP", ["c"]));
+    const bodies: unknown[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ ok: true, action: "acknowledge", watches: [{ view: "ML", status: "active", new: [] }, { view: "WIP", status: "active", new: [{ rel_path: "c.md" }] }] });
+    });
+    initSinceReview({ fetch: fetcher, storage: memoryStorage() });
+
+    button("ML").click();
+    await waitForExpect(() => expect(document.querySelector('[data-since-review-view="ML"]')).toBeNull());
+    expect(bodies).toEqual([{ action: "acknowledge", name: "ML", paths: ["a.md", "b.md"] }]);
+    expect(document.querySelector('[data-since-review-view="WIP"]')).not.toBeNull();
+    expect(message()).toBe("Marked “ML” reviewed.");
+    expect(document.activeElement?.textContent).toContain("WIP");
+  });
+
+  it("says when the list is clear and when newer matches arrived meanwhile", async () => {
+    mount(item("ML", ["a"]));
+    const fetcher = vi.fn(async () => jsonResponse({ ok: true, watches: [{ view: "ml", status: "active", new: [{ rel_path: "z.md" }] }] }));
+    initSinceReview({ fetch: fetcher, storage: null });
+    button("ML").click();
+    await waitForExpect(() => expect(message()).toContain("1 newer match arrived"));
+
+    mount(item("ML", ["a"]));
+    initSinceReview({ fetch: vi.fn(async () => jsonResponse({ ok: true, watches: [{ view: "ML", status: "active", new: [] }] })), storage: null });
+    button("ML").click();
+    await waitForExpect(() => expect(message()).toContain("You're all caught up."));
+    expect(document.activeElement?.id).toBe("since-review-heading");
+  });
+
+  it("acknowledges a redefined view without paths and unwatches a missing one", async () => {
+    mount(item("Changed", []), item("Gone", [], "unwatch"));
+    const bodies: unknown[] = [];
+    const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return jsonResponse({ ok: true, watches: [] });
+    });
+    initSinceReview({ fetch: fetcher, storage: null });
+    button("Changed").click();
+    await waitForExpect(() => expect(bodies).toHaveLength(1));
+    button("Gone").click();
+    await waitForExpect(() => expect(message()).toContain("Stopped watching “Gone”."));
+    expect(bodies).toEqual([{ action: "acknowledge", name: "Changed" }, { action: "unwatch", name: "Gone" }]);
+  });
+
+  it("keeps the item and reports a failed request", async () => {
+    mount(item("ML", ["a"]));
+    initSinceReview({ fetch: vi.fn(async () => jsonResponse({ ok: false, code: "conflict", message: "notes could not be read" }, 409)), storage: null });
+    button("ML").click();
+    await waitForExpect(() => expect(message()).toContain("could not be read"));
+    expect(button("ML").disabled).toBe(false);
+  });
+
+  it("restores and remembers which views were expanded", async () => {
+    const storage = memoryStorage({ [sinceReviewOpenKey]: JSON.stringify(["WIP"]) });
+    mount(item("ML", ["a"]), item("WIP", ["c"]));
+    initSinceReview({ fetch: vi.fn(), storage });
+    const details = (view: string) => document.querySelector<HTMLDetailsElement>(`[data-since-review-view="${view}"] details`)!;
+    expect(details("WIP").open).toBe(true);
+    expect(details("ML").open).toBe(false);
+    details("ML").open = true;
+    await waitForExpect(() => expect(JSON.parse(storage.values.get(sinceReviewOpenKey) || "[]")).toEqual(["ML", "WIP"]));
+  });
+});
