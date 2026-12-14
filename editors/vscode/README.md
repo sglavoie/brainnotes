@@ -38,7 +38,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   link an unlinked mention, act on a Daily Fixes finding (exempt a dead end, clean a long-tail
   value, mark done, snooze), relink a note's safe broken links as `bn relink` would, tick a task,
   convert a `[text](Note.md)` link to a wikilink, write a query block's matches below it as links,
-  remove a property, unpin the note, and move it to Trash. While the vault takes no writes (File
+  remove a property, unpin the note, move it to Trash, or archive it. While the vault takes no writes (File
   Provider storage), every action is shown disabled with the reason.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
   beside the view title identify the selected tab. A new workspace starts on Today,
@@ -116,7 +116,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   Unlinked Mentions, Capture to Inbox, Link Selection to Note… (pick a note; the selection
   becomes `[[Note|text]]`, journaled), Move Note to Folder…, Collect Selection into Thread…,
   Show Context Packet, Search Note Text…, Open Today's Note, Unpin Note, Remove Property…,
-  Move Note to Trash…, Relink Broken Links… (review the dry run, confirm), Insert Attachment…
+  Move Note to Trash…, Archive Note…, Relink Broken Links… (review the dry run, confirm), Insert Attachment…
   (filed under `[attachments].dir` and saved with the note), Synthesize a Note… (pick related
   sources, review the exact note, confirm) and Show Local Graph.
 
@@ -134,7 +134,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.10.0.vsix
+code --install-extension brainnotes-0.11.0.vsix
 ```
 
 `node --test inbox.test.cjs brief.test.cjs` runs the inbox and Brief command tests

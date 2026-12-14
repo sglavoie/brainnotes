@@ -48,6 +48,9 @@ func (s *Server) moreActions(ctx context.Context, c *docContext, p codeActionPar
 		if a, ok := c.removeAction(); ok {
 			out = append(out, a)
 		}
+		if a, ok := c.archiveAction(); ok {
+			out = append(out, a)
+		}
 	}
 	return out
 }

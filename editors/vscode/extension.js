@@ -485,6 +485,27 @@ async function removeNote() {
   }
 }
 
+// archiveNote moves the active note to Archive/ after a confirmation. Every
+// bn view skips Archive/, so restoring it means moving the file back out.
+async function archiveNote() {
+  const uri = activeNoteUri();
+  if (!uri) {
+    return;
+  }
+  const rel = vscode.workspace.asRelativePath(vscode.Uri.parse(uri), false);
+  const choice = await vscode.window.showWarningMessage(
+    `Archive ${rel}?`,
+    {
+      modal: true,
+      detail: "It moves to Archive/ and disappears from search, the graph, links and completion. Links to it are left as they are. Move the file back out of Archive/ to restore it.",
+    },
+    "Archive",
+  );
+  if (choice === "Archive") {
+    await runCommand("bn.archiveNote", { uri });
+  }
+}
+
 // relinkVault shows what `bn relink` would rewrite across the vault and
 // applies exactly that preview.
 async function relinkVault() {
@@ -1842,6 +1863,7 @@ async function activate(context) {
     "brainnotes.unpinNote": unpinNote,
     "brainnotes.unsetProperty": unsetProperty,
     "brainnotes.removeNote": removeNote,
+    "brainnotes.archiveNote": archiveNote,
     "brainnotes.relinkVault": relinkVault,
     "brainnotes.insertAttachment": insertAttachment,
     "brainnotes.synthesize": synthesize,

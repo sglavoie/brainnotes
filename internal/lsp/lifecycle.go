@@ -35,7 +35,7 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 	}
 	if s.opts.Bn != nil {
 		commands = append(commands, commandPinNote, commandNewNote, commandCapture, commandMoveNote,
-			commandToday, commandUnpinNote, commandRemoveNote, commandRelinkNote, commandRelinkVault, commandReplaceValues)
+			commandToday, commandUnpinNote, commandRemoveNote, commandArchiveNote, commandRelinkNote, commandRelinkVault, commandReplaceValues)
 	}
 	return map[string]any{
 		"capabilities": map[string]any{

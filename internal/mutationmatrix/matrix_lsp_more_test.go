@@ -57,6 +57,15 @@ func lspMoreMutations() []mutation {
 			},
 			touches: []string{"Notes/Gamma.md", "Trash/Notes/Gamma.md"}, journaled: true, overHTTP: true,
 		},
+		{
+			name: "lsp/archive",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return runLSP(t, h, "Notes/Gamma.md", "workspace/executeCommand", map[string]any{
+					"command": "bn.archiveNote", "arguments": []any{map[string]any{"uri": lspURI(h, "Notes/Gamma.md")}},
+				})
+			},
+			touches: []string{"Notes/Gamma.md", "Archive/Notes/Gamma.md"}, journaled: true, overHTTP: true,
+		},
 	}, lspTextMutations()...)
 }
 

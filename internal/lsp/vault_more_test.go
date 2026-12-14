@@ -82,6 +82,26 @@ func TestUnpinAndRemoveAreOfferedAndRunTheCLI(t *testing.T) {
 	}
 }
 
+func TestArchiveIsOfferedAndRunsTheCLI(t *testing.T) {
+	bn := &scriptBn{answers: map[string][]string{"archive": {"archived: Beta.md -> Archive/Beta.md\n"}}}
+	c := newTestClientWith(t, clientOptions{config: testConfig, files: testFiles(), bn: bn.run})
+	c.openFromDisk("Beta.md")
+	archive := actionTitled(t, c.actions("Beta.md", pointRange(0), nil, "source"), "Archive this note to Archive/Beta.md")
+	if err := c.execute(archive.Command); err != nil {
+		t.Fatalf("archive: %v", err)
+	}
+	if !reflect.DeepEqual(bn.last(), []string{"archive", "Beta.md"}) {
+		t.Fatalf("bn ran %v", bn.last())
+	}
+	c.sync()
+	raw, _ := c.notification("bn/noteRemoved")
+	var p noteRemovedParams
+	_ = json.Unmarshal(raw, &p)
+	if p.URI != c.uri("Beta.md") || p.TrashURI != c.uri("Archive/Beta.md") {
+		t.Fatalf("bn/noteRemoved = %+v", p)
+	}
+}
+
 func TestRemovePropertyAtItsLine(t *testing.T) {
 	c := newTestClient(t, nil)
 	beta := c.openFromDisk("Beta.md")

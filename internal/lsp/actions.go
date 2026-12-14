@@ -177,6 +177,7 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandUnpinNote:       s.runUnpinNote,
 		commandUnsetProperty:   s.runUnsetProperty,
 		commandRemoveNote:      s.runRemoveNote,
+		commandArchiveNote:     s.runArchiveNote,
 		commandRelinkNote:      s.runRelinkNote,
 		commandRelinkVault:     s.runRelinkVault,
 		commandToggleTask:      s.runToggleTask,

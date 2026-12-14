@@ -15,15 +15,16 @@ import (
 )
 
 // More of the CLI's verbs, carried into the editor: today's daily note,
-// unpin, removing a property, moving a note to Trash, relinking broken links
-// and saved views. Writes go through the CLI (`bn today`, `bn unpin`,
-// `bn remove`, `bn relink`) or noteops (unset), so each is the CLI's own
+// unpin, removing a property, moving a note to Trash or Archive, relinking
+// broken links and saved views. Writes go through the CLI (`bn today`,
+// `bn unpin`, `bn remove`, `bn archive`, `bn relink`) or noteops (unset), so each is the CLI's own
 // write, journaled and undoable; the views requests read only.
 const (
 	commandToday         = "bn.today"
 	commandUnpinNote     = "bn.unpinNote"
 	commandUnsetProperty = "bn.unsetProperty"
 	commandRemoveNote    = "bn.removeNote"
+	commandArchiveNote   = "bn.archiveNote"
 	commandRelinkNote    = "bn.relinkNote"
 	commandRelinkVault   = "bn.relinkVault"
 )
@@ -164,6 +165,18 @@ type noteRemovedParams struct {
 // folder below Trash/ and leaving links to it alone, as the CLI does. The
 // code action's title is the preview; `bn undo` restores the note.
 func (s *Server) runRemoveNote(ctx context.Context, args []json.RawMessage) error {
+	return s.moveNoteAway(ctx, args, "Trash", "bn undo restores it", "remove", "--yes")
+}
+
+// runArchiveNote moves a note to Archive/ through `bn archive`, which every
+// vault walk skips; restoring it is a manual move back out.
+func (s *Server) runArchiveNote(ctx context.Context, args []json.RawMessage) error {
+	return s.moveNoteAway(ctx, args, "Archive", "move it back out to restore it", "archive")
+}
+
+// moveNoteAway runs the CLI move into folder, then tells the client the note
+// is gone with bn/noteRemoved.
+func (s *Server) moveNoteAway(ctx context.Context, args []json.RawMessage, folder, hint string, cliArgs ...string) error {
 	a, err := objectArg[uriArg](args)
 	if err != nil {
 		return err
@@ -173,30 +186,33 @@ func (s *Server) runRemoveNote(ctx context.Context, args []json.RawMessage) erro
 		return err
 	}
 	if s.opts.Bn == nil {
-		return errorf(codeRequestFailed, "bn remove is not available")
+		return errorf(codeRequestFailed, "bn %s is not available", cliArgs[0])
 	}
-	output, err := s.opts.Bn(ctx, "remove", "--yes", note.rel)
+	output, err := s.opts.Bn(ctx, append(cliArgs, note.rel)...)
 	s.afterWrite()
 	if err != nil {
 		return writeFailure(err)
 	}
 	trash := movedTo(output)
 	if trash == "" {
-		trash = trashRel(note.rel)
+		trash = path.Join(folder, note.rel)
 	}
-	s.showMessage(messageInfo, fmt.Sprintf("Moved %s to %s; bn undo restores it", note.rel, trash))
+	s.showMessage(messageInfo, fmt.Sprintf("Moved %s to %s; %s", note.rel, trash, hint))
 	params := noteRemovedParams{URI: pathToURI(note.path), TrashURI: pathToURI(s.ws.abs(trash))}
 	if err := s.out.notify("bn/noteRemoved", params); err != nil {
-		s.logf("lsp: notify remove: %v", err)
+		s.logf("lsp: notify %s: %v", cliArgs[0], err)
 	}
 	return nil
 }
 
-// movedTo reads the destination from the `removed: old -> new` line.
+// movedTo reads the destination from the `removed:` or `archived:` line.
 func movedTo(output string) string {
 	for _, line := range strings.Split(output, "\n") {
 		line = strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(line, "removed: ")
+		if !ok {
+			rest, ok = strings.CutPrefix(line, "archived: ")
+		}
 		if !ok {
 			rest, ok = strings.CutPrefix(line, "path: ")
 		}
@@ -221,6 +237,18 @@ func (c *docContext) removeAction() (codeAction, bool) {
 	title := fmt.Sprintf("Move this note to %s (links to it are left as they are)", trashRel(rel))
 	return codeAction{Title: title, Kind: "source", Command: &command{
 		Title: title, Command: commandRemoveNote, Arguments: []any{uriArg{URI: c.doc.uri}},
+	}}, true
+}
+
+// archiveAction offers to move the note to Archive, out of every bn view.
+func (c *docContext) archiveAction() (codeAction, bool) {
+	if c.snap.note(c.path) == nil {
+		return codeAction{}, false
+	}
+	rel := path.Join("Archive", c.snap.relPath(c.path))
+	title := fmt.Sprintf("Archive this note to %s (hidden from bn until moved back)", rel)
+	return codeAction{Title: title, Kind: "source", Command: &command{
+		Title: title, Command: commandArchiveNote, Arguments: []any{uriArg{URI: c.doc.uri}},
 	}}, true
 }
 
