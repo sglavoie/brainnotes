@@ -460,7 +460,8 @@ the Library. **Mark reviewed** acknowledges exactly the notes shown, removes the
 view from the section, and keeps focus in the list; a note that arrived after the
 page loaded stays new and is mentioned in the confirmation. A view whose query
 changed asks to be marked reviewed once to adopt its current matches; a button
-pressed on a page loaded before the query changed is refused with a request to
+pressed on a page loaded before the query changed (even by a hand edit
+to `brainnotes.toml`) is refused with a request to
 reload, so it never clears notes the new query added. One that
 no longer compiles shows its error and offers **Stop watching**, since the
 Library cannot show its toggle; one that was removed or renamed offers it too. A read-only replica shows the section without its buttons.

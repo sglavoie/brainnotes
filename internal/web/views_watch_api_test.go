@@ -166,28 +166,14 @@ func TestBriefWatchRejectsStaleDefinition(t *testing.T) {
 	}
 
 	redefineView(t, srv, ts.URL, "Active", "status:done")
-	expectStale := func(step string, req watchRequest) {
-		t.Helper()
-		before, err := os.ReadFile(statePath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		status, raw := postProperty(t, ts.URL, viewsWatchAPIRoutePath, propertyTestToken, req)
-		if status != http.StatusConflict || !strings.Contains(raw, "reload") {
-			t.Fatalf("%s: status = %d, body %s", step, status, raw)
-		}
-		if after, _ := os.ReadFile(statePath); string(after) != string(before) {
-			t.Fatalf("%s: stale acknowledgement changed the baseline", step)
-		}
-	}
-	expectStale("stale active row", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(active), Fingerprint: active.Fingerprint})
+	expectStaleAck(t, ts.URL, statePath, "stale active row", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(active), Fingerprint: active.Fingerprint})
 
 	redefined := briefRow(t, srv)
 	if redefined.Status != watch.StatusRedefined || redefined.Fingerprint == active.Fingerprint {
 		t.Fatalf("redefined row = %#v", redefined)
 	}
 	redefineView(t, srv, ts.URL, "Active", "status:draft OR status:done")
-	expectStale("stale redefined row", watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: redefined.Fingerprint})
+	expectStaleAck(t, ts.URL, statePath, "stale redefined row", watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: redefined.Fingerprint})
 
 	fresh := briefRow(t, srv)
 	adopted := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: fresh.Fingerprint})
@@ -195,6 +181,54 @@ func TestBriefWatchRejectsStaleDefinition(t *testing.T) {
 		t.Fatalf("adopted review = %#v", got)
 	}
 	expectNew(t, "after adopting", adopted.Watches[0])
+}
+
+// expectStaleAck posts req and fails unless it is refused with a reloadable
+// conflict that leaves the watch state file byte-identical.
+func expectStaleAck(t *testing.T, baseURL, statePath, step string, req watchRequest) {
+	t.Helper()
+	before, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, raw := postProperty(t, baseURL, viewsWatchAPIRoutePath, propertyTestToken, req)
+	if status != http.StatusConflict || !strings.Contains(raw, "reload") {
+		t.Fatalf("%s: status = %d, body %s", step, status, raw)
+	}
+	if after, _ := os.ReadFile(statePath); string(after) != string(before) {
+		t.Fatalf("%s: stale acknowledgement changed the baseline", step)
+	}
+}
+
+// An edit to brainnotes.toml made by hand lands without republishing; the
+// acknowledgement must still see it inside the middleware's refresh interval.
+func TestBriefWatchRejectsExternalDefinitionChangeBeforeRefresh(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	statePath := filepath.Join(root, ".bnotes", "watches.json")
+	editView := func(from, to string) {
+		t.Helper()
+		getWatches(t, ts.URL) // start a refresh interval, so the POST below falls inside it
+		writeTestFile(t, root, config.FileName, strings.Replace(viewsTestConfigTOML, from, to, 1))
+	}
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	active := briefRow(t, srv)
+
+	editView(`query = "status:draft"`, `query = "status:done"`)
+	expectStaleAck(t, ts.URL, statePath, "stale active row", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(active), Fingerprint: active.Fingerprint})
+
+	redefined := briefRow(t, srv)
+	if redefined.Status != watch.StatusRedefined {
+		t.Fatalf("redefined row = %#v", redefined)
+	}
+	editView(`query = "status:draft"`, "query = \"status:done\"\nsearch = \"Gamma\"")
+	expectStaleAck(t, ts.URL, statePath, "stale redefined row", watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: redefined.Fingerprint})
+
+	fresh := briefRow(t, srv)
+	if fresh.Fingerprint == redefined.Fingerprint {
+		t.Fatal("search change did not change the fingerprint")
+	}
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: fresh.Fingerprint})
 }
 
 // expectUnwatch unwatches name once, then checks a second unwatch is a 404.

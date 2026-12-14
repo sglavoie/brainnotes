@@ -110,6 +110,14 @@ func (s *Server) handleViewWatch(w http.ResponseWriter, r *http.Request) {
 		writeManagementError(w, err)
 		return
 	}
+	// The request middleware refreshes the configuration only every
+	// configRefreshInterval; reload now so a hand edit inside that window cannot
+	// let a stale fingerprint match the old published definition.
+	if err := s.reloadConfig(); err != nil && req.Action != "unwatch" {
+		writeManagementError(w, noteops.WrapError(noteops.CodeConflict,
+			"the configuration could not be reloaded; fix it, then reload this page", err))
+		return
+	}
 	snapshot, err := s.state.currentSnapshot()
 	if err != nil {
 		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "snapshot error", err))
