@@ -7,6 +7,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/agent"
 	"github.com/sglavoie/brainnotes/internal/brief"
+	"github.com/sglavoie/brainnotes/internal/watch"
 )
 
 func (srv *Server) routes(staticRoot fs.FS) http.Handler {
@@ -63,11 +64,14 @@ func (srv *Server) routes(staticRoot fs.FS) http.Handler {
 	return srv.requestGuard(srv.withFreshConfig(mux))
 }
 
-// registerViewRoutes groups the saved-view list and its previewed writes.
+// registerViewRoutes groups the saved-view list, its previewed writes and the
+// watch routes that keep personal review state beside it.
 func (srv *Server) registerViewRoutes(mux *http.ServeMux) {
 	mux.HandleFunc(viewsAPIRoutePath, srv.handleViews)
 	mux.HandleFunc(viewsPreviewAPIRoutePath, srv.handleViewsPreview)
 	mux.HandleFunc(viewsApplyAPIRoutePath, srv.handleViewsApply)
+	mux.HandleFunc(viewsWatchesAPIRoutePath, srv.handleViewWatches)
+	mux.HandleFunc(viewsWatchAPIRoutePath, srv.handleViewWatch)
 }
 
 // registerTriageRoutes groups the triage APIs /triage drives: filing a note
@@ -127,6 +131,7 @@ func (srv *Server) configureRuntime(opts Options) error {
 	if srv.briefState == nil {
 		srv.briefState = brief.NewFileStateStore(srv.vault.Root, brief.WithClock(srv.briefNow), brief.WithStateRoot(opts.StateDir))
 	}
+	srv.watches = watch.NewStore(srv.vault.Root, watch.WithClock(srv.briefNow), watch.WithStateRoot(opts.StateDir))
 	if srv.runAgent == nil {
 		srv.runAgent = agent.Run
 	}

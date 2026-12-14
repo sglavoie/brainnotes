@@ -1,0 +1,251 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/vault"
+	"github.com/sglavoie/brainnotes/internal/watch"
+)
+
+// Watched saved views keep personal review state in .bnotes/watches.json (or
+// under --state-dir) through internal/watch; see docs/internals/watched-views.md.
+// Like /api/related/item it is a runtime-state sidecar write: CSRF-protected,
+// never Markdown, never journaled, and outside vaultgit.InScope.
+const (
+	viewsWatchesAPIRoutePath = "/api/views/watches"
+	viewsWatchAPIRoutePath   = "/api/views/watch"
+)
+
+// watchReviewNote is one note that newly entered a watched view.
+type watchReviewNote struct {
+	RelPath string `json:"rel_path"`
+	Title   string `json:"title"`
+	Path    string `json:"path,omitempty"`
+}
+
+// watchReview is one watched view's evaluation, shared by the watches API and
+// the Daily Brief's "Since your last review" section.
+type watchReview struct {
+	View           string            `json:"view"`
+	Status         watch.Status      `json:"status"`
+	Error          string            `json:"error,omitempty"`
+	Matches        int               `json:"matches"`
+	New            []watchReviewNote `json:"new"`
+	WatchedAt      time.Time         `json:"watched_at"`
+	AcknowledgedAt time.Time         `json:"acknowledged_at"`
+}
+
+type watchesResponse struct {
+	OK      bool          `json:"ok"`
+	Action  string        `json:"action"`
+	View    string        `json:"view,omitempty"`
+	Watches []watchReview `json:"watches"`
+}
+
+// watchRequest is one POST to viewsWatchAPIRoutePath. Paths, when present,
+// acknowledges only those notes — the list the reader was actually shown.
+type watchRequest struct {
+	Token  string   `json:"token"`
+	Action string   `json:"action"`
+	Name   string   `json:"name"`
+	Paths  []string `json:"paths"`
+}
+
+// handleViewWatches lists every watched view with its new matches, evaluated
+// on demand against the current snapshot. Reading never acknowledges.
+func (s *Server) handleViewWatches(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != viewsWatchesAPIRoutePath {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		writeManagementErrorStatus(w, http.StatusMethodNotAllowed, noteops.Errorf(noteops.CodeInvalidRequest, "method not allowed"))
+		return
+	}
+	snapshot, err := s.state.currentSnapshot()
+	if err != nil {
+		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "snapshot error", err))
+		return
+	}
+	reviews, err := s.watchReviews(r.Context(), snapshot)
+	if err != nil {
+		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "evaluate watched views", err))
+		return
+	}
+	writeManagementJSON(w, http.StatusOK, watchesResponse{OK: true, Action: "list", Watches: reviews})
+}
+
+// handleViewWatch watches, unwatches or acknowledges one saved view and answers
+// with the re-evaluated watch list.
+func (s *Server) handleViewWatch(w http.ResponseWriter, r *http.Request) {
+	if !requirePropertyPost(w, r, viewsWatchAPIRoutePath) {
+		return
+	}
+	req, err := s.parseWatchRequest(r)
+	if err != nil {
+		writeManagementError(w, err)
+		return
+	}
+	snapshot, err := s.state.currentSnapshot()
+	if err != nil {
+		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "snapshot error", err))
+		return
+	}
+	view, err := s.applyWatchRequest(r.Context(), snapshot, req)
+	if err != nil {
+		writeManagementError(w, err)
+		return
+	}
+	reviews, err := s.watchReviews(r.Context(), snapshot)
+	if err != nil {
+		writeManagementError(w, noteops.WrapError(noteops.CodeInternal, "evaluate watched views", err))
+		return
+	}
+	writeManagementJSON(w, http.StatusOK, watchesResponse{OK: true, Action: req.Action, View: view, Watches: reviews})
+}
+
+func (s *Server) parseWatchRequest(r *http.Request) (watchRequest, error) {
+	var req watchRequest
+	if err := decodePropertyRequest(r, &req); err != nil {
+		return watchRequest{}, err
+	}
+	if err := s.checkPropertyCSRF(r, req.Token); err != nil {
+		return watchRequest{}, err
+	}
+	// The replica guard already refuses this route; the capability is asked
+	// here too so a future mode without document writes cannot reach the store.
+	if !s.caps.documentWrites {
+		return watchRequest{}, noteops.Errorf(noteops.CodeForbidden,
+			"watching views is unavailable in %s mode", s.caps.mode)
+	}
+	req.Action = strings.ToLower(strings.TrimSpace(req.Action))
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		return watchRequest{}, noteops.Errorf(noteops.CodeInvalidRequest, "view name is required")
+	}
+	switch req.Action {
+	case "watch", "unwatch", "acknowledge":
+	default:
+		return watchRequest{}, noteops.Errorf(noteops.CodeInvalidRequest, "unsupported watch action %q", req.Action)
+	}
+	return req, nil
+}
+
+// applyWatchRequest performs one watch write and returns the view's name.
+// Watch and acknowledge take a baseline from the snapshot, so they refuse a
+// partial one: a note that failed to load would otherwise drop out of the
+// baseline and come back later as new.
+func (s *Server) applyWatchRequest(ctx context.Context, snapshot vaultSnapshot, req watchRequest) (string, error) {
+	if req.Action == "unwatch" {
+		removed, err := s.watches.Unwatch(req.Name)
+		if err != nil {
+			return "", noteops.WrapError(noteops.CodeInternal, "unwatch view", err)
+		}
+		if !removed {
+			return "", noteops.Errorf(noteops.CodeNotFound, "view %q is not watched", req.Name)
+		}
+		return req.Name, nil
+	}
+	if n := len(snapshot.parseErrors) + len(snapshot.skipped); n > 0 {
+		return "", noteops.Errorf(noteops.CodeConflict,
+			"%d notes could not be read; fix them before changing a watch baseline", n)
+	}
+	snap := s.watchSnapshot(snapshot)
+	var record watch.Record
+	var err error
+	if req.Action == "watch" {
+		record, _, err = watch.WatchView(ctx, s.watches, snap, req.Name)
+	} else {
+		record, err = watch.AcknowledgeView(ctx, s.watches, snap, req.Name, req.Paths)
+	}
+	return record.View, watchWriteError(err)
+}
+
+func watchWriteError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, watch.ErrNotWatched), errors.Is(err, watch.ErrUnavailable):
+		return noteops.WrapError(noteops.CodeNotFound, err.Error(), err)
+	default:
+		return noteops.WrapError(noteops.CodeInternal, "update watch", err)
+	}
+}
+
+func (s *Server) watchSnapshot(snapshot vaultSnapshot) *watch.Snapshot {
+	return &watch.Snapshot{Root: s.vault.Root, Notes: snapshot.notes, Config: s.config(), Now: s.briefNow, Graph: snapshot.graph}
+}
+
+// watchReviews evaluates every watched view against snapshot. With nothing
+// watched it reads one small state file and returns an empty list.
+func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]watchReview, error) {
+	results, err := watch.Pending(ctx, s.watches, s.watchSnapshot(snapshot))
+	if err != nil {
+		return nil, err
+	}
+	byRel := make(map[string]*vault.Note, len(snapshot.notes))
+	for _, note := range snapshot.notes {
+		byRel[noteVaultPath(s.vault.Root, note)] = note
+	}
+	out := make([]watchReview, 0, len(results))
+	for _, result := range results {
+		review := watchReview{
+			View: result.View, Status: result.Status, Matches: len(result.Matches),
+			New: make([]watchReviewNote, 0, len(result.New)), WatchedAt: result.Record.WatchedAt,
+			AcknowledgedAt: result.Record.AcknowledgedAt,
+		}
+		if result.Err != nil {
+			review.Error = result.Err.Error()
+		}
+		for _, rel := range result.New {
+			review.New = append(review.New, watchReviewNoteFor(byRel[rel], rel))
+		}
+		out = append(out, review)
+	}
+	return out, nil
+}
+
+func watchReviewNoteFor(note *vault.Note, rel string) watchReviewNote {
+	title := ""
+	if note != nil {
+		title = strings.TrimSpace(note.Title())
+	}
+	if title == "" {
+		title = rel
+	}
+	return watchReviewNote{RelPath: rel, Title: title, Path: mustManagementNotePath(rel)}
+}
+
+// watchedViewNames is the case-folded set of watched view names, for the views
+// list. It reads only the state file; an unreadable file reports nothing
+// watched rather than failing the list.
+func (s *Server) watchedViewNames() map[string]bool {
+	records, err := s.watches.List()
+	if err != nil {
+		return nil
+	}
+	names := make(map[string]bool, len(records))
+	for _, record := range records {
+		names[strings.ToLower(strings.TrimSpace(record.View))] = true
+	}
+	return names
+}
+
+// configureSinceReview fills the Daily Brief's "Since your last review"
+// section. A failure is reported in the section, not as a broken brief.
+func (s *Server) configureSinceReview(ctx context.Context, data *rootPageData, snapshot vaultSnapshot) {
+	data.ViewWatchesEndpoint = viewsWatchesAPIRoutePath
+	data.ViewWatchEndpoint = viewsWatchAPIRoutePath
+	reviews, err := s.watchReviews(ctx, snapshot)
+	if err != nil {
+		data.SinceReviewError = "Watched views could not be evaluated: " + err.Error()
+		return
+	}
+	data.SinceReview = reviews
+}

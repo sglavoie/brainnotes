@@ -1,0 +1,252 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+const watchTestGamma = "---\nstatus: draft\ntitle: Gamma\n---\nGamma body.\n"
+
+func getWatches(t *testing.T, baseURL string) watchesResponse {
+	t.Helper()
+	resp, err := http.Get(baseURL + viewsWatchesAPIRoutePath) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatalf("GET watches: %v", err)
+	}
+	raw := readResponseBody(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("watches status = %d, body %q", resp.StatusCode, raw)
+	}
+	var payload watchesResponse
+	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+		t.Fatalf("decode watches %q: %v", raw, err)
+	}
+	return payload
+}
+
+func postWatch(t *testing.T, baseURL string, req watchRequest) (int, watchesResponse) {
+	t.Helper()
+	status, raw := postProperty(t, baseURL, viewsWatchAPIRoutePath, propertyTestToken, req)
+	var payload watchesResponse
+	if status == http.StatusOK {
+		if err := json.Unmarshal([]byte(raw), &payload); err != nil {
+			t.Fatalf("decode watch body %q: %v", raw, err)
+		}
+	}
+	return status, payload
+}
+
+func mustPostWatch(t *testing.T, baseURL string, req watchRequest) watchesResponse {
+	t.Helper()
+	status, payload := postWatch(t, baseURL, req)
+	if status != http.StatusOK {
+		t.Fatalf("%s %q status = %d", req.Action, req.Name, status)
+	}
+	return payload
+}
+
+func newRelPaths(review watchReview) []string {
+	out := []string{}
+	for _, n := range review.New {
+		out = append(out, n.RelPath)
+	}
+	return out
+}
+
+func viewWatched(t *testing.T, baseURL, name string) bool {
+	t.Helper()
+	for _, v := range getViews(t, baseURL).Views {
+		if v.Name == name {
+			return v.Watched
+		}
+	}
+	t.Fatalf("view %q not listed", name)
+	return false
+}
+
+// expectNew fails unless review's new notes are exactly want, in order.
+func expectNew(t *testing.T, step string, review watchReview, want ...string) {
+	t.Helper()
+	got := newRelPaths(review)
+	if len(got) != len(want) {
+		t.Fatalf("%s: new = %v, want %v", step, got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("%s: new = %v, want %v", step, got, want)
+		}
+	}
+}
+
+func addWatchTestNote(t *testing.T, srv *Server, root, rel, body string) {
+	t.Helper()
+	writeTestFile(t, root, rel, body)
+	srv.state.invalidate()
+}
+
+func TestViewWatchWorkflow(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+
+	if got := getWatches(t, ts.URL).Watches; len(got) != 0 || viewWatched(t, ts.URL, "Active") {
+		t.Fatalf("fresh watches = %#v", got)
+	}
+	watched := mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "active"})
+	if watched.View != "Active" || len(watched.Watches) != 1 || watched.Watches[0].Matches != 2 {
+		t.Fatalf("watch response = %#v", watched)
+	}
+	expectNew(t, "after watch", watched.Watches[0])
+	if !viewWatched(t, ts.URL, "Active") {
+		t.Fatal("views API does not report Active as watched")
+	}
+
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	review := getWatches(t, ts.URL).Watches[0]
+	expectNew(t, "after adding Gamma", review, "Gamma.md")
+	if review.New[0].Title != "Gamma" || review.New[0].Path == "" {
+		t.Fatalf("Gamma entry = %#v", review.New[0])
+	}
+
+	addWatchTestNote(t, srv, root, "Delta.md", "---\nstatus: draft\ntitle: Delta\n---\nDelta.\n")
+	partial := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Paths: []string{"Gamma.md"}})
+	expectNew(t, "after acknowledging Gamma", partial.Watches[0], "Delta.md")
+	all := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active"})
+	expectNew(t, "after acknowledging all", all.Watches[0])
+
+	expectUnwatch(t, ts.URL, "Active")
+}
+
+// expectUnwatch unwatches name once, then checks a second unwatch is a 404.
+func expectUnwatch(t *testing.T, baseURL, name string) {
+	t.Helper()
+	if got := mustPostWatch(t, baseURL, watchRequest{Action: "unwatch", Name: name}); len(got.Watches) != 0 {
+		t.Fatalf("after unwatch = %#v", got.Watches)
+	}
+	if status, _ := postWatch(t, baseURL, watchRequest{Action: "unwatch", Name: name}); status != http.StatusNotFound {
+		t.Fatalf("second unwatch status = %d", status)
+	}
+}
+
+func TestViewWatchRefusals(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	cases := []struct {
+		req  watchRequest
+		want int
+	}{
+		{watchRequest{Action: "watch", Name: "No such view"}, http.StatusNotFound},
+		{watchRequest{Action: "acknowledge", Name: "Active"}, http.StatusNotFound},
+		{watchRequest{Action: "watch", Name: "Rotted"}, http.StatusNotFound},
+		{watchRequest{Action: "snooze", Name: "Active"}, http.StatusBadRequest},
+		{watchRequest{Action: "watch"}, http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		if status, _ := postWatch(t, ts.URL, c.req); status != c.want {
+			t.Errorf("%s %q status = %d, want %d", c.req.Action, c.req.Name, status, c.want)
+		}
+	}
+	if status, _ := postProperty(t, ts.URL, viewsWatchAPIRoutePath, "", watchRequest{Action: "watch", Name: "Active"}); status != http.StatusForbidden {
+		t.Errorf("missing CSRF status = %d", status)
+	}
+	resp, err := http.Get(ts.URL + viewsWatchAPIRoutePath) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _ = readResponseBody(t, resp); resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET watch status = %d", resp.StatusCode)
+	}
+
+	// A note that fails to load would silently leave the baseline.
+	writeTestFile(t, root, "Broken.md", "---\nstatus: [draft\n---\nbody\n")
+	srv.state.invalidate()
+	if status, _ := postWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"}); status != http.StatusConflict {
+		t.Errorf("watch over a partial snapshot status = %d", status)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".bnotes", "watches.json")); !os.IsNotExist(err) {
+		t.Fatalf("refused requests wrote watch state: %v", err)
+	}
+}
+
+func TestViewWatchCapabilityGating(t *testing.T) {
+	ts, srv, _ := newViewsFixtureServer(t)
+	srv.caps = capabilitiesFor(ModeHosted)
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+
+	srv.caps = capabilitiesFor(ModeReadOnly)
+	if status, _ := postWatch(t, ts.URL, watchRequest{Action: "unwatch", Name: "Active"}); status != http.StatusForbidden {
+		t.Fatalf("watch write without document writes status = %d", status)
+	}
+}
+
+func TestReplicaServesWatchList(t *testing.T) {
+	srv := replicaFixture(t, t.TempDir(), t.TempDir())
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, viewsWatchesAPIRoutePath, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("replica watches status = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// briefPage builds the Brief's page data the way renderBrief does.
+func briefPage(t *testing.T, srv *Server) rootPageData {
+	t.Helper()
+	snapshot, err := srv.state.currentSnapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := srv.buildRootPageData(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.configureSinceReview(context.Background(), &data, snapshot)
+	return data
+}
+
+func getBrief(t *testing.T, baseURL string) {
+	t.Helper()
+	resp, err := http.Get(baseURL + briefRoutePath) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _ = readResponseBody(t, resp); resp.StatusCode != http.StatusOK {
+		t.Fatalf("brief status = %d", resp.StatusCode)
+	}
+}
+
+// The brief's section is computed on demand, leaves the stable daily cards as
+// they were, and rendering the brief acknowledges nothing.
+func TestBriefSinceReviewSection(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	before := briefPage(t, srv)
+	if len(before.SinceReview) != 0 || before.SinceReviewError != "" || before.ViewWatchesEndpoint != viewsWatchesAPIRoutePath {
+		t.Fatalf("brief without watches = %#v / %q", before.SinceReview, before.SinceReviewError)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".bnotes", "watches.json")); !os.IsNotExist(err) {
+		t.Fatalf("brief without watches created watch state: %v", err)
+	}
+
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	getBrief(t, ts.URL)
+	getBrief(t, ts.URL)
+	after := briefPage(t, srv)
+	if len(after.SinceReview) != 1 {
+		t.Fatalf("since review after opening the brief = %#v", after.SinceReview)
+	}
+	expectNew(t, "brief section", after.SinceReview[0], "Gamma.md")
+	for _, pair := range [][2]rootBriefSlotView{{before.Continue, after.Continue}, {before.Rediscover, after.Rediscover}, {before.Connect, after.Connect}} {
+		if cardID(pair[0]) != cardID(pair[1]) {
+			t.Errorf("%s card changed: %q -> %q", pair[0].Slot, cardID(pair[0]), cardID(pair[1]))
+		}
+	}
+}
+
+func cardID(slot rootBriefSlotView) string {
+	if slot.Card == nil {
+		return ""
+	}
+	return string(slot.Card.ID)
+}

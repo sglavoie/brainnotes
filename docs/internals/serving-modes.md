@@ -30,5 +30,11 @@ route. It records no activity or recall state, and inherits private/no-store
 headers. Global capture is rendered only when `documentWrites` is available and
 uses the existing CSRF-protected, receipt-backed `/api/capture` operation.
 
+`GET /api/views/watches` is allowlisted for replicas and evaluates watched views
+against the replica's own `--state-dir` review state. `POST /api/views/watch`
+is not on the POST allowlist; the handler also refuses it without
+`documentWrites`, so watch, unwatch and acknowledge work in local and hosted
+modes only.
+
 - [Web write classes](web-write-classes.md) — what a mutating route must do once the mode has allowed it.
 - [Locking](locking.md) — the storage-location guard and transaction model underneath every write.

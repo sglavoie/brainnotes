@@ -16,6 +16,7 @@ import (
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/index"
 	"github.com/sglavoie/brainnotes/internal/vault"
+	"github.com/sglavoie/brainnotes/internal/watch"
 )
 
 const shutdownTimeout = 5 * time.Second
@@ -88,7 +89,9 @@ type Server struct {
 	startEditor func(bin string, argv []string) error
 	briefState  brief.StateStore
 	briefNow    func() time.Time
-	runAgent    agent.Runner
+	// watches keeps watched saved views' review state (internal/watch).
+	watches  *watch.Store
+	runAgent agent.Runner
 	// beforePropertyCommit runs immediately before a property transaction
 	// commits. It exists so tests can land an external edit inside the window
 	// the configuration pin protects, which cannot be provoked reliably
@@ -306,7 +309,7 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, home, http.StatusFound)
 		return
 	}
-	s.renderBrief(w)
+	s.renderBrief(w, r)
 }
 
 // handleBrief serves the Daily Brief at its own address, whatever the landing
@@ -321,11 +324,10 @@ func (s *Server) handleBrief(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	s.renderBrief(w)
+	s.renderBrief(w, r)
 }
 
-func (s *Server) renderBrief(w http.ResponseWriter) {
-
+func (s *Server) renderBrief(w http.ResponseWriter, r *http.Request) {
 	snapshot, err := s.state.currentSnapshot()
 	if err != nil {
 		http.Error(w, "snapshot error", http.StatusInternalServerError)
@@ -338,6 +340,7 @@ func (s *Server) renderBrief(w http.ResponseWriter) {
 	}
 	data.CSRFToken = s.csrfToken
 	s.configureCapturePage(&data, snapshot)
+	s.configureSinceReview(r.Context(), &data, snapshot)
 	if err := s.templates.ExecuteTemplate(w, "index", data); err != nil {
 		http.Error(w, "render error", http.StatusInternalServerError)
 	}

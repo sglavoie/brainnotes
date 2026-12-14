@@ -61,6 +61,13 @@ type rootPageData struct {
 	Recent            []indexRecentNote
 	Pinned            []pinnedNoteView
 	Health            rootCompactHealthData
+	// SinceReview is the "Since your last review" section: every watched view
+	// evaluated now against the current snapshot. It is independent of the
+	// stable daily card selection and rendering it acknowledges nothing.
+	SinceReview         []watchReview
+	SinceReviewError    string
+	ViewWatchesEndpoint string
+	ViewWatchEndpoint   string
 }
 
 type rootActivityData struct {

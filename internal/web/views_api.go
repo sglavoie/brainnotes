@@ -94,6 +94,9 @@ type viewSummary struct {
 	// no longer parses, a one-line message for an unusable sort spec.
 	Detail     string `json:"detail,omitempty"`
 	NeedsGraph bool   `json:"needs_graph"`
+	// Watched reports a watch record for this name; what is new under it is
+	// GET /api/views/watches, which needs a vault snapshot this list avoids.
+	Watched bool `json:"watched"`
 }
 
 // viewsResponse is the shared shape of all three routes. A preview fills

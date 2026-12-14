@@ -93,3 +93,19 @@ is never silently pruned from a baseline. The state file is local runtime state
 outside `vaultgit.InScope` (unlike `.bnotes/brief.json`, it is not on the
 allowlist), so these writers have no mutation-matrix row: there is no commit,
 journal entry or undo to assert.
+
+The web routes are `GET /api/views/watches` and `POST /api/views/watch`
+(`internal/web/views_watch_api.go`, user contract in `docs/web-server.md`). They
+evaluate against the server's shared snapshot (its graph is reused), with the
+brief clock as `Now`. The store honours `--state-dir` through `WithStateRoot`.
+The POST is a runtime-state sidecar write in the sense of
+`docs/internals/web-write-classes.md`: CSRF-protected, gated on
+`s.caps.documentWrites`, and absent from the read-only replica's allowlist; the
+GET is allowlisted. Because the web snapshot skips unreadable notes rather than
+failing, `watch` and `acknowledge` refuse with a conflict while the snapshot has
+parse errors or skipped notes — the web counterpart of the CLI's strict load.
+The Daily Brief evaluates the same list into `rootPageData.SinceReview` after
+the daily cards are selected (`configureSinceReview`), so it cannot perturb the
+stable daily selection and never writes. `GET /api/views` reports only
+`watched` per view, keeping that route free of a vault walk.
+

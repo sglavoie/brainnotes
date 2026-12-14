@@ -88,6 +88,7 @@ func (s *Server) viewSummaries(cfg *config.Config, views []config.SavedView) []v
 		Root:        s.vault.Root,
 		Frontmatter: &cfg.Frontmatter,
 	})
+	watched := s.watchedViewNames()
 	out := make([]viewSummary, 0, len(resolved))
 	for _, view := range resolved {
 		summary := viewSummary{
@@ -100,6 +101,7 @@ func (s *Server) viewSummaries(cfg *config.Config, views []config.SavedView) []v
 			Limit:       view.Saved.Limit,
 			Enabled:     view.Enabled(),
 			Detail:      view.Detail(),
+			Watched:     watched[strings.ToLower(strings.TrimSpace(view.Saved.Name))],
 		}
 		if view.Plan != nil {
 			summary.NeedsGraph = view.Plan.NeedsGraph()

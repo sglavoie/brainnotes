@@ -435,6 +435,36 @@ and navigation still work. Connect also previews a passage from each displayed
 source, preferring their shared connecting note. If those previews cannot load,
 the original card remains usable.
 
+### Since your last review (watched views)
+
+Watching a saved view (`bn views watch`, or the routes below) records its current
+matches as already reviewed. Each time the Brief renders, every watched view is
+evaluated against the current vault, so time-dependent and link-dependent
+queries update without any file changing. A view that gained notes since it was
+last acknowledged appears under **Since your last review** with its new notes.
+This section is separate from the day's recommendation cards: it never changes
+which notes Continue, Rediscover, or Connect selected, and opening the Brief
+acknowledges nothing. With no watched views, nothing is evaluated.
+
+The browser uses two JSON routes, both beside `/api/views`:
+
+- `GET /api/views/watches` lists every watched view as `{view, status, error,
+  matches, new: [{rel_path, title, path}], watched_at, acknowledged_at}`.
+  `status` is `active`, `redefined` (the query changed; nothing is new until
+  acknowledged again), `disabled` (the query no longer compiles), or `missing`
+  (the view was removed or renamed). Reading never acknowledges.
+- `POST /api/views/watch` takes `{token, action, name, paths}` with `action` one
+  of `watch`, `unwatch`, or `acknowledge`, and answers with the re-evaluated
+  list. `acknowledge` with `paths` marks only those notes reviewed, so a note
+  that arrived after the list was shown stays new; without `paths` it
+  acknowledges every current match. Watch and acknowledge are refused while
+  some notes fail to load, so an unreadable note never drops out of a baseline.
+
+`GET /api/views` reports `watched` for each saved view. Review state lives in
+`.bnotes/watches.json` (under `--state-dir` when given), never in notes or the
+view definition, and is not committed or undoable. Hosted servers can watch and
+acknowledge; a read-only replica can list watches but refuses every change.
+
 ## Reading and quick interactions
 
 **Quiet reading** hides the metadata, contents, and secondary reading panels;
