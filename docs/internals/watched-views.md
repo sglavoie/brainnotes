@@ -1,0 +1,84 @@
+# Watched views
+
+Read before changing `internal/watch` or anything that watches, evaluates or
+acknowledges a watched view.
+
+A watched view is a saved view (`[[views]]` in config) whose newly matching
+notes are surfaced for review. The two halves live apart on purpose:
+
+- **Definition** — the saved view itself: portable config, shared by every
+  device and client. Watching never writes it.
+- **Review state** — which views this user watches and what they have already
+  reviewed: personal, local runtime state in `<vault>/.bnotes/watches.json`
+  (or under the hosted replica's state root, `watch.WithStateRoot`, as for the
+  brief). It never touches Markdown and is not part of `bn undo`.
+
+## State file
+
+```json
+{
+  "version": 1,
+  "watches": {
+    "machine learning": {
+      "view": "Machine Learning",
+      "fingerprint": "3f2a…",
+      "watched_at": "…",
+      "acknowledged_at": "…",
+      "baseline": ["Notes/A.md", "Notes/B.md"]
+    }
+  }
+}
+```
+
+Records are keyed by the case-folded view name, matching how `--view` resolves
+names. `baseline` is the sorted set of vault-relative paths already reviewed.
+The file is created lazily on the first watch, so a vault with no watches never
+gains one. Writes go through `Store.mutate`, which mirrors the brief state's
+write boundary: checkpoint barrier, then a vault path lock held through a fresh
+read, the mutation and the `vaultstate.SaveContext` replacement. A corrupt,
+unsupported-version or non-regular state file is reported and never
+overwritten.
+
+## Evaluation
+
+Every caller loads the vault once into a `watch.Snapshot` and evaluates all
+watches against it (`watch.Pending`). The link graph and Home filing index are
+built at most once per snapshot, and only when a watched query needs them; a
+caller that already holds a graph passes it in. With no watches nothing is
+evaluated. Evaluation never writes: rendering the Daily Brief or listing
+changes must not acknowledge anything.
+
+Membership is the view's **filter**: query plus search, through the same
+`queryexpr.ResolveView` and memory evaluator as `bn find --view`. Sort and
+limit are presentation and are ignored, so a `-modified, limit 10` view does
+not report a note as new just because an edit reordered it into the top ten.
+Relative date literals (`due<=today`) resolve against `Snapshot.Now`, so a
+time-dependent view gains matches with no file edits. (`age:` still reads the
+wall clock itself; see `queryexpr.Env.Now`.)
+
+`New = current matches − baseline`, computed fresh each time, so:
+
+| Situation | Behaviour |
+| --- | --- |
+| First watch | Baseline = current matches; nothing is new. Re-watching with an unchanged definition is a no-op and keeps pending matches. |
+| Note enters | New until acknowledged. Edits to an existing match never make it new. |
+| Pending note stops matching | Drops out of the pending list; it is new again only if it re-enters. |
+| Baseline note leaves and returns before an acknowledgement | Not new: it is still in the baseline. |
+| Note leaves, view acknowledged, note returns | New: acknowledgement prunes the baseline to current matches. |
+| Note deleted | Leaves the result; pruned from the baseline on the next acknowledgement. |
+| Note renamed | Path is the identity: the new path is new, the old one leaves. |
+| Definition changed (query or search) | `redefined`: matches are reported but nothing is new, so a broadened query does not flood the brief. The next acknowledgement (or a fresh watch) re-baselines on the new definition. |
+| View fails to compile | `disabled` with its error; the baseline is kept and resumes when the view is fixed. |
+| View removed or renamed | `missing`; the record stays until unwatched, and resumes if a view with that name and definition returns. Acknowledging a missing view is refused. |
+
+The fingerprint is a hash of query and search only, for the same reason sort
+and limit are not part of membership.
+
+## Acknowledgement
+
+`AcknowledgeView(name, seen)` is per view; it never touches another watch.
+With `seen == nil` every current match is acknowledged. With a list, only those
+paths join the baseline, so a note that entered after the client rendered its
+list stays pending. In both cases the baseline is intersected with the current
+matches. A redefined view is re-baselined on all current matches whatever
+`seen` says.

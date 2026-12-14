@@ -43,6 +43,7 @@ rules, read [locking](locking.md), [serving modes](serving-modes.md),
 | [internal/cockpit](packages/cockpit.md) | Daily Fixes queue and review context |
 | [internal/filing](home-triage.md) | Home reachability: hubs, filed and unfiled notes, disconnected hubs, and the hub suggestions `/triage` and `bn lsp` offer |
 | [internal/brief](../../internal/brief) | Daily Brief selection, state and service contracts |
+| [internal/watch](watched-views.md) | Watched view review state and evaluation |
 | [internal/noteops](packages/noteops.md) | Shared note mutation plans and operations |
 | [internal/journal](../../internal/journal) | Undo journal entries, listing, pruning and restore (`bn history`, `bn undo`) |
 | [internal/backup](../../internal/backup) | Snapshot archives and validated restore (`bn backup`, `bn restore`) |

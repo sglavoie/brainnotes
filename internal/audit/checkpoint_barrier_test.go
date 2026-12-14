@@ -294,6 +294,20 @@ var barrierDoors = []barrierDoor{
 		why:   "activity kept outside the vault is copied together with it, so the pair is only consistent under one barrier",
 	},
 	{
+		file:  "internal/watch/state.go",
+		recv:  "Store",
+		fn:    "mutate",
+		calls: joinsBarrier,
+		why:   "it joins before its own vault lock, because vaultstate.Save would otherwise join from inside one",
+	},
+	{
+		file:  "internal/watch/state.go",
+		recv:  "Store",
+		fn:    "write",
+		calls: joinsBarrier,
+		why:   "watch state kept outside the vault is copied together with it, so the pair is only consistent under one barrier",
+	},
+	{
 		file:  "internal/backup/backup.go",
 		fn:    "Create",
 		calls: holdsBarrier,
