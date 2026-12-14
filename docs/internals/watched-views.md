@@ -115,7 +115,10 @@ and `daily-brief-since-review.ts` (the Brief section, server-rendered by the
 `sinceReview` template from `rootPageData.SinceReviewItems`, which keeps only
 views with new matches or a non-active status). Acknowledging from the Brief
 sends the rendered paths, except for a redefined view, which has none and is
-acknowledged whole so it re-baselines. Each review carries `href`, the full
+acknowledged whole so it re-baselines. Each row also sends the `fingerprint` it
+was rendered with; the handler refuses an acknowledgement whose fingerprint no
+longer matches the current definition (409, no write), because the store would
+otherwise re-baseline on a query the reader never saw. Each review carries `href`, the full
 view's Library URL built the same way as the nav strip's `savedViewParams`.
 Which views are expanded is kept in `sessionStorage` so returning from a note
 restores the list. Their styles live in the separate `watched-views.css` bundle,

@@ -434,7 +434,7 @@
   {{if .SinceReviewError}}<p class="review-error" role="alert">{{.SinceReviewError}}</p>{{end}}
   <ul class="since-review-list" data-since-review-list>
     {{range $items}}
-    <li class="since-review-item" data-since-review-view="{{.View}}" data-since-review-status="{{.Status}}">
+    <li class="since-review-item" data-since-review-view="{{.View}}" data-since-review-status="{{.Status}}" data-since-review-fingerprint="{{.Fingerprint}}">
       <details data-since-review-details>
         <summary><span class="since-review-name">{{.View}}</span> &mdash; <span class="since-review-count">{{.Summary}}</span></summary>
         {{if .New}}

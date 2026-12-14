@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initSinceReview, sinceReviewOpenKey } from "./daily-brief-since-review";
 import { jsonResponse, waitForExpect } from "./shared.test-helpers";
 
-const item = (view: string, notes: string[], action = "acknowledge"): string => `
-  <li data-since-review-view="${view}">
+const item = (view: string, notes: string[], action = "acknowledge", fingerprint = ""): string => `
+  <li data-since-review-view="${view}" data-since-review-fingerprint="${fingerprint}">
     <details><summary>${view} — ${notes.length} new matches</summary>
       <ul>${notes.map((rel) => `<li><a href="/n/${rel}" data-since-review-note="${rel}.md">${rel}</a></li>`).join("")}</ul>
       <button type="button" data-since-review-action="${action}">Act</button>
@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("since your last review", () => {
   it("acknowledges only the shown notes of one view and keeps the others", async () => {
-    mount(item("ML", ["a", "b"]), item("WIP", ["c"]));
+    mount(item("ML", ["a", "b"], "acknowledge", "f1"), item("WIP", ["c"]));
     const bodies: unknown[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
@@ -47,7 +47,7 @@ describe("since your last review", () => {
 
     button("ML").click();
     await waitForExpect(() => expect(document.querySelector('[data-since-review-view="ML"]')).toBeNull());
-    expect(bodies).toEqual([{ action: "acknowledge", name: "ML", paths: ["a.md", "b.md"] }]);
+    expect(bodies).toEqual([{ action: "acknowledge", name: "ML", paths: ["a.md", "b.md"], fingerprint: "f1" }]);
     expect(document.querySelector('[data-since-review-view="WIP"]')).not.toBeNull();
     expect(message()).toBe("Marked “ML” reviewed.");
     expect(document.activeElement?.textContent).toContain("WIP");
@@ -68,7 +68,7 @@ describe("since your last review", () => {
   });
 
   it("acknowledges a redefined view without paths and unwatches a missing one", async () => {
-    mount(item("Changed", []), item("Gone", [], "unwatch"));
+    mount(item("Changed", [], "acknowledge", "f2"), item("Gone", [], "unwatch"));
     const bodies: unknown[] = [];
     const fetcher = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       bodies.push(JSON.parse(String(init?.body)));
@@ -79,7 +79,7 @@ describe("since your last review", () => {
     await waitForExpect(() => expect(bodies).toHaveLength(1));
     button("Gone").click();
     await waitForExpect(() => expect(message()).toContain("Stopped watching “Gone”."));
-    expect(bodies).toEqual([{ action: "acknowledge", name: "Changed" }, { action: "unwatch", name: "Gone" }]);
+    expect(bodies).toEqual([{ action: "acknowledge", name: "Changed", fingerprint: "f2" }, { action: "unwatch", name: "Gone" }]);
   });
 
   it("keeps the item and reports a failed request", async () => {

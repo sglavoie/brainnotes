@@ -39,7 +39,10 @@ type watchReview struct {
 	Error   string       `json:"error,omitempty"`
 	Matches int          `json:"matches"`
 	// Href opens the full saved view in the Library; empty when it is missing.
-	Href           string            `json:"href,omitempty"`
+	Href string `json:"href,omitempty"`
+	// Fingerprint is the current definition's, empty when missing or disabled.
+	// The Brief sends it back so an acknowledgement binds to what it showed.
+	Fingerprint    string            `json:"fingerprint,omitempty"`
 	New            []watchReviewNote `json:"new"`
 	WatchedAt      time.Time         `json:"watched_at"`
 	AcknowledgedAt time.Time         `json:"acknowledged_at"`
@@ -54,11 +57,14 @@ type watchesResponse struct {
 
 // watchRequest is one POST to viewsWatchAPIRoutePath. Paths, when present,
 // acknowledges only those notes — the list the reader was actually shown.
+// Fingerprint, when present, is the definition the list was rendered from; an
+// acknowledgement against a since-changed definition is refused.
 type watchRequest struct {
-	Token  string   `json:"token"`
-	Action string   `json:"action"`
-	Name   string   `json:"name"`
-	Paths  []string `json:"paths"`
+	Token       string   `json:"token"`
+	Action      string   `json:"action"`
+	Name        string   `json:"name"`
+	Paths       []string `json:"paths"`
+	Fingerprint string   `json:"fingerprint"`
 }
 
 // handleViewWatches lists every watched view with its new matches, evaluated
@@ -162,6 +168,9 @@ func (s *Server) applyWatchRequest(ctx context.Context, snapshot vaultSnapshot, 
 			"%d notes could not be read; fix them before changing a watch baseline", n)
 	}
 	snap := s.watchSnapshot(snapshot)
+	if err := staleDefinition(snap, req); err != nil {
+		return "", err
+	}
 	var record watch.Record
 	var err error
 	if req.Action == "watch" {
@@ -170,6 +179,21 @@ func (s *Server) applyWatchRequest(ctx context.Context, snapshot vaultSnapshot, 
 		record, err = watch.AcknowledgeView(ctx, s.watches, snap, req.Name, req.Paths)
 	}
 	return record.View, watchWriteError(err)
+}
+
+// staleDefinition refuses an acknowledgement rendered from a definition that
+// has since changed: the store would re-baseline on the new query and silently
+// clear notes the reader never saw.
+func staleDefinition(snap *watch.Snapshot, req watchRequest) error {
+	if req.Action != "acknowledge" || req.Fingerprint == "" {
+		return nil
+	}
+	saved, ok := snap.Config.View(req.Name)
+	if ok && watch.Fingerprint(saved) == req.Fingerprint {
+		return nil
+	}
+	return noteops.Errorf(noteops.CodeConflict,
+		"view %q changed since this page loaded; reload to review its current matches", req.Name)
 }
 
 func watchWriteError(err error) error {
@@ -204,7 +228,7 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 		review := watchReview{
 			View: result.View, Status: result.Status, Matches: len(result.Matches),
 			New: make([]watchReviewNote, 0, len(result.New)), WatchedAt: result.Record.WatchedAt,
-			AcknowledgedAt: result.Record.AcknowledgedAt,
+			AcknowledgedAt: result.Record.AcknowledgedAt, Fingerprint: result.Fingerprint,
 		}
 		if result.Err != nil {
 			review.Error = result.Err.Error()

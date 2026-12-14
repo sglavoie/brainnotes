@@ -116,12 +116,83 @@ func TestViewWatchWorkflow(t *testing.T) {
 	}
 
 	addWatchTestNote(t, srv, root, "Delta.md", "---\nstatus: draft\ntitle: Delta\n---\nDelta.\n")
-	partial := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Paths: []string{"Gamma.md"}})
+	fingerprint := review.Fingerprint
+	partial := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Paths: []string{"Gamma.md"}, Fingerprint: fingerprint})
 	expectNew(t, "after acknowledging Gamma", partial.Watches[0], "Delta.md")
 	all := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active"})
 	expectNew(t, "after acknowledging all", all.Watches[0])
 
 	expectUnwatch(t, ts.URL, "Active")
+}
+
+// redefineView changes name's query through the views API, as another tab would.
+func redefineView(t *testing.T, srv *Server, baseURL, name, query string) {
+	t.Helper()
+	preview := previewView(t, baseURL, viewMutationRequest{Op: viewOpUpsert, Name: name, View: &viewDefinition{Query: query}})
+	if status, _ := applyView(t, baseURL, preview.PreviewID); status != http.StatusOK {
+		t.Fatalf("redefine %q status = %d", name, status)
+	}
+	srv.state.invalidate()
+}
+
+// briefRow is the single Since-review row the Brief would render now.
+func briefRow(t *testing.T, srv *Server) watchReview {
+	t.Helper()
+	items := briefPage(t, srv).SinceReviewItems()
+	if len(items) != 1 {
+		t.Fatalf("brief rows = %#v", items)
+	}
+	return items[0]
+}
+
+// A Brief row binds its acknowledgement to the definition it displayed: once
+// the query changes, an active or redefined row is refused with a conflict and
+// the baseline is untouched; a freshly rendered redefined row still adopts.
+func TestBriefWatchRejectsStaleDefinition(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	statePath := filepath.Join(root, ".bnotes", "watches.json")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	addWatchTestNote(t, srv, root, "Omega.md", "---\nstatus: done\ntitle: Omega\n---\nOmega.\n")
+	active := briefRow(t, srv)
+	if active.Status != watch.StatusActive || active.Fingerprint == "" {
+		t.Fatalf("active row = %#v", active)
+	}
+	body := getBrief(t, ts.URL)
+	if !strings.Contains(body, `data-since-review-fingerprint="`+active.Fingerprint+`"`) {
+		t.Fatal("brief row does not carry its definition fingerprint")
+	}
+
+	redefineView(t, srv, ts.URL, "Active", "status:done")
+	expectStale := func(step string, req watchRequest) {
+		t.Helper()
+		before, err := os.ReadFile(statePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, raw := postProperty(t, ts.URL, viewsWatchAPIRoutePath, propertyTestToken, req)
+		if status != http.StatusConflict || !strings.Contains(raw, "reload") {
+			t.Fatalf("%s: status = %d, body %s", step, status, raw)
+		}
+		if after, _ := os.ReadFile(statePath); string(after) != string(before) {
+			t.Fatalf("%s: stale acknowledgement changed the baseline", step)
+		}
+	}
+	expectStale("stale active row", watchRequest{Action: "acknowledge", Name: "Active", Paths: newRelPaths(active), Fingerprint: active.Fingerprint})
+
+	redefined := briefRow(t, srv)
+	if redefined.Status != watch.StatusRedefined || redefined.Fingerprint == active.Fingerprint {
+		t.Fatalf("redefined row = %#v", redefined)
+	}
+	redefineView(t, srv, ts.URL, "Active", "status:draft OR status:done")
+	expectStale("stale redefined row", watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: redefined.Fingerprint})
+
+	fresh := briefRow(t, srv)
+	adopted := mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "Active", Fingerprint: fresh.Fingerprint})
+	if got := adopted.Watches[0]; got.Status != watch.StatusActive || got.Matches != 4 {
+		t.Fatalf("adopted review = %#v", got)
+	}
+	expectNew(t, "after adopting", adopted.Watches[0])
 }
 
 // expectUnwatch unwatches name once, then checks a second unwatch is a 404.

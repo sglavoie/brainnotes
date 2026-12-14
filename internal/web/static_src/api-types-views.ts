@@ -34,8 +34,9 @@ export type ViewWatchReview = {
 export type ViewWatchAction = "watch" | "unwatch" | "acknowledge";
 
 // ViewWatchRequest is one POST to /api/views/watch; the CSRF token rides in the
-// header. Omitted paths acknowledge every current match.
-export type ViewWatchRequest = { action: ViewWatchAction; name: string; paths?: string[] };
+// header. Omitted paths acknowledge every current match; fingerprint binds an
+// acknowledgement to the definition the list was rendered from.
+export type ViewWatchRequest = { action: ViewWatchAction; name: string; paths?: string[]; fingerprint?: string };
 
 export type SavedViewOp = "upsert" | "rename" | "delete";
 

@@ -458,22 +458,27 @@ you had expanded are still expanded. **Open view** shows the full saved view in
 the Library. **Mark reviewed** acknowledges exactly the notes shown, removes the
 view from the section, and keeps focus in the list; a note that arrived after the
 page loaded stays new and is mentioned in the confirmation. A view whose query
-changed asks to be marked reviewed once to adopt its current matches, one that
+changed asks to be marked reviewed once to adopt its current matches; a button
+pressed on a page loaded before the query changed is refused with a request to
+reload, so it never clears notes the new query added. One that
 no longer compiles shows its error, and one that was removed or renamed offers
 **Stop watching**. A read-only replica shows the section without its buttons.
 
 The browser uses two JSON routes, both beside `/api/views`:
 
 - `GET /api/views/watches` lists every watched view as `{view, status, error,
-  matches, new: [{rel_path, title, path}], watched_at, acknowledged_at}`.
+  matches, fingerprint, new: [{rel_path, title, path}], watched_at,
+  acknowledged_at}`. `fingerprint` identifies the current query and search.
   `status` is `active`, `redefined` (the query changed; nothing is new until
   acknowledged again), `disabled` (the query no longer compiles), or `missing`
   (the view was removed or renamed). Reading never acknowledges.
-- `POST /api/views/watch` takes `{token, action, name, paths}` with `action` one
+- `POST /api/views/watch` takes `{token, action, name, paths, fingerprint}` with `action` one
   of `watch`, `unwatch`, or `acknowledge`, and answers with the re-evaluated
   list. `acknowledge` with `paths` marks only those notes reviewed, so a note
   that arrived after the list was shown stays new; without `paths` it
-  acknowledges every current match. Watch and acknowledge are refused while
+  acknowledges every current match. An `acknowledge` whose `fingerprint` no
+  longer matches the view's definition is refused with a conflict and changes
+  nothing; reload to see the current matches. Watch and acknowledge are refused while
   some notes fail to load, so an unreadable note never drops out of a baseline.
 
 `GET /api/views` reports `watched` for each saved view. Review state lives in

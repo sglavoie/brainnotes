@@ -1,4 +1,4 @@
-import type { ViewWatchAction, ViewWatchReview } from "./api";
+import type { ViewWatchAction, ViewWatchRequest, ViewWatchReview } from "./api";
 import type { FetchLike } from "./daily-brief-model";
 import { postViewWatch } from "./saved-views-requests";
 import { setStatusText } from "./status";
@@ -88,17 +88,24 @@ export const initSinceReview = (deps: SinceReviewDeps = {}): void => {
   });
 };
 
+// watchRequest sends the notes on screen and the definition they were rendered
+// from, so the server refuses the acknowledgement once the query has changed.
+const watchRequest = (action: ViewWatchAction, name: string, item: HTMLElement): ViewWatchRequest => {
+  const paths = Array.from(item.querySelectorAll<HTMLElement>("[data-since-review-note]"), (link) => link.dataset.sinceReviewNote || "");
+  const fingerprint = item.dataset.sinceReviewFingerprint || "";
+  return { action, name, ...(paths.length ? { paths } : {}), ...(fingerprint ? { fingerprint } : {}) };
+};
+
 type ActionContext = { root: HTMLElement; storage: OpenStore; fetcher: FetchLike; message: HTMLElement | null };
 
 const act = async (ctx: ActionContext, button: HTMLButtonElement, item: HTMLElement): Promise<void> => {
   const { root, message } = ctx;
   const name = viewName(item);
   const action = button.dataset.sinceReviewAction as ViewWatchAction;
-  const paths = Array.from(item.querySelectorAll<HTMLElement>("[data-since-review-note]"), (link) => link.dataset.sinceReviewNote || "");
   button.disabled = true;
   setStatusText(message, action === "unwatch" ? `Stopping the watch on “${name}”…` : `Marking “${name}” reviewed…`, "is-loading");
   const endpoint = root.dataset.sinceReviewEndpoint || undefined;
-  const outcome = await postViewWatch(ctx.fetcher, root.dataset.sinceReviewCsrf || "", { action, name, ...(paths.length ? { paths } : {}) }, endpoint);
+  const outcome = await postViewWatch(ctx.fetcher, root.dataset.sinceReviewCsrf || "", watchRequest(action, name, item), endpoint);
   if (!outcome.ok) {
     button.disabled = false;
     setStatusText(message, outcome.message, "is-error");
