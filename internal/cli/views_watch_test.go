@@ -128,6 +128,20 @@ func unwatchStep(t *testing.T, root string) {
 	requireEqual(t, "remaining watch", list[0].View, "Finished")
 }
 
+// TestViewsWatch_AcknowledgesDecomposedPath: watch paths are NFC, so --path
+// given the decomposed on-disk name (as macOS stores it) must still clear it.
+func TestViewsWatch_AcknowledgesDecomposedPath(t *testing.T) {
+	root := buildViewsFixtureVault(t, watchFixtureConfig)
+	runViews(t, root, false, "views", "watch", "Finished")
+	writeWatchNote(t, root, "Cafe\u0301.md", "done")
+	writeWatchNote(t, root, "Other.md", "done")
+
+	var ack acknowledgeJSON
+	viewsJSON(t, root, &ack, "views", "acknowledge", "Finished", "--path", "Cafe\u0301.md")
+	requireEqual(t, "pending after acknowledging the decomposed path", ack.Pending, []string{"Other.md"})
+	requireEqual(t, "pending afterwards", pendingByView(t, root)["Finished"], []string{"Other.md"})
+}
+
 func TestViewsWatch_Errors(t *testing.T) {
 	root := buildViewsFixtureVault(t, watchFixtureConfig)
 	writeWatchNote(t, root, "A.md", "wip")

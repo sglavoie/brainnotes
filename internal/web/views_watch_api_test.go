@@ -417,3 +417,28 @@ func readOnlyTwin(t *testing.T, srv *Server) string {
 	t.Cleanup(ts.Close)
 	return ts.URL
 }
+
+// A decomposed on-disk filename (as macOS writes it) still joins the NFC watch
+// path: the Brief shows the note's title and links to a note that opens.
+func TestBriefWatchResolvesDecomposedPath(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Active"})
+	addWatchTestNote(t, srv, root, "Café.md", watchTestGamma)
+
+	row := briefRow(t, srv)
+	expectNew(t, "after adding Café", row, "Café.md")
+	note := row.New[0]
+	if note.Title != "Café" || note.Path == "" {
+		t.Fatalf("decomposed entry = %#v", note)
+	}
+	resp, err := http.Get(ts.URL + note.Path) // #nosec G107 -- test-only local URL
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := readResponseBody(t, resp); resp.StatusCode != http.StatusOK {
+		t.Fatalf("note link %q status = %d: %s", note.Path, resp.StatusCode, body)
+	}
+	if body := getBrief(t, ts.URL); !strings.Contains(body, "Café</") {
+		t.Fatalf("brief does not render the note title:\n%s", body)
+	}
+}

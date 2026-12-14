@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/sglavoie/brainnotes/internal/config"
@@ -186,6 +187,13 @@ func AcknowledgeView(ctx context.Context, store *Store, snap *Snapshot, name str
 	matches, err := snap.Members(ctx, saved)
 	if err != nil {
 		return Record{}, fmt.Errorf("%w: %q: %v", ErrUnavailable, saved.Name, err)
+	}
+	if seen != nil {
+		// Members are NFC; a caller may pass a decomposed on-disk filename.
+		seen = slices.Clone(seen)
+		for i, p := range seen {
+			seen[i] = textnorm.NFC(p)
+		}
 	}
 	return store.Acknowledge(saved.Name, Fingerprint(saved), matches, seen)
 }

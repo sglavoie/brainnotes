@@ -11,6 +11,7 @@ import (
 
 	"github.com/sglavoie/brainnotes/internal/config"
 	"github.com/sglavoie/brainnotes/internal/noteops"
+	"github.com/sglavoie/brainnotes/internal/textnorm"
 	"github.com/sglavoie/brainnotes/internal/vault"
 	"github.com/sglavoie/brainnotes/internal/watch"
 )
@@ -220,7 +221,8 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 	}
 	byRel := make(map[string]*vault.Note, len(snapshot.notes))
 	for _, note := range snapshot.notes {
-		byRel[noteVaultPath(s.vault.Root, note)] = note
+		// Watch paths are NFC; the filesystem may report a decomposed name.
+		byRel[textnorm.NFC(noteVaultPath(s.vault.Root, note))] = note
 	}
 	cfg := s.config()
 	out := make([]watchReview, 0, len(results))
@@ -237,7 +239,7 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 			review.Href = savedViewLibraryHref(saved)
 		}
 		for _, rel := range result.New {
-			review.New = append(review.New, watchReviewNoteFor(byRel[rel], rel))
+			review.New = append(review.New, watchReviewNoteFor(s.vault.Root, byRel[rel], rel))
 		}
 		out = append(out, review)
 	}
@@ -293,15 +295,17 @@ func (r watchReview) Summary() string {
 	return strconv.Itoa(len(r.New)) + " new matches"
 }
 
-func watchReviewNoteFor(note *vault.Note, rel string) watchReviewNote {
-	title := ""
+func watchReviewNoteFor(root string, note *vault.Note, rel string) watchReviewNote {
+	title, link := "", rel
 	if note != nil {
-		title = strings.TrimSpace(note.Title())
+		// Link the on-disk name: a case- or form-sensitive filesystem
+		// resolves only that spelling.
+		title, link = strings.TrimSpace(note.Title()), noteVaultPath(root, note)
 	}
 	if title == "" {
 		title = rel
 	}
-	return watchReviewNote{RelPath: rel, Title: title, Path: mustManagementNotePath(rel)}
+	return watchReviewNote{RelPath: rel, Title: title, Path: mustManagementNotePath(link)}
 }
 
 // watchedViewNames is the case-folded set of watched view names, for the views
