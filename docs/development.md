@@ -27,6 +27,15 @@ Run commands from the repository root. Run `npm ci` before frontend work or afte
 package-lock changes. [Contributor commands](internals/contributor-commands.md)
 describes every recipe in detail.
 
+## Agent skills
+
+`skills/` holds the agent skills that drive `bn`: `bn` (the shared rules),
+`bn-cleanup` and `bn-ingest`, which both build on `bn`. They live here so they
+change in the same commit as the commands they describe. `just install-skills`
+links each one into every agent harness directory present (`~/.claude`,
+`~/.claude-personal`, `~/.codex`, `~/.copilot`); edits then take effect
+without reinstalling.
+
 ## Releasing
 
 From a clean `main` checkout, commit and push the version you want to ship, then

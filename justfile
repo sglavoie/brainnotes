@@ -91,6 +91,31 @@ install:
     @echo "Then check: bn-vault-sync -check (build_mismatch) and bn doctor (stderr warnings)."
 
 # Package the VS Code extension and install it into `code`, replacing the old one
+# Absolute links, like the ASL checkout's installer. Re-running is safe; a
+# same-named skill installed from elsewhere is refused, not replaced.
+# Link every skills/* into each agent harness directory present
+install-skills:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for root in ~/.claude ~/.claude-personal ~/.codex ~/.copilot; do
+        [[ -d "$root" ]] || continue
+        mkdir -p "$root/skills"
+        for skill in "$PWD"/skills/*/; do
+            skill="${skill%/}"
+            link="$root/skills/$(basename "$skill")"
+            # Ours, or dangling after the skill moved out of another checkout.
+            if [[ -L "$link" && ( "$(readlink "$link")" == "$skill" || ! -e "$link" ) ]]; then
+                rm "$link"
+            fi
+            if [[ -e "$link" || -L "$link" ]]; then
+                echo "error: $link already exists ($(readlink "$link" || echo 'not a link')); remove that copy first" >&2
+                exit 1
+            fi
+            ln -s "$skill" "$link"
+            echo "linked: $link"
+        done
+    done
+
 install-vscode:
     #!/usr/bin/env bash
     set -euo pipefail
