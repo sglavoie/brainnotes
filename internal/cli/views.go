@@ -14,7 +14,10 @@ import (
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
 )
 
-// NewViewsCmd builds the read-only `bn views` command tree: list, show, check.
+// NewViewsCmd builds the `bn views` command tree: list, show and check read
+// the config only; watch, unwatch, watched, changes and acknowledge keep the
+// personal review state of watched views (views_watch.go), which writes
+// .bnotes/watches.json and never a note or the view definition.
 //
 // Every subcommand resolves the saved views through queryexpr.ResolveViews, so
 // a view whose query stopped compiling is reported as disabled rather than
@@ -30,7 +33,9 @@ still compiles against this vault. Pass a name to 'bn views show' for the
 canonical re-render of a view's expression, and use 'bn views check' to
 diagnose the ones that no longer compile.
 
-A saved view is used from any find-scoped command with --view.`,
+A saved view is used from any find-scoped command with --view. Watch a view
+with 'bn views watch' to have notes that newly match it reported by
+'bn views changes' until you 'bn views acknowledge' them.`,
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
@@ -43,6 +48,8 @@ A saved view is used from any find-scoped command with --view.`,
 
 	cmd.AddCommand(newViewsShowCmd())
 	cmd.AddCommand(newViewsCheckCmd())
+	cmd.AddCommand(newViewsWatchCmd(), newViewsUnwatchCmd(), newViewsWatchedCmd(),
+		newViewsChangesCmd(), newViewsAcknowledgeCmd())
 	return cmd
 }
 

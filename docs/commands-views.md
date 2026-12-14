@@ -97,3 +97,48 @@ bn find --view "Active work"
 bn find --view "Active work" --tag urgent # a view ANDs with every other filter
 bn find --view "Recent WIP" --sort title  # explicit ordering wins; the cap stays
 ```
+
+### `bn views watch` — review what newly matches a view
+
+```
+bn views watch <name> [--json]
+bn views unwatch <name> [--json]
+bn views watched [--json]
+bn views changes [name] [--json]
+bn views acknowledge <name> [--path <note>]... [--json]
+```
+
+Watching a saved view reports the notes that **enter** it from now on, until you
+acknowledge them. `bn views watch` takes the view's current matches as already
+reviewed, so watching never floods you with what was there before. Membership is
+the view's query (and search); its `sort` and `limit` are ignored, so a note
+reordered into a "top 10" is not new, and editing a note that already matched
+never makes it new. Relative dates (`due<=today`) are evaluated when you look,
+so a time-dependent view gains matches without any file changing.
+
+The review state is personal and local: it lives in `.bnotes/watches.json`, never
+in your notes or in `brainnotes.toml`, is not committed, and is not part of
+`bn undo`. Nothing runs in the background; every command evaluates the watches
+when it runs.
+
+| Command | Output |
+| --- | --- |
+| `bn views watch <name>` | Starts watching. Watching a view already watched with the same query is a no-op that keeps its pending notes. `--json` prints `{"view", "changed", "baseline"}`. |
+| `bn views unwatch <name>` | Forgets the view's review state (also for a watch whose view was removed or renamed). `--json` prints `{"view", "removed"}`. |
+| `bn views watched` | A `NAME`/`STATUS`/`NEW`/`MATCHES` table. `--json` prints `{"view", "status", "error", "matches", "new", "watched_at", "acknowledged_at"}` records. |
+| `bn views changes [name]` | The vault-relative paths new in each watched view (all views with something to report, or the named one). `--json` prints one `{"view", "status", "error", "new"}` record per watched view. Never acknowledges anything. |
+| `bn views acknowledge <name>` | Marks the view's current matches as reviewed; other watched views are untouched. `--path` (repeatable) acknowledges only the listed notes, so one that entered after you looked stays new. `--json` prints `{"view", "baseline", "pending"}`. |
+
+A watch's status is `active`, `redefined` (the view's query changed: matches are
+reported but nothing counts as new until the next acknowledgement re-baselines
+it), `disabled` (the query no longer compiles; the baseline is kept until it is
+fixed), or `missing` (the view was removed or renamed; unwatch it, or restore a
+view of that name). A note that stops matching drops out of the pending list,
+and a renamed note is new under its new path.
+
+```sh
+bn views watch "Machine Learning"
+bn views changes                          # what entered any watched view
+bn views changes "Machine Learning" --json
+bn views acknowledge "Machine Learning"
+```

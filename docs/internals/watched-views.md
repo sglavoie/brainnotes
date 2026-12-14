@@ -82,3 +82,14 @@ paths join the baseline, so a note that entered after the client rendered its
 list stays pending. In both cases the baseline is intersected with the current
 matches. A redefined view is re-baselined on all current matches whatever
 `seen` says.
+
+## Surfaces
+
+The CLI is `bn views watch|unwatch|watched|changes|acknowledge`
+(`internal/cli/views_watch.go`, user contract in `docs/commands-views.md`).
+Read commands load notes leniently and skip loading entirely with no watches;
+`watch` and `acknowledge` load strictly, so a note with malformed frontmatter
+is never silently pruned from a baseline. The state file is local runtime state
+outside `vaultgit.InScope` (unlike `.bnotes/brief.json`, it is not on the
+allowlist), so these writers have no mutation-matrix row: there is no commit,
+journal entry or undo to assert.
