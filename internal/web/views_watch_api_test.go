@@ -442,3 +442,36 @@ func TestBriefWatchResolvesDecomposedPath(t *testing.T) {
 		t.Fatalf("brief does not render the note title:\n%s", body)
 	}
 }
+
+// Saved views resolve names by strings.EqualFold, under which "ΟΣ" and "ος"
+// are equal though their ToLower forms differ (final sigma). A watch taken
+// under one spelling stays the same watch after a case-equivalent rename.
+func TestViewsWatchStatusUsesSavedViewCaseFolding(t *testing.T) {
+	ts, srv, root := newViewsFixtureServer(t)
+	renameView := func(name string) {
+		t.Helper()
+		writeTestFile(t, root, config.FileName, strings.Replace(viewsTestConfigTOML, `name = "Active"`, `name = "`+name+`"`, 1))
+		if err := srv.reloadConfig(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	renameView("ΟΣ")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "ΟΣ"})
+	renameView("ος")
+
+	if !viewWatched(t, ts.URL, "ος") {
+		t.Fatal("views API does not report the renamed view as watched")
+	}
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	if row := briefRow(t, srv); row.Status != watch.StatusActive || row.View != "ος" {
+		t.Fatalf("brief row = %#v, want ος active", row)
+	}
+	if got := mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "ος"}); len(got.Watches) != 1 {
+		t.Fatalf("re-watch made a second record: %#v", got.Watches)
+	}
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "ος"})
+	expectUnwatch(t, ts.URL, "ος")
+	if viewWatched(t, ts.URL, "ος") {
+		t.Fatal("view still reported watched after unwatch")
+	}
+}

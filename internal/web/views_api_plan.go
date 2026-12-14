@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/sglavoie/brainnotes/internal/config"
@@ -101,7 +102,9 @@ func (s *Server) viewSummaries(cfg *config.Config, views []config.SavedView) []v
 			Limit:       view.Saved.Limit,
 			Enabled:     view.Enabled(),
 			Detail:      view.Detail(),
-			Watched:     watched[strings.ToLower(strings.TrimSpace(view.Saved.Name))],
+			Watched: slices.ContainsFunc(watched, func(name string) bool {
+				return strings.EqualFold(name, strings.TrimSpace(view.Saved.Name))
+			}),
 		}
 		if view.Plan != nil {
 			summary.NeedsGraph = view.Plan.NeedsGraph()

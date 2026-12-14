@@ -169,3 +169,24 @@ func TestViewsWatch_Errors(t *testing.T) {
 		t.Fatalf("watched --json with no watches = %q", out)
 	}
 }
+
+// Saved views resolve names by strings.EqualFold, under which "ΟΣ" and "ος"
+// are equal though their ToLower forms differ (final sigma). Every watch
+// command given either spelling reaches the one existing watch.
+func TestViewsWatch_UnicodeCaseEquivalentNames(t *testing.T) {
+	root := buildViewsFixtureVault(t, strings.Replace(watchFixtureConfig, `"Finished"`, `"ΟΣ"`, 1))
+	var watched watchJSON
+	viewsJSON(t, root, &watched, "views", "watch", "ΟΣ")
+	writeWatchNote(t, root, "D.md", "done")
+
+	viewsJSON(t, root, &watched, "views", "watch", "ος")
+	requireEqual(t, "re-watch", watched.Changed, false)
+	requireContains(t, "changes", runViews(t, root, false, "views", "changes", "ος"), "D.md")
+	var ack acknowledgeJSON
+	viewsJSON(t, root, &ack, "views", "acknowledge", "ος")
+	requireEqual(t, "pending after acknowledge", ack.Pending, []string{})
+	runViews(t, root, false, "views", "unwatch", "ος")
+	var list []watchedJSON
+	viewsJSON(t, root, &list, "views", "watched")
+	requireEqual(t, "watched after unwatch", len(list), 0)
+}

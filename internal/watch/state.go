@@ -80,6 +80,23 @@ func NewStore(root string, options ...Option) *Store {
 
 func key(view string) string { return strings.ToLower(strings.TrimSpace(view)) }
 
+// find returns the stored key of view's record. Saved views resolve by
+// strings.EqualFold, which ToLower alone does not match (final sigma, for
+// one), so an exact key miss falls back to a case-folded scan. Existing keys
+// are kept as written.
+func find(state *stateFile, view string) (string, bool) {
+	k := key(view)
+	if _, ok := state.Watches[k]; ok {
+		return k, true
+	}
+	for _, stored := range sortedKeys(state.Watches) {
+		if strings.EqualFold(stored, k) {
+			return stored, true
+		}
+	}
+	return k, false
+}
+
 // List returns every watch record ordered by view name.
 func (s *Store) List() ([]Record, error) {
 	s.mu.Lock()
@@ -103,8 +120,8 @@ func (s *Store) Get(view string) (Record, bool, error) {
 	if err != nil {
 		return Record{}, false, err
 	}
-	record, ok := state.Watches[key(view)]
-	return record, ok, nil
+	k, ok := find(&state, view)
+	return state.Watches[k], ok, nil
 }
 
 // Watch records view as watched with matches as its baseline. Watching a view
@@ -116,13 +133,14 @@ func (s *Store) Watch(view, fingerprint string, matches []string) (record Record
 		return Record{}, false, errors.New("watch: empty view name")
 	}
 	err = s.mutate(func(state *stateFile, now time.Time) (bool, error) {
-		existing, ok := state.Watches[key(view)]
+		k, ok := find(state, view)
+		existing := state.Watches[k]
 		if ok && existing.Fingerprint == fingerprint {
 			record = existing
 			return false, nil
 		}
 		record = Record{View: view, Fingerprint: fingerprint, WatchedAt: now, AcknowledgedAt: now, Baseline: normalize(matches)}
-		state.Watches[key(view)] = record
+		state.Watches[k] = record
 		changed = true
 		return true, nil
 	})
@@ -132,8 +150,11 @@ func (s *Store) Watch(view, fingerprint string, matches []string) (record Record
 // Unwatch forgets view's record. It reports whether one existed.
 func (s *Store) Unwatch(view string) (removed bool, err error) {
 	err = s.mutate(func(state *stateFile, _ time.Time) (bool, error) {
-		_, removed = state.Watches[key(view)]
-		delete(state.Watches, key(view))
+		// Every case-equivalent record goes, so none can linger as watched.
+		for k, ok := find(state, view); ok; k, ok = find(state, view) {
+			delete(state.Watches, k)
+			removed = true
+		}
 		return removed, nil
 	})
 	return removed, err
@@ -149,7 +170,8 @@ func (s *Store) Unwatch(view string) (removed bool, err error) {
 // baseline with all of current, whatever seen says.
 func (s *Store) Acknowledge(view, fingerprint string, current, seen []string) (record Record, err error) {
 	err = s.mutate(func(state *stateFile, now time.Time) (bool, error) {
-		existing, ok := state.Watches[key(view)]
+		k, ok := find(state, view)
+		existing := state.Watches[k]
 		if !ok {
 			return false, fmt.Errorf("%w: %q", ErrNotWatched, view)
 		}
@@ -159,7 +181,7 @@ func (s *Store) Acknowledge(view, fingerprint string, current, seen []string) (r
 		}
 		existing.View, existing.Fingerprint, existing.AcknowledgedAt = view, fingerprint, now
 		existing.Baseline = normalize(baseline)
-		state.Watches[key(view)] = existing
+		state.Watches[k] = existing
 		record = existing
 		return true, nil
 	})

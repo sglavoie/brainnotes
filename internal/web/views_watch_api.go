@@ -308,17 +308,18 @@ func watchReviewNoteFor(root string, note *vault.Note, rel string) watchReviewNo
 	return watchReviewNote{RelPath: rel, Title: title, Path: mustManagementNotePath(link)}
 }
 
-// watchedViewNames is the case-folded set of watched view names, for the views
-// list. It reads only the state file; an unreadable file reports nothing
-// watched rather than failing the list.
-func (s *Server) watchedViewNames() map[string]bool {
+// watchedViewNames lists the watched view names, for the views list. Match
+// them with strings.EqualFold, the rule config.View resolves names by. It
+// reads only the state file; an unreadable file reports nothing watched
+// rather than failing the list.
+func (s *Server) watchedViewNames() []string {
 	records, err := s.watches.List()
 	if err != nil {
 		return nil
 	}
-	names := make(map[string]bool, len(records))
+	names := make([]string, 0, len(records))
 	for _, record := range records {
-		names[strings.ToLower(strings.TrimSpace(record.View))] = true
+		names = append(names, strings.TrimSpace(record.View))
 	}
 	return names
 }
