@@ -81,20 +81,28 @@ func NewStore(root string, options ...Option) *Store {
 func key(view string) string { return strings.ToLower(strings.TrimSpace(view)) }
 
 // find returns the stored key of view's record. Saved views resolve by
-// strings.EqualFold, which ToLower alone does not match (final sigma, for
-// one), so an exact key miss falls back to a case-folded scan. Existing keys
-// are kept as written.
+// strings.EqualFold, so a record matches by its recorded name under that rule,
+// never by its key: ToLower maps names EqualFold keeps apart (I and İ) to one
+// key, and folds apart names it equates (final sigma). A record without a
+// recorded name falls back to its key. A miss returns a free key for view.
 func find(state *stateFile, view string) (string, bool) {
-	k := key(view)
-	if _, ok := state.Watches[k]; ok {
-		return k, true
-	}
+	name := strings.TrimSpace(view)
 	for _, stored := range sortedKeys(state.Watches) {
-		if strings.EqualFold(stored, k) {
+		recorded := strings.TrimSpace(state.Watches[stored].View)
+		if recorded == "" {
+			recorded = stored
+		}
+		if strings.EqualFold(recorded, name) {
 			return stored, true
 		}
 	}
-	return k, false
+	k := key(view)
+	for i := 2; ; i++ {
+		if _, taken := state.Watches[k]; !taken {
+			return k, false
+		}
+		k = fmt.Sprintf("%s#%d", key(view), i)
+	}
 }
 
 // List returns every watch record ordered by view name.

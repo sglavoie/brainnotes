@@ -513,6 +513,64 @@ func TestViewsWatchStatusUsesSavedViewCaseFolding(t *testing.T) {
 	}
 }
 
+// expectDottedIWatched fails unless the views API reports I and İ watched as
+// want says.
+func expectDottedIWatched(t *testing.T, baseURL, step string, i, dotted bool) {
+	t.Helper()
+	got := map[string]bool{}
+	for _, v := range getViews(t, baseURL).Views {
+		got[v.Name] = v.Watched
+	}
+	if got["I"] != i || got["İ"] != dotted {
+		t.Fatalf("%s: watched I=%v İ=%v, want I=%v İ=%v", step, got["I"], got["İ"], i, dotted)
+	}
+}
+
+// expectLegacyDottedI fails unless the legacy İ record is still untouched.
+func expectLegacyDottedI(t *testing.T, srv *Server, step string) {
+	t.Helper()
+	record, ok, err := srv.watches.Get("İ")
+	if err != nil || !ok || record.View != "İ" || record.Fingerprint != "legacy" {
+		t.Fatalf("%s: legacy İ record = %#v, %v, %v", step, record, ok, err)
+	}
+}
+
+// EqualFold keeps I and İ apart, so config accepts both as views, though
+// ToLower maps both to "i". A legacy record keyed "i" stays with the view its
+// recorded name identifies, and each view keeps its own watch.
+func TestViewsWatchDistinguishesDottedI(t *testing.T) {
+	ts, srv, root := newPropertyServer(t, viewsTestConfigTOML+`
+[[views]]
+name = "I"
+query = "status:draft"
+
+[[views]]
+name = "İ"
+query = "tag:alpha"
+`, propertyTestNotes())
+	writeTestFile(t, root, ".bnotes/watches.json", `{"version": 1, "watches": {"i": {"view": "İ", "fingerprint": "legacy", "baseline": []}}}`)
+	expectDottedIWatched(t, ts.URL, "legacy", false, true)
+
+	if got := mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "I"}); len(got.Watches) != 2 {
+		t.Fatalf("watching I replaced the İ record: %#v", got.Watches)
+	}
+	expectDottedIWatched(t, ts.URL, "both watched", true, true)
+	expectLegacyDottedI(t, srv, "after watching I")
+
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "I"})
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "i"})
+	expectLegacyDottedI(t, srv, "after acknowledging I")
+	mustPostWatch(t, ts.URL, watchRequest{Action: "acknowledge", Name: "İ"})
+
+	if got := mustPostWatch(t, ts.URL, watchRequest{Action: "unwatch", Name: "I"}); len(got.Watches) != 1 || got.Watches[0].View != "İ" {
+		t.Fatalf("unwatching I left %#v", got.Watches)
+	}
+	expectDottedIWatched(t, ts.URL, "I unwatched", false, true)
+	expectUnwatch(t, ts.URL, "İ")
+	expectDottedIWatched(t, ts.URL, "both unwatched", false, false)
+}
+
 // With nothing watched the Brief's evaluation never walks the notes: its
 // allocations do not grow with the vault.
 func TestWatchReviewsSkipNotesWithoutWatches(t *testing.T) {

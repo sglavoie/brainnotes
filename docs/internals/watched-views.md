@@ -30,10 +30,13 @@ notes are surfaced for review. The two halves live apart on purpose:
 }
 ```
 
-Records are keyed by the lowercased view name. Lookups match keys with
-`strings.EqualFold`, the rule `--view` and `Config.View` resolve names by, so
-names that lowercase differently (final sigma) still reach the existing record,
-and unwatch removes every case-equivalent record. `baseline` is the sorted set of vault-relative paths already reviewed.
+Records are keyed by the lowercased view name, with a `#2`-style suffix when
+that key is taken. Lookups match each record's recorded `view` name (its key
+when the name is empty) with `strings.EqualFold`, the rule `--view` and
+`Config.View` resolve names by, never the key itself: names that lowercase
+differently (final sigma) still reach the existing record, names that lowercase
+alike but EqualFold keeps apart (I and İ) keep separate records, and unwatch
+removes every case-equivalent record. `baseline` is the sorted set of vault-relative paths already reviewed.
 The file is created lazily on the first watch, so a vault with no watches never
 gains one. Writes go through `Store.mutate`, which mirrors the brief state's
 write boundary: checkpoint barrier, then a vault path lock held through a fresh
