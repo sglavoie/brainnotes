@@ -447,7 +447,8 @@ which notes Continue, Rediscover, or Connect selected, and opening the Brief
 acknowledges nothing. With no watched views, nothing is evaluated.
 
 **Watch a view** from the Library: open a saved view (from the saved-views strip
-or with exactly its query), open **Search actions**, and press **Watch “name”**.
+or with exactly its query; when several views share that query, the strip link
+selects which one), open **Search actions**, and press **Watch “name”**.
 The button is a toggle (`aria-pressed`); press it again to stop watching. Watched
 views carry a small dot in the saved-views strip.
 

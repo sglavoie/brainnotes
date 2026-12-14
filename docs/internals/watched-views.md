@@ -110,7 +110,10 @@ stable daily selection and never writes. `GET /api/views` reports only
 `watched` per view, keeping that route free of a vault walk.
 
 The browser surfaces are `saved-views-watch.ts` (the Library toggle, shown only
-while `savedViewIsCurrent` matches a view; the nav strip marks watched views)
+while `savedViewIsCurrent` matches a view; a nav link carries its view's name
+in `saved_view`, so views sharing one query shape stay distinct, and a typed
+query without it falls back to the first matching shape; the nav strip marks
+watched views)
 and `daily-brief-since-review.ts` (the Brief section, server-rendered by the
 `sinceReview` template from `rootPageData.SinceReviewItems`, which keeps only
 views with new matches or a non-active status). Acknowledging from the Brief

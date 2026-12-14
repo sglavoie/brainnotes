@@ -68,9 +68,16 @@ export const savedViewParams = (view: SavedViewSummary): URLSearchParams => {
   return params;
 };
 
+/**
+ * Names the view a link opened. Two views may share a query shape, so the
+ * shape alone cannot say which one the page shows (and which one to watch).
+ */
+export const savedViewNameParam = "saved_view";
+
 export const savedViewHref = (view: SavedViewSummary, basePath: string): string => {
-  const query = savedViewParams(view).toString();
-  return query ? `${basePath}?${query}` : basePath;
+  const params = savedViewParams(view);
+  params.set(savedViewNameParam, view.name);
+  return `${basePath}?${params.toString()}`;
 };
 
 /**

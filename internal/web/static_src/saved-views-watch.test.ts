@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { normalizeSavedViewsResponse } from "./api-views";
 import { initSavedViews } from "./saved-views";
+import { savedViewHref, savedViewsRequestEvent } from "./saved-views-model";
 import { initSavedViewWatch } from "./saved-views-watch";
 import { jsonResponse, mountNav, setLocation, viewsPayload, waitForExpect } from "./saved-views.test-helpers";
 
@@ -84,5 +85,60 @@ describe("saved view watch toggle", () => {
     const views = normalizeSavedViewsResponse(payload).views;
     expect(views[0].watched).toBe(true);
     expect(views[1]).not.toHaveProperty("watched");
+  });
+});
+
+describe("saved view watch identity", () => {
+  it("targets both named views when their query shapes are identical", async () => {
+    const payload = viewsPayload();
+    payload.views.splice(1, 0, { ...payload.views[0], name: "Focus Twin", description: "" });
+    const [focus, twin] = normalizeSavedViewsResponse(payload).views;
+    let watched: string[] = [];
+    const bodies: { action: string; name: string }[] = [];
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/api/views") return jsonResponse(payload);
+      const body = JSON.parse(String(init?.body)) as { action: string; name: string };
+      bodies.push(body);
+      watched = body.action === "watch" ? [...watched, body.name] : watched.filter((name) => name !== body.name);
+      return jsonResponse(watchesPayload(watched));
+    });
+    const open = async (href: string, label: string): Promise<void> => {
+      setLocation(href);
+      window.dispatchEvent(new CustomEvent(savedViewsRequestEvent));
+      await waitForExpect(() => expect(button.textContent).toBe(label));
+    };
+    const isWatched = (name: string) => document.querySelector(`a[data-saved-view="${name}"]`)!.hasAttribute("data-saved-view-watched");
+    const toggle = async (pressed: string): Promise<void> => {
+      button.click();
+      await waitForExpect(() => expect(button.getAttribute("aria-pressed")).toBe(pressed));
+    };
+
+    setLocation(savedViewHref(twin, "/library"));
+    const button = mountWatch();
+    initSavedViews({ fetch: fetcher });
+    initSavedViewWatch(fetcher);
+    await waitForExpect(() => expect(button.textContent).toBe("Watch “Focus Twin”"));
+    expect(document.querySelector('a[aria-current="true"]')!.getAttribute("data-saved-view")).toBe("Focus Twin");
+
+    await toggle("true");
+    expect(bodies.at(-1)).toEqual({ action: "watch", name: "Focus Twin" });
+    expect(document.querySelector("[data-saved-views-watch-status]")!.textContent).toContain("“Focus Twin”");
+    expect([isWatched("Focus"), isWatched("Focus Twin")]).toEqual([false, true]);
+
+    await open(savedViewHref(focus, "/library"), "Watch “Focus”");
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    await toggle("true");
+    expect(bodies.at(-1)).toEqual({ action: "watch", name: "Focus" });
+    expect([isWatched("Focus"), isWatched("Focus Twin")]).toEqual([true, true]);
+
+    await toggle("false");
+    expect(bodies.at(-1)).toEqual({ action: "unwatch", name: "Focus" });
+    expect([isWatched("Focus"), isWatched("Focus Twin")]).toEqual([false, true]);
+
+    await open(savedViewHref(twin, "/library"), "Watch “Focus Twin”");
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    await toggle("false");
+    expect(bodies.at(-1)).toEqual({ action: "unwatch", name: "Focus Twin" });
+    expect([isWatched("Focus"), isWatched("Focus Twin")]).toEqual([false, false]);
   });
 });

@@ -85,7 +85,7 @@ describe("saved views model", () => {
     }
     const href = savedViewHref(view, "/library");
     const params = new URLSearchParams(href.slice(href.indexOf("?")));
-    expect(Array.from(params.keys())).toEqual(["expr", "sort", "relative_to", "limit"]);
+    expect(Array.from(params.keys())).toEqual(["expr", "sort", "relative_to", "limit", "saved_view"]);
     expect(params.get("expr")).toBe("near:[[Hub]]<=2");
     // The stored cap is part of the view's definition, so the link carries it:
     // opening this view must show the 20 results it was saved as, not every

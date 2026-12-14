@@ -1,6 +1,6 @@
 import type { SavedViewSummary } from "./api-types";
 import { hasActiveSharedFilters, normalizeParamValue, queryShapeParamKeys } from "./filters";
-import { savedViewParams, savedViewsQueryPages } from "./saved-views-model";
+import { savedViewNameParam, savedViewParams, savedViewsQueryPages } from "./saved-views-model";
 
 // Compare the stored spelling and the server's canonical spelling, without
 // attempting to interpret the query language again in the browser.
@@ -9,6 +9,9 @@ export const savedViewIsCurrent = (view: SavedViewSummary, url: URL): boolean =>
     return false;
   }
   const params = url.searchParams;
+  // A link names its view; without a name (a typed query) the shape alone decides.
+  const named = normalizeParamValue(params.get(savedViewNameParam));
+  if (named !== "" && named.toLowerCase() !== view.name.toLowerCase()) return false;
   if (normalizeParamValue(params.get("q")) !== normalizeParamValue(view.search) || hasActiveSharedFilters(params)) return false;
   const expected = savedViewParams(view);
   return queryShapeParamKeys.every((key) => {

@@ -54,12 +54,12 @@ describe("saved views nav", () => {
     const [focus, near] = navItems(container);
     expect(focus).toBeInstanceOf(HTMLAnchorElement);
     expect(focus?.getAttribute("href")).toBe(
-      "/library?expr=tag%3Afocus+and+not+folder%3AArchive&sort=-modified"
+      "/library?expr=tag%3Afocus+and+not+folder%3AArchive&sort=-modified&saved_view=Focus"
     );
     expect(focus?.textContent).toBe("Focus");
     expect(focus?.title).toBe("Active focus work — tag:focus and not folder:Archive");
     expect(near?.getAttribute("href")).toBe(
-      "/library?expr=near%3A%5B%5BHub%5D%5D%3C%3D2&sort=relevance&relative_to=areas%2Fhub&limit=20"
+      "/library?expr=near%3A%5B%5BHub%5D%5D%3C%3D2&sort=relevance&relative_to=areas%2Fhub&limit=20&saved_view=Near+Hub"
     );
   });
 
