@@ -140,5 +140,10 @@ describe("saved view watch identity", () => {
     await toggle("false");
     expect(bodies.at(-1)).toEqual({ action: "unwatch", name: "Focus Twin" });
     expect([isWatched("Focus"), isWatched("Focus Twin")]).toEqual([false, false]);
+
+    // The Brief's Open view link (savedViewLibraryHref in Go) sorts its keys.
+    await open("/library?expr=tag%3Afocus+and+not+folder%3AArchive&saved_view=Focus+Twin&sort=-modified", "Watch “Focus Twin”");
+    await toggle("true");
+    expect(bodies.at(-1)).toEqual({ action: "watch", name: "Focus Twin" });
   });
 });

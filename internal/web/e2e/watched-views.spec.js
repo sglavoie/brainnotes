@@ -93,7 +93,7 @@ test("a watched view surfaces new matches in the Daily Brief until they are revi
   await page.keyboard.press("Enter");
   const link = item.getByRole("link", { name: "WV Tidal pools", exact: true });
   await expect(link).toBeVisible();
-  await expect(item.getByRole("link", { name: "Open view" })).toHaveAttribute("href", `/library?expr=${encodeURIComponent(QUERY)}`);
+  await expect(item.getByRole("link", { name: "Open view" })).toHaveAttribute("href", `/library?${new URLSearchParams({ expr: QUERY, saved_view: VIEW })}`);
   const axe = await new AxeBuilder({ page }).include("[data-since-review]").analyze();
   expect(axe.violations).toEqual([]);
   await link.click();

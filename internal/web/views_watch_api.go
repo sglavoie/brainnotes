@@ -263,8 +263,9 @@ func (s *Server) watchReviews(ctx context.Context, snapshot vaultSnapshot) ([]wa
 	return out, nil
 }
 
-// savedViewLibraryHref mirrors savedViewParams in saved-views-model.ts, so the
-// brief opens a view exactly as the nav strip does.
+// savedViewLibraryHref mirrors savedViewHref in saved-views-model.ts, so the
+// brief opens a view exactly as the nav strip does: the shape plus its name,
+// since two views may share one shape and only the name picks the watch.
 func savedViewLibraryHref(view config.SavedView) string {
 	params := url.Values{}
 	if view.Query != "" && (view.Search == "" || view.Query != `""`) {
@@ -278,9 +279,7 @@ func savedViewLibraryHref(view config.SavedView) string {
 	if view.Limit > 0 {
 		params.Set("limit", strconv.Itoa(view.Limit))
 	}
-	if len(params) == 0 {
-		return libraryRoutePath
-	}
+	params.Set("saved_view", view.Name)
 	return libraryRoutePath + "?" + params.Encode()
 }
 

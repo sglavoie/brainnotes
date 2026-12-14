@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -341,7 +343,7 @@ func TestBriefSinceReviewRendering(t *testing.T) {
 	body := getBrief(t, ts.URL)
 	for _, want := range []string{
 		"Since your last review", `data-since-review-view="Active"`, "1 new match",
-		`data-since-review-note="Gamma.md"`, `href="/library?expr=status%3Adraft"`,
+		`data-since-review-note="Gamma.md"`, `href="/library?expr=status%3Adraft&amp;saved_view=Active"`,
 		`data-since-review-action="acknowledge"`,
 	} {
 		if !strings.Contains(body, want) {
@@ -365,8 +367,8 @@ func TestWatchReviewSummaryAndHref(t *testing.T) {
 	if items := data.SinceReviewItems(); len(items) != 1 || items[0].View != "Changed" {
 		t.Errorf("SinceReviewItems = %#v", items)
 	}
-	href := savedViewLibraryHref(config.SavedView{Query: `""`, Search: "tide", Sort: "-modified", Limit: 5})
-	if href != "/library?limit=5&q=tide&sort=-modified" {
+	href := savedViewLibraryHref(config.SavedView{Name: "Tide", Query: `""`, Search: "tide", Sort: "-modified", Limit: 5})
+	if href != "/library?limit=5&q=tide&saved_view=Tide&sort=-modified" {
 		t.Errorf("search-only href = %q", href)
 	}
 }
@@ -558,5 +560,51 @@ func TestViewWatchesWithoutWatchesSkipsSnapshot(t *testing.T) {
 	}
 	if body := readResponseBody(t, resp); resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("watched list without a snapshot = %d %s", resp.StatusCode, body)
+	}
+}
+
+// Two views can share one query shape; the Brief's Open view link must name
+// its own view (as the nav strip does), or the Library would offer the first
+// view's watch control on the second view's row.
+func TestBriefOpenViewPreservesSavedViewIdentity(t *testing.T) {
+	cfg := viewsTestConfigTOML + `
+[[views]]
+name = "Focus"
+query = "status:draft"
+sort = "-modified"
+limit = 20
+
+[[views]]
+name = "Focus Twin"
+query = "status:draft"
+sort = "-modified"
+limit = 20
+`
+	ts, srv, root := newPropertyServer(t, cfg, propertyTestNotes())
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Focus"})
+	mustPostWatch(t, ts.URL, watchRequest{Action: "watch", Name: "Focus Twin"})
+	addWatchTestNote(t, srv, root, "Gamma.md", watchTestGamma)
+
+	hrefs := map[string]string{}
+	for _, review := range briefPage(t, srv).SinceReviewItems() {
+		hrefs[review.View] = review.Href
+	}
+	shape := url.Values{"expr": {"status:draft"}, "sort": {"-modified"}, "limit": {"20"}}
+	body := html.UnescapeString(getBrief(t, ts.URL))
+	for _, name := range []string{"Focus", "Focus Twin"} {
+		parsed, err := url.Parse(hrefs[name])
+		if err != nil || parsed.Path != libraryRoutePath {
+			t.Fatalf("%s href = %q (%v)", name, hrefs[name], err)
+		}
+		want := url.Values{"saved_view": {name}}
+		for key, value := range shape {
+			want[key] = value
+		}
+		if got := parsed.Query(); got.Encode() != want.Encode() {
+			t.Errorf("%s href params = %v, want %v", name, got, want)
+		}
+		if !strings.Contains(body, `href="`+hrefs[name]+`" data-since-review-open`) {
+			t.Errorf("rendered brief lacks %s's Open view href %q", name, hrefs[name])
+		}
 	}
 }
