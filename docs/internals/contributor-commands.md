@@ -14,7 +14,7 @@ for every recipe below.
   this checkout path (see `bn serve` below).
 - `just install` — `go install`, with the same stamp, for all three binaries
   (`$GOPATH/bin`): `bn`, plus the two private companions `bn-vault-guard` and
-  `bn-vault-sync`. The companions are installed with `bn` and never separately,
+  `bn-vault-sync`; then `just install-vscode` when `code` is on PATH. The companions are installed with `bn` and never separately,
   because each drives the same internal packages the CLI does — one a version
   behind its CLI is two processes disagreeing about what a snapshot or a package
   means.

@@ -17,7 +17,7 @@ than duplicating it in this entry point.
 
 | Task | Command |
 | --- | --- |
-| Install all three binaries together | `just install` |
+| Install all three binaries together (and the VS Code extension when `code` is on PATH) | `just install` |
 | Build | `just build` |
 | Frontend dependencies | `npm ci` |
 | Rebuild committed web assets | `just web-build` |

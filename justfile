@@ -72,7 +72,8 @@ build:
     go build -ldflags '{{source_checkout_ldflags}}' -o {{ binary_name }} {{ pkg }}
     @echo "Built {{ binary_name }}"
 
-# Install the binary into $GOPATH/bin via `go install`
+# Install the binaries into $GOPATH/bin via `go install`, then the VS Code
+# extension when `code` is on PATH
 install:
     @echo "Installing {{ binary_name }}..."
     go install -ldflags '{{source_checkout_ldflags}}' {{ pkg }}
@@ -89,6 +90,8 @@ install:
     @echo '  launchctl kickstart -k "gui/$(id -u)/com.sglavoie.brainnotes-vault-guard"'
     @echo '  launchctl kickstart -k "gui/$(id -u)/com.sglavoie.brainnotes.vault-sync"'
     @echo "Then check: bn-vault-sync -check (build_mismatch) and bn doctor (stderr warnings)."
+    @echo ""
+    @if command -v code >/dev/null; then just install-vscode; else echo "Skipped the VS Code extension: no \`code\` on PATH."; fi
 
 # Package the VS Code extension and install it into `code`, replacing the old one
 # Absolute links, like the ASL checkout's installer. Re-running is safe; a
