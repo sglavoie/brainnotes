@@ -120,12 +120,16 @@ func NewMatcher(titles []Title) *Matcher {
 // Find returns the mentions in body, in order, without overlaps. Matching
 // ignores case and Unicode form and respects word boundaries. Text inside
 // code (fenced, indented, inline), wikilinks and embeds, Markdown links,
-// bare URLs and HTML comments is not prose and is skipped.
+// bare URLs, HTML comments and ATX headings is not prose and is skipped.
 func (m *Matcher) Find(body string) []Mention {
 	if m == nil || len(m.byFirst) == 0 {
 		return nil
 	}
 	masked := maskedRanges(body)
+	// Headings name a section, not another note; completion still offers links there.
+	for _, h := range atxHeading.FindAllStringIndex(body, -1) {
+		masked = append(masked, [2]int{h[0], h[1]})
+	}
 	words := wordSpans(body)
 	var out []Mention
 	for i := 0; i < len(words); i++ {
@@ -220,6 +224,7 @@ var (
 	markdownLink = regexp.MustCompile(`!?\[[^\]\n]*\]\([^)\n]*\)`)
 	bareURL      = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s<>()\[\]]+`)
 	htmlComment  = regexp.MustCompile(`(?s)<!--.*?-->`)
+	atxHeading   = regexp.MustCompile(`(?m)^ {0,3}#{1,6}(?:[ \t].*)?$`)
 )
 
 // maskedRanges is everything in body that is not prose.

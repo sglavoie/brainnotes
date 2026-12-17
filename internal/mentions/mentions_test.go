@@ -25,11 +25,12 @@ func TestFindMatchesWholeWordsIgnoringCase(t *testing.T) {
 
 func TestFindSkipsWhatIsNotProse(t *testing.T) {
 	m := NewMatcher([]Title{{Key: "a", Title: "Deep Work"}})
-	body := "[[Deep Work]] and ![[Deep Work]] and `Deep Work` and [Deep Work](https://x.test/Deep Work)\n" +
+	body := "# Deep Work\n  ## On Deep Work today\n#Deep Work is a tag, not a heading\n" +
+		"[[Deep Work]] and ![[Deep Work]] and `Deep Work` and [Deep Work](https://x.test/Deep Work)\n" +
 		"https://example.test/deep-work <!-- Deep Work -->\n\n```\nDeep Work\n```\n\n    Deep Work indented\n\nFinally Deep Work.\n"
 	got := m.Find(body)
-	if len(got) != 1 || body[got[0].Start:got[0].End] != "Deep Work" || got[0].Start < len(body)-12 {
-		t.Fatalf("want only the final prose mention, got %+v", got)
+	if len(got) != 2 || got[0].Start != 37 || got[1].Start < len(body)-12 {
+		t.Fatalf("want the tag line and final prose mentions, got %+v", got)
 	}
 }
 
