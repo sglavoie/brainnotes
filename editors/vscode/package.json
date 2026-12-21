@@ -471,6 +471,10 @@
         "enablement": "brainnotes.vaultWritable"
       },
       {
+        "command": "brainnotes.showContextCaptures",
+        "title": "Show Captures for Context"
+      },
+      {
         "command": "brainnotes.startContext",
         "title": "Brain Notes: Start Context from This Note…",
         "enablement": "brainnotes.vaultWritable"
@@ -835,6 +839,11 @@
           "group": "inline@3"
         },
         {
+          "command": "brainnotes.showContextCaptures",
+          "when": "view == brainnotes.contexts && viewItem == context",
+          "group": "context"
+        },
+        {
           "command": "brainnotes.startContext",
           "when": "view =~ /^brainnotes\\./ && viewItem =~ /Note$/ && viewItem != contextNote",
           "group": "context"
@@ -1113,6 +1122,10 @@
         },
         {
           "command": "brainnotes.switchContextNow",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.showContextCaptures",
           "when": "false"
         },
         {

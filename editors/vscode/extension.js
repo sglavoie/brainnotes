@@ -12,7 +12,7 @@
 
 const { scopedPropertyCommands } = require("./scopedProperties");
 const { registerProperties, registerPreviewDialog } = require("./properties");
-const { registerContexts } = require("./contexts");
+const { registerContexts, contextCaptures } = require("./contexts");
 const fs = require("fs");
 const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
@@ -27,6 +27,7 @@ let graphPanel;
 let previewDialog;
 let lastNoteColumn = vscode.ViewColumn.One;
 let contexts;
+let captureFilter; // the context (its note) whose captures Triage shows, or undefined for all
 
 // noteEventsFeature tells the server this client follows bn/noteRenamed,
 // bn/noteCreated and bn/noteRemoved itself, so it does not also send
@@ -327,12 +328,17 @@ function selectionRange(editor) {
   return { start: { line: s.start.line, character: s.start.character }, end: { line: s.end.line, character: s.end.character } };
 }
 
+// captureSelection captures the selection, or typed text, to the inbox. While a
+// context is active the entry starts with a link to it, which tags it.
 async function captureSelection() {
   const editor = vscode.window.activeTextEditor;
   const selected = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
-  const text = selected || (await vscode.window.showInputBox({ prompt: "Capture to the inbox" }));
+  const hub = await contexts?.activeHub();
+  const prompt = `Capture to the inbox${hub ? `, tagged ${hub.title}` : ""}`;
+  const text = selected || (await vscode.window.showInputBox({ prompt }));
   if (text) {
-    await runCommand("bn.capture", { text });
+    // Blank text goes untagged, so the server still refuses it.
+    await runCommand("bn.capture", { text: hub && text.trim() ? `[[${hub.title}]] ${text}` : text });
   }
 }
 
@@ -1344,8 +1350,20 @@ async function tickTask(item) {
   }
 }
 
-// loadInbox lists the capture inbox's entries; New Note… and Append to Note…
-// act on them.
+// filterCaptures makes Triage's inbox show one context's captures, or all of
+// them when hub is undefined.
+function filterCaptures(hub) {
+  captureFilter = hub;
+  refreshViews();
+}
+
+async function showContextCaptures(hub) {
+  filterCaptures(hub);
+  await showTab("vault", "Triage");
+}
+
+// loadInbox lists the capture inbox's entries, or those of the context being
+// filtered on; New Note… and Append to Note… act on them.
 async function loadInbox() {
   const inbox = await client.sendRequest("bn/inbox", {});
   if (!inbox.configured) {
@@ -1357,7 +1375,15 @@ async function loadInbox() {
   if (inbox.entries.length === 0) {
     return [messageItem(`No captures under ${inbox.heading}.`)];
   }
-  return inbox.entries.map((entry) => {
+  const header = [];
+  if (captureFilter) {
+    const all = messageItem(`Captures for ${captureFilter.title} — select to show all`);
+    all.iconPath = new vscode.ThemeIcon("filter");
+    all.command = { command: "brainnotes.showAllCaptures", title: "Show All Captures" };
+    header.push(all);
+  }
+  const entries = captureFilter ? contextCaptures(inbox.entries, captureFilter.title) : inbox.entries;
+  return [...header, ...entries.map((entry) => {
     const item = new vscode.TreeItem(entry.text.split("\n")[0], vscode.TreeItemCollapsibleState.None);
     item.description = entry.capturedAt ? new Date(entry.capturedAt).toLocaleString() : "";
     item.tooltip = entry.text;
@@ -1366,7 +1392,7 @@ async function loadInbox() {
     item.entry = entry;
     item.inboxUri = inbox.uri;
     return item;
-  });
+  })];
 }
 
 function previewText(v) {
@@ -1814,8 +1840,12 @@ function registerViews(context) {
   ]);
   contexts = registerContexts(context, {
     NoteView, noteItem, messageItem, groupItem, request: (method, params) => client.sendRequest(method, params),
-    runCommand, loadPinned, activeNoteUri,
+    runCommand, loadPinned, activeNoteUri, showCaptures: showContextCaptures,
+    onFinish: (hub) => {
+      if (captureFilter?.uri === hub.uri) filterCaptures(undefined);
+    },
   });
+  context.subscriptions.push(vscode.commands.registerCommand("brainnotes.showAllCaptures", () => filterCaptures(undefined)));
   views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox, tasks, contexts.view);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
@@ -1938,4 +1968,4 @@ async function deactivate() {
 }
 
 // __test lets inbox.test.cjs drive production commands against a real server.
-module.exports = { activate, deactivate, __test: { inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };
+module.exports = { activate, deactivate, __test: { registerViews, captureSelection, inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };

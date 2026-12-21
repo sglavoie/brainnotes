@@ -322,7 +322,7 @@ test("a context shows its past steps, and its age once the step is stale", { tim
   assert.ok(old.tooltip.includes(daysAgo(16)));
   for (const title of ["Edge", "Fresh"]) {
     assert.equal((await item(title)).description, "0 tabs");
-    assert.equal((await item(title)).tooltip, undefined);
+    assert.equal((await item(title)).tooltip, `${title}\n0 captures in the inbox.`);
   }
 
   // Changing the setting re-renders; another setting does not. 0 marks nothing.
@@ -346,4 +346,97 @@ test("a context shows its past steps, and its age once the step is stale", { tim
   assert.equal(group.collapsibleState, TreeItemCollapsibleState.Collapsed);
   assert.deepEqual(group.children.map((i) => i.text), [`${daysAgo(0)}: draft`, `${daysAgo(0)}: plan`]);
   assert.ok(group.children.every((i) => i.command === undefined && i.contextValue === undefined));
+});
+
+test("captures are tagged with the active context, and Triage can show only those", { timeout: 90_000 }, async (t) => {
+  const { vault, client } = await startServer(t, {
+    "brainnotes.toml": "[capture]\ninbox_note = \"Inbox.md\"\nheading = \"## Captures\"\n",
+    "Inbox.md": "## Captures\n\n- [[Work|the job]] aliased\n- [[Workshop]] another note\n- see [[Work]] later\n",
+    "Contexts/Work.md": "---\ncontext_notes: []\ncontext_next: plan\n---\n",
+    "Contexts/Garden.md": "---\ncontext_notes: []\ncontext_next: dig\n---\n",
+  });
+  const prompts = [];
+  const answers = [];
+  const trees = {};
+  const errors = [];
+  const window = {
+    activeTextEditor: undefined,
+    tabGroups: { all: [], onDidChangeTabs() {} },
+    async showInputBox(options) { prompts.push(options.prompt); return answers.shift(); },
+    async showWarningMessage() { return "Finish"; },
+    onDidChangeActiveTextEditor() {},
+    onDidChangeWindowState() {},
+    createStatusBarItem() { return { show() {}, hide() {} }; },
+    createTreeView(id, options) { trees[id] = options.treeDataProvider; return {}; },
+    showErrorMessage(message) { errors.push(message); },
+  };
+  class EventEmitter {
+    constructor() { this.listeners = []; this.event = (fn) => { this.listeners.push(fn); }; }
+    fire(value) { for (const fn of this.listeners) fn(value); }
+  }
+  class TreeItem { constructor(label, state) { this.label = label; this.collapsibleState = state; } }
+  const registered = {};
+  const executed = [];
+  const commands = {
+    registerCommand: (name, fn) => { registered[name] = fn; },
+    async executeCommand(name, ...args) { executed.push(name); return registered[name]?.(...args); },
+  };
+  const workspace = { textDocuments: [], registerTextDocumentContentProvider() {}, onDidSaveTextDocument() {}, onDidCloseTextDocument() {} };
+  const ext = loadExtension(window, workspace, { Uri, TabInputText, EventEmitter, TreeItem, commands });
+  ext.setClient({ ...client, isRunning: () => true });
+  const { contexts } = await client.sendRequest("bn/contexts", {});
+  const hub = (title) => contexts.find((c) => c.hub.title === title).hub;
+  const store = new Map([["brainnotes.vault.tab", "Library"]]);
+  await ext.registerViews({ subscriptions: [], workspaceState: { get: (k, d) => store.get(k) ?? d, update: async (k, v) => store.set(k, v) } });
+
+  const captured = () => fs.readFileSync(path.join(vault, "Inbox.md"), "utf8");
+  const capture = async (text) => { answers.push(text); await ext.captureSelection(); };
+  const inbox = async () => (await trees["brainnotes.vault"].getChildren()).find((g) => g.label === "Inbox");
+  const rows = async () => (await inbox()).groupChildren.map((i) => i.label);
+  const contextItem = async (title) => (await trees["brainnotes.contexts"].getChildren()).find((i) => i.label === title);
+
+  // No active context: the text goes in as typed.
+  await capture("loose idea");
+  assert.equal(prompts.at(-1), "Capture to the inbox");
+  assert.match(captured(), /^- (\S+ \S+ )?loose idea$/m);
+
+  // With one, typed text and a selection are tagged; a blank selection writes nothing.
+  store.set("brainnotes.activeContext", hub("Work").uri);
+  await capture("call Ana");
+  assert.equal(prompts.at(-1), "Capture to the inbox, tagged Work");
+  assert.match(captured(), /^- (\S+ \S+ )?\[\[Work\]\] call Ana$/m);
+  let selected = "two\nlines";
+  window.activeTextEditor = { selection: { isEmpty: false }, document: { getText: () => selected } };
+  await ext.captureSelection();
+  assert.match(captured(), /\[\[Work\]\] two lines$/m);
+  const before = captured();
+  selected = " \n";
+  await ext.captureSelection();
+  assert.equal(captured(), before);
+  assert.deepEqual(errors.splice(0), ["Brain Notes: nothing to capture"]);
+
+  assert.equal((await contextItem("Work")).tooltip, "Work\n3 captures in the inbox.");
+  assert.equal((await contextItem("Garden")).tooltip, "Garden\n0 captures in the inbox.");
+
+  // The context menu selects Triage, reveals it and lists only that context's captures.
+  await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
+  assert.equal(store.get("brainnotes.vault.tab"), "Triage");
+  assert.equal(executed.at(-1), "brainnotes.vault.focus");
+  const header = "Captures for Work — select to show all";
+  const shown = await rows();
+  assert.equal(shown[0], header);
+  assert.deepEqual(shown.slice(1).sort(), ["[[Work]] call Ana", "[[Work]] two lines", "[[Work|the job]] aliased"]);
+  assert.equal((await inbox()).description, "3", "the first row is not counted");
+
+  // Selecting the first row shows everything again.
+  await commands.executeCommand((await inbox()).groupChildren[0].command.command);
+  assert.equal((await rows()).length, 6);
+
+  // Finishing another context keeps the filter; finishing its own clears it.
+  await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
+  await registered["brainnotes.finishContext"](await contextItem("Garden"));
+  assert.equal((await rows())[0], header);
+  await registered["brainnotes.finishContext"](await contextItem("Work"));
+  assert.equal((await rows()).length, 6);
+  assert.deepEqual(errors, []);
 });

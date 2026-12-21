@@ -66,7 +66,11 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   newest first; it is history only. When the next step has not changed for more than
   `brainnotes.contexts.staleDays` days (14 by default, 0 turns this off), the context's age appears
   after its tab count, as in `2 tabs · 16d`, and its tooltip gives the date. Setting the step again
-  clears the marker, even with the same text. **Finish
+  clears the marker, even with the same text. While a context is active, **Capture to Inbox** tags
+  what you capture with it: the inbox entry starts with a link to the context, as in
+  `[[Tax return 2026]] call the bank`, and the input box names it. The context's tooltip counts its
+  captures, and right-clicking it offers **Show Captures for Context**, which opens Vault → Triage
+  with the inbox showing only those. **Finish
   Context…** (inline check mark) archives the context note; the notes it listed stay where they are.
   The status bar and the top of Today show the active context and its next step; select either to
   change the step. The notes and next step are the context note's `context_notes` (wikilinks) and
@@ -113,7 +117,9 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   - **Vault** holds Triage, Library, Query, and Properties. Triage groups Inbox, Unfiled (File under
     hub…) and Fixes (Daily Fixes actions, collapsed), each with a count. Inbox lists the capture
     inbox's entries (first line, capture time, full text on hover); select one to open the inbox at
-    its line. Right-click an entry for **New Note…** (a title prefilled from the capture, then a
+    its line. While it shows one context's captures (entries starting with `[[<context>]]` or
+    `[[<context>|`), its first row says so: select that row to show all. Finishing the context or
+    reloading the window also clears the filter. Right-click an entry for **New Note…** (a title prefilled from the capture, then a
     vault-relative folder, empty for the root) or **Append to Note…** (a note, then "End of note"
     or one of its headings). Both preview the inbox and destination changes, confirm, and write
     both files as one undoable change. After New Note… the note opens and, when Home is active,

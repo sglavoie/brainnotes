@@ -68,10 +68,17 @@ function staleAge(c) {
   return limit > 0 && age > limit ? age : 0;
 }
 
-function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri }) {
+// contextCaptures are the inbox entries tagged with a context: those starting
+// with a link to it, as Capture to Inbox writes them, aliased or not.
+function contextCaptures(entries, title) {
+  return entries.filter((e) => e.text.startsWith(`[[${title}]]`) || e.text.startsWith(`[[${title}|`));
+}
+
+function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri, showCaptures, onFinish }) {
   const state = context.workspaceState;
   const active = () => state.get(ACTIVE);
   let contexts = [];
+  let captures; // the inbox entries, or undefined when there is no inbox to read
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
   status.command = "brainnotes.switchContext";
   context.subscriptions.push(status);
@@ -113,7 +120,13 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     const age = staleAge(c);
     const description = `${isActive ? "active · " : ""}${count}${age ? ` · ${age}d` : ""}`;
     const item = groupItem(c.hub.title, description, children, "context");
-    if (age) item.tooltip = `${c.hub.title}\nThe next step has not changed since ${c.stepSince}.`;
+    const lines = [];
+    if (age) lines.push(`The next step has not changed since ${c.stepSince}.`);
+    if (captures) {
+      const tagged = contextCaptures(captures, c.hub.title).length;
+      lines.push(`${tagged} capture${tagged === 1 ? "" : "s"} in the inbox.`);
+    }
+    if (lines.length > 0) item.tooltip = [c.hub.title, ...lines].join("\n");
     item.collapsibleState = isActive ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
     item.iconPath = new vscode.ThemeIcon(isActive ? "target" : "folder");
     item.hub = c.hub;
@@ -169,6 +182,8 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     const group = groupItem("Always", String(always.length), always, "alwaysGroup");
     group.iconPath = new vscode.ThemeIcon("pinned");
     await fetch();
+    const inbox = await request("bn/inbox", {}).catch(() => undefined);
+    captures = inbox?.configured ? inbox.entries : undefined;
     // In the server's order: the one you dragged, then by title.
     const items = [group, ...contexts.map(contextItem)];
     if (contexts.length === 0) {
@@ -322,6 +337,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     const { [hub.uri]: _, ...layouts } = state.get(LAYOUTS, {});
     await state.update(LAYOUTS, layouts);
     if (active() === hub.uri) await state.update(ACTIVE, undefined);
+    onFinish?.(hub);
     view.refresh();
   }
 
@@ -338,6 +354,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     "brainnotes.removeFromContext": (item) => runCommand("bn.contextRemove", { hub: item.hub.uri, uri: item.note.uri }),
     "brainnotes.setContextNext": setContextNext,
     "brainnotes.closeContextTab": closeTab,
+    "brainnotes.showContextCaptures": (item) => showCaptures(item.hub),
   };
   for (const [name, fn] of Object.entries(commands)) {
     context.subscriptions.push(vscode.commands.registerCommand(name, async (...args) => {
@@ -347,6 +364,13 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
         vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
       }
     }));
+  }
+
+  // activeHub is the active context's note. When the server cannot answer,
+  // the last list read still names it.
+  async function activeHub() {
+    await fetch().catch(() => {});
+    return current()?.hub;
   }
 
   // todayItem is the active context and its next step, for the top of Today.
@@ -446,7 +470,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   context.subscriptions.push(vscode.window.createTreeView("brainnotes.contexts", {
     treeDataProvider: view, dragAndDropController: dropController, canSelectMany: true,
   }));
-  return { view, todayItem, switchContext };
+  return { view, todayItem, switchContext, activeHub };
 }
 
-module.exports = { registerContexts, layoutOf, restoreLayout };
+module.exports = { registerContexts, contextCaptures, layoutOf, restoreLayout };

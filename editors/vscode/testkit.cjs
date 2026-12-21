@@ -40,7 +40,10 @@ function loadExtension(window, workspace, extra = {}, file = "./extension.js") {
     return load.call(this, request, ...rest);
   };
   try {
-    delete require.cache[require.resolve(file)];
+    // The extension's own modules reload too, or they would keep an earlier test's stub.
+    for (const id of Object.keys(require.cache)) {
+      if (path.dirname(id) === __dirname && id.endsWith(".js")) delete require.cache[id];
+    }
     const loaded = require(file);
     return loaded.__test || loaded;
   } finally {
