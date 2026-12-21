@@ -49,6 +49,38 @@ func lspMoreMutations() []mutation {
 			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
 		},
 		{
+			name: "lsp/context-create",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextCreate", map[string]any{"name": "Taxes", "next": "find the forms"})
+			},
+			touches: []string{"Contexts/Taxes.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/context-add",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextAdd", map[string]any{"hub": lspURI(h, "Alpha.md"), "uri": lspURI(h, "Notes/Gamma.md")})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/context-remove",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"Alpha.md": "---\nstatus: draft\ncontext_notes:\n  - \"[[Gamma]]\"\n---\n\nAlpha body.\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextRemove", map[string]any{"hub": lspURI(h, "Alpha.md"), "uri": lspURI(h, "Notes/Gamma.md")})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/context-next",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextNext", map[string]any{"hub": lspURI(h, "Alpha.md"), "text": "outline the plan"})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+		{
 			name: "lsp/remove",
 			apply: func(t *testing.T, h *harness, _ any) error {
 				return runLSP(t, h, "Notes/Gamma.md", "workspace/executeCommand", map[string]any{

@@ -165,7 +165,7 @@ note = "Home.md"
 hub_properties = ["categories", "area"]
 # Folders whose notes never appear in the triage queue, matched by path
 # component and case-insensitively.
-triage_exclude = ["Archive", "Trash", "Templates", "Threads"]
+triage_exclude = ["Archive", "Trash", "Templates", "Threads", "Contexts"]
 
 [attachments]
 # Vault-relative directory files uploaded from the web editor are filed in.

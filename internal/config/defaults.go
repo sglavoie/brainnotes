@@ -15,7 +15,7 @@ var DefaultHomeHubProperties = []string{"categories", "area"}
 
 // DefaultHomeTriageExclude are the folders the triage queue never lists when
 // [home].triage_exclude is unset.
-var DefaultHomeTriageExclude = []string{"Archive", "Trash", "Templates", "Threads"}
+var DefaultHomeTriageExclude = []string{"Archive", "Trash", "Templates", "Threads", "Contexts"}
 
 // DefaultCaptureHeading is the heading captures are appended under when
 // [capture].heading is unset.
@@ -135,7 +135,7 @@ type = "float"
 # Frontmatter properties whose wikilink values name hub notes.
 # hub_properties = ["categories", "area"]
 # Folder prefixes that never appear in the triage queue.
-# triage_exclude = ["Archive", "Trash", "Templates", "Threads"]
+# triage_exclude = ["Archive", "Trash", "Templates", "Threads", "Contexts"]
 
 [agent]
 # Local agent command as an argv array. The executable is launched directly;

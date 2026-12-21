@@ -1,7 +1,7 @@
 {
   "name": "brainnotes",
   "displayName": "Brain Notes",
-  "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, pasted attachments, Home, triage (unfiled and Daily Fixes), library (pinned and saved views), related notes, unlinked mentions, filing, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
+  "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, contexts (working sets with a next step and saved editor tabs), pasted attachments, Home, triage (unfiled and Daily Fixes), library (pinned and saved views), related notes, unlinked mentions, filing, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
   "version": "0.11.0",
   "publisher": "sglavoie",
   "license": "MIT",
@@ -61,7 +61,8 @@
       },
       {
         "command": "brainnotes.pinNote",
-        "title": "Brain Notes: Pin Note"
+        "title": "Brain Notes: Pin Note",
+        "icon": "$(add)"
       },
       {
         "command": "brainnotes.fileNote",
@@ -417,6 +418,46 @@
         "title": "Replace Property Value…",
         "category": "Brain Notes",
         "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.switchContext",
+        "title": "Brain Notes: Switch Context…",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "brainnotes.addToContext",
+        "title": "Brain Notes: Add Note to Context…",
+        "icon": "$(add)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.removeFromContext",
+        "title": "Remove from Context",
+        "icon": "$(close)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.setContextNext",
+        "title": "Brain Notes: Set Next Step…",
+        "icon": "$(edit)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.newContext",
+        "title": "Brain Notes: New Context…",
+        "icon": "$(new-folder)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.finishContext",
+        "title": "Brain Notes: Finish Context…",
+        "icon": "$(check)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.startContext",
+        "title": "Brain Notes: Start Context from This Note…",
+        "enablement": "brainnotes.vaultWritable"
       }
     ],
     "viewsContainers": {
@@ -430,6 +471,10 @@
     },
     "views": {
       "brainnotes": [
+        {
+          "id": "brainnotes.contexts",
+          "name": "Contexts"
+        },
         {
           "id": "brainnotes.today",
           "name": "Today"
@@ -446,6 +491,21 @@
     },
     "menus": {
       "view/title": [
+        {
+          "command": "brainnotes.switchContext",
+          "when": "view == brainnotes.contexts",
+          "group": "navigation@1"
+        },
+        {
+          "command": "brainnotes.newContext",
+          "when": "view == brainnotes.contexts",
+          "group": "navigation@2"
+        },
+        {
+          "command": "brainnotes.addToContext",
+          "when": "view == brainnotes.contexts",
+          "group": "navigation@3"
+        },
         {
           "command": "brainnotes.refreshViews",
           "when": "view =~ /^brainnotes\\./",
@@ -727,6 +787,46 @@
           "command": "brainnotes.replaceResultsValue",
           "when": "view == brainnotes.vault && brainnotes.vault.tab == Query && viewItem =~ /^(queryExpression|queryResults|queryResult)$/",
           "group": "query"
+        },
+        {
+          "command": "brainnotes.switchContext",
+          "when": "view == brainnotes.contexts && viewItem == context",
+          "group": "inline@1"
+        },
+        {
+          "command": "brainnotes.setContextNext",
+          "when": "view == brainnotes.contexts && viewItem =~ /^context(Next)?$/",
+          "group": "inline@2"
+        },
+        {
+          "command": "brainnotes.removeFromContext",
+          "when": "view == brainnotes.contexts && viewItem == contextNote",
+          "group": "inline@1"
+        },
+        {
+          "command": "brainnotes.addToContext",
+          "when": "view =~ /^brainnotes\\./ && viewItem =~ /Note$/ && viewItem != contextNote",
+          "group": "context"
+        },
+        {
+          "command": "brainnotes.finishContext",
+          "when": "view == brainnotes.contexts && viewItem == context",
+          "group": "inline@3"
+        },
+        {
+          "command": "brainnotes.startContext",
+          "when": "view =~ /^brainnotes\\./ && viewItem =~ /Note$/ && viewItem != contextNote",
+          "group": "context"
+        },
+        {
+          "command": "brainnotes.unpinNote",
+          "when": "view =~ /^brainnotes\\./ && viewItem == pinnedNote",
+          "group": "context"
+        },
+        {
+          "command": "brainnotes.pinNote",
+          "when": "view == brainnotes.contexts && viewItem == alwaysGroup",
+          "group": "inline@1"
         }
       ],
       "commandPalette": [
@@ -981,6 +1081,18 @@
         {
           "command": "brainnotes.linkSelection",
           "when": "editorHasSelection && editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.removeFromContext",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.addToContext",
+          "when": "editorLangId == markdown"
+        },
+        {
+          "command": "brainnotes.startContext",
+          "when": "editorLangId == markdown"
         }
       ],
       "editor/context": [
@@ -1003,6 +1115,11 @@
           "command": "brainnotes.linkSelection",
           "when": "editorHasSelection && editorLangId == markdown",
           "group": "1_modification"
+        },
+        {
+          "command": "brainnotes.startContext",
+          "when": "editorLangId == markdown",
+          "group": "brainnotes"
         }
       ],
       "editor/title": [
@@ -1027,6 +1144,16 @@
           "command": "brainnotes.replaceSelectedValue",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
           "group": "brainnotes@5"
+        },
+        {
+          "command": "brainnotes.addToContext",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
+          "group": "brainnotes@6"
+        },
+        {
+          "command": "brainnotes.startContext",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.md$/i && !explorerResourceIsFolder",
+          "group": "brainnotes@7"
         }
       ]
     },

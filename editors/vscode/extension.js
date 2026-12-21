@@ -5,13 +5,14 @@
 // Note tabs, the file-under-hub picker, the undo, relink and synthesis
 // confirmations, the attachment file picker), draws the Related, Unlinked
 // Mentions, Unfiled, Brief, Saved Views, Home, Pinned, Backlinks and Daily Fixes
-// views from the server's bn/*
+// views from the server's bn/* (Contexts lives in contexts.js)
 // requests, and shows the vault's write status in the status bar. Writes always go back to the server
 // through workspace/executeCommand, so bn journals them.
 "use strict";
 
 const { scopedPropertyCommands } = require("./scopedProperties");
 const { registerProperties, registerPreviewDialog } = require("./properties");
+const { registerContexts } = require("./contexts");
 const fs = require("fs");
 const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
@@ -25,6 +26,7 @@ let extensionUri;
 let graphPanel;
 let previewDialog;
 let lastNoteColumn = vscode.ViewColumn.One;
+let contexts;
 
 // noteEventsFeature tells the server this client follows bn/noteRenamed,
 // bn/noteCreated and bn/noteRemoved itself, so it does not also send
@@ -270,8 +272,10 @@ async function extractNote() {
   });
 }
 
-async function pinNote() {
-  const uri = activeNoteUri();
+// pinNote pins the active note or, from the Always group, a note picked from
+// the vault (the active one first, pinned ones left out).
+async function pinNote(group) {
+  const uri = group?.contextValue === "alwaysGroup" ? await pickNoteToPin(group) : activeNoteUri();
   if (uri) {
     await runCommand("bn.pinNote", { uri });
   }
@@ -449,8 +453,20 @@ async function today() {
   await runCommand("bn.today", {});
 }
 
-async function unpinNote() {
-  const uri = activeNoteUri();
+async function pickNoteToPin(group) {
+  const pinned = new Set(group.children.map((c) => c.note && vscode.Uri.parse(c.note.uri).toString()));
+  const active = activeNoteUri();
+  const { matches } = await client.sendRequest("bn/query", { expr: "", all: true });
+  const notes = matches.filter((n) => !pinned.has(vscode.Uri.parse(n.uri).toString()))
+    .sort((a, b) => (vscode.Uri.parse(b.uri).toString() === active) - (vscode.Uri.parse(a.uri).toString() === active));
+  const pick = await vscode.window.showQuickPick(notes.map((n) => ({ label: n.title, description: n.relPath, uri: n.uri })),
+    { placeHolder: "Pin which note to Always?", matchOnDescription: true });
+  return pick?.uri;
+}
+
+// unpinNote unpins the right-clicked pinned note, or else the active one.
+async function unpinNote(item) {
+  const uri = item?.note?.uri || activeNoteUri();
   if (uri) {
     await runCommand("bn.unpinNote", { uri });
   }
@@ -1111,7 +1127,9 @@ function dailyNoteItem(today) {
 
 async function loadToday() {
   const { today, touched, openLoops, inbox } = await client.sendRequest("bn/todayPanel", {});
+  const focus = await contexts?.todayItem();
   const items = [
+    ...(focus ? [focus] : []),
     dailyNoteItem(today),
     groupItem("Touched today", String(touched.length),
       touched.map((n) => noteItem(n, n.journaled ? "Journaled" : n.relPath))),
@@ -1784,7 +1802,11 @@ function registerViews(context) {
     { label: "Pinned", provider: pinned },
     { label: "Saved views", provider: savedViews },
   ]);
-  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox, tasks);
+  contexts = registerContexts(context, {
+    NoteView, noteItem, messageItem, groupItem, request: (method, params) => client.sendRequest(method, params),
+    runCommand, loadPinned, activeNoteUri,
+  });
+  views.push(related, unfiled, brief, mentions, savedViews, home, pinned, backlinks, fixes, today, query, properties, inbox, tasks, contexts.view);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
       if (editor?.document.languageId === "markdown" && editor.viewColumn) {
@@ -1895,7 +1917,7 @@ async function activate(context) {
   offerMarkdownSuggestions(context).catch((err) => vscode.window.showErrorMessage(`Brain Notes: ${err.message}`));
   // The API other extensions (and the in-editor tests) can read: the running
   // client and the views, in the order Related, Unfiled, Brief, Unlinked
-  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties, Inbox, Tasks.
+  // Mentions, Saved Views, Home, Pinned, Backlinks, Daily Fixes, Today, Query, Properties, Inbox, Tasks, Contexts.
   return { client: () => client, views, extendMarkdownIt };
 }
 
@@ -1906,4 +1928,4 @@ async function deactivate() {
 }
 
 // __test lets inbox.test.cjs drive production commands against a real server.
-module.exports = { activate, deactivate, __test: { inboxAppend, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };
+module.exports = { activate, deactivate, __test: { inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };

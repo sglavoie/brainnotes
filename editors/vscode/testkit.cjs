@@ -26,7 +26,9 @@ function inert() {
   });
 }
 
-function loadExtension(window, workspace, extra = {}) {
+// loadExtension loads extension.js (its __test exports) or, given file,
+// another module of the extension, against the stub.
+function loadExtension(window, workspace, extra = {}, file = "./extension.js") {
   const vscode = new Proxy({ window, workspace, Uri: { parse: uri }, ...extra }, { get: (t, k) => (k in t ? t[k] : inert()) });
   const load = Module._load;
   Module._load = function (request, ...rest) {
@@ -35,8 +37,9 @@ function loadExtension(window, workspace, extra = {}) {
     return load.call(this, request, ...rest);
   };
   try {
-    delete require.cache[require.resolve("./extension.js")];
-    return require("./extension.js").__test;
+    delete require.cache[require.resolve(file)];
+    const loaded = require(file);
+    return loaded.__test || loaded;
   } finally {
     Module._load = load;
   }

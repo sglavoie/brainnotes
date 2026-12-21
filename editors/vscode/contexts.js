@@ -1,0 +1,290 @@
+// Contexts: one working set per project or mode, so the notes for what you
+// are doing now sit together in a vertical list. Each context is a small note
+// (New Context… creates Contexts/<name>.md); its `context_notes` and
+// `context_next` frontmatter (written by the server) say which notes belong
+// and what to do next. Finish Context archives the note; which context is active, and the editor tabs each one
+// had open, are this workspace's own state. Switching saves the tabs to the
+// context you leave, asks for its next step, closes them and reopens the
+// tabs of the one you enter. Pinned notes ("Always") stay open throughout.
+"use strict";
+
+const path = require("path");
+const vscode = require("vscode");
+
+const ACTIVE = "brainnotes.activeContext";
+const LAYOUTS = "brainnotes.contextLayouts";
+
+function textTabs() {
+  return vscode.window.tabGroups.all.flatMap((g) => g.tabs.filter((t) => t.input instanceof vscode.TabInputText));
+}
+
+// layoutOf records each tab's note and column, and which tab each group and
+// the window had in front. Split sizes are not in the API, so they are not kept.
+function layoutOf(tabs) {
+  return tabs.map((t) => ({
+    uri: t.input.uri.toString(), column: t.group.viewColumn, active: t.isActive, focused: t.isActive && t.group.isActive,
+  }));
+}
+
+async function restoreLayout(layout) {
+  const show = (t, preserveFocus) => Promise.resolve(vscode.window.showTextDocument(vscode.Uri.parse(t.uri),
+    { viewColumn: t.column, preview: false, preserveFocus })).catch(() => undefined); // a note since removed is skipped
+  for (const t of layout) await show(t, true);
+  for (const t of layout.filter((t) => t.active && !t.focused)) await show(t, true);
+  const focused = layout.find((t) => t.focused);
+  if (focused) await show(focused, false);
+}
+
+// saveDirty saves the tabs' unsaved notes, if the person agrees.
+async function saveDirty(tabs) {
+  const dirty = tabs.filter((t) => t.isDirty);
+  if (dirty.length === 0) return true;
+  const save = "Save and Switch";
+  const answer = await vscode.window.showWarningMessage(
+    `Save ${dirty.length} unsaved note${dirty.length === 1 ? "" : "s"} before switching?`, { modal: true }, save);
+  if (answer !== save) return false;
+  for (const t of dirty) {
+    const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === t.input.uri.toString());
+    if (!doc || !(await doc.save())) return false;
+  }
+  return true;
+}
+
+function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri }) {
+  const state = context.workspaceState;
+  const active = () => state.get(ACTIVE);
+  let contexts = [];
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
+  status.command = "brainnotes.switchContext";
+  context.subscriptions.push(status);
+
+  const current = () => contexts.find((c) => c.hub.uri === active());
+
+  function showStatus() {
+    const c = current();
+    if (!c) return status.hide();
+    const next = c.next && c.next.length > 48 ? `${c.next.slice(0, 47)}…` : c.next;
+    status.text = `$(target) ${c.hub.title}${next ? `: ${next}` : ""}`;
+    status.tooltip = `Context: ${c.hub.title}${c.next ? `\nNext: ${c.next}` : ""}\nClick to switch context.`;
+    status.show();
+  }
+
+  async function fetch() {
+    ({ contexts } = await request("bn/contexts", {}));
+    showStatus();
+    return contexts;
+  }
+
+  function contextItem(c) {
+    const isActive = c.hub.uri === active();
+    const next = messageItem(c.next || "Set the next step…");
+    next.iconPath = new vscode.ThemeIcon("arrow-right");
+    next.contextValue = "contextNext";
+    next.command = { command: "brainnotes.setContextNext", title: "Set Next Step…", arguments: [{ hub: c.hub }] };
+    const children = [
+      next,
+      noteItem(c.hub, "context note", "contextHub"),
+      ...c.notes.map((n) => noteItem(n, n.relPath, "contextNote")),
+      ...(c.missing || []).map((m) => messageItem(`${m} (no such note)`)),
+    ];
+    for (const child of children) child.hub = c.hub;
+    const item = groupItem(c.hub.title, isActive ? "active" : String(c.notes.length), children, "context");
+    item.collapsibleState = isActive ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
+    item.iconPath = new vscode.ThemeIcon(isActive ? "target" : "folder");
+    item.hub = c.hub;
+    return item;
+  }
+
+  async function load() {
+    const always = await loadPinned();
+    const group = groupItem("Always", String(always.length), always, "alwaysGroup");
+    group.iconPath = new vscode.ThemeIcon("pinned");
+    await fetch();
+    // The active context first, then by title as the server sorts them.
+    const ordered = [...contexts].sort((a, b) => (b.hub.uri === active()) - (a.hub.uri === active()));
+    const items = [group, ...ordered.map(contextItem)];
+    if (contexts.length === 0) {
+      const start = messageItem("New Context…");
+      start.iconPath = new vscode.ThemeIcon("add");
+      start.command = { command: "brainnotes.newContext", title: "New Context…" };
+      items.push(start);
+    }
+    return items;
+  }
+
+  const view = new NoteView(load);
+  // The status bar follows writes even while the view is hidden.
+  const refresh = view.refresh.bind(view);
+  view.refresh = () => {
+    refresh();
+    fetch().catch(() => {});
+  };
+
+  // pickContext offers the contexts, the active one first, then New
+  // Context…, which creates one.
+  async function pickContext(placeHolder, seed) {
+    await fetch();
+    const picks = contexts.map((c) => ({
+      label: c.hub.title, description: c.hub.uri === active() ? "active" : "", detail: c.next, hub: c.hub,
+    })).sort((a, b) => (b.hub.uri === active()) - (a.hub.uri === active()));
+    picks.push({ label: "$(add) New Context…", create: true });
+    const pick = await vscode.window.showQuickPick(picks, { placeHolder, matchOnDetail: true });
+    return pick?.create ? newContext(seed) : pick?.hub;
+  }
+
+  // newContext asks for a name and a first step, creates the context note
+  // (holding seed's note, when given) and answers it as a pick.
+  async function newContext(seed) {
+    const name = await vscode.window.showInputBox({
+      prompt: "Name the context", placeHolder: "Tax return 2026, Work, bn contexts feature…",
+    });
+    if (!name?.trim()) return undefined;
+    const next = await vscode.window.showInputBox({ prompt: `First step for ${name.trim()}`, placeHolder: "What will you do first?" });
+    if (next === undefined) return undefined;
+    const created = await request("workspace/executeCommand", { command: "bn.contextCreate", arguments: [{ name, next, uri: seed?.uri }] });
+    await fetch();
+    return { uri: created.uri, title: name.trim(), seeded: Boolean(seed) };
+  }
+
+  // askNext asks for a context's next step and writes it when it changed.
+  // undefined means the person pressed Escape.
+  async function askNext(hub, prompt) {
+    const before = contexts.find((c) => c.hub.uri === hub.uri)?.next || "";
+    const text = await vscode.window.showInputBox({ prompt, value: before, placeHolder: "What will you do first when you come back?" });
+    if (text !== undefined && text.trim() !== before) {
+      await runCommand("bn.contextNext", { hub: hub.uri, text });
+    }
+    return text;
+  }
+
+  async function switchContext(item) {
+    const hub = item?.hub || await pickContext("Switch to which context?");
+    if (!hub || hub.uri === active()) return;
+    const leaving = current();
+    if (leaving) {
+      // Compared in VS Code's spelling: the server may encode a path differently.
+      const keep = new Set((await loadPinned()).map((i) => vscode.Uri.parse(i.note.uri).toString()));
+      const tabs = textTabs();
+      if (!(await saveDirty(tabs.filter((t) => !keep.has(t.input.uri.toString()))))) return;
+      await state.update(LAYOUTS, { ...state.get(LAYOUTS, {}), [leaving.hub.uri]: layoutOf(tabs) });
+      await askNext(leaving.hub, `Leaving ${leaving.hub.title}: next step when you come back? (Escape keeps it)`);
+      // Tabs opened while answering are closed too; a note edited meanwhile asks VS Code's own question.
+      const closing = textTabs().filter((t) => !keep.has(t.input.uri.toString()));
+      if (closing.length > 0) await vscode.window.tabGroups.close(closing);
+    }
+    await state.update(ACTIVE, hub.uri);
+    view.refresh();
+    const layout = state.get(LAYOUTS, {})[hub.uri];
+    await restoreLayout(layout?.length ? layout : [{ uri: hub.uri, focused: true }]);
+  }
+
+  // targetNote is the note a command names: an Explorer URI, a view item,
+  // or else the active editor's note.
+  function targetNote(target) {
+    const uri = target instanceof vscode.Uri ? target.toString() : target?.note?.uri || activeNoteUri();
+    return uri && { uri, title: target?.note?.title || path.basename(vscode.Uri.parse(uri).fsPath, ".md") };
+  }
+
+  async function addToContext(target) {
+    const seed = targetNote(target);
+    if (!seed) return;
+    const hub = await pickContext("Add this note to which context?", seed);
+    if (hub && !hub.seeded) await runCommand("bn.contextAdd", { hub: hub.uri, uri: seed.uri });
+  }
+
+  // startContext makes the note itself a context: it gets a first step,
+  // moves into Contexts/ (so no second note shares its title), and becomes
+  // the active context with the note open in front. These are two journaled
+  // writes, so undoing it takes two `bn undo`s.
+  async function startContext(target) {
+    const seed = targetNote(target);
+    if (!seed) return;
+    const same = (a, b) => vscode.Uri.parse(a).toString() === vscode.Uri.parse(b).toString();
+    await fetch();
+    const existing = contexts.find((c) => same(c.hub.uri, seed.uri));
+    if (existing) return switchContext({ hub: existing.hub });
+    const next = await vscode.window.showInputBox({
+      prompt: `First step for ${seed.title} (optional)`, placeHolder: "What will you do first? Enter alone skips it.",
+    });
+    // Only Escape cancels: an empty step still makes the note a context.
+    if (next === undefined || !(await runCommand("bn.contextNext", { hub: seed.uri, text: next }))) return;
+    const inContexts = vscode.workspace.asRelativePath(vscode.Uri.parse(seed.uri), false).startsWith("Contexts/");
+    if (!inContexts && !(await runCommand("bn.moveNote", { uri: seed.uri, folder: "Contexts" }))) return;
+    await fetch();
+    const hub = contexts.find((c) => c.hub.relPath === `Contexts/${path.basename(vscode.Uri.parse(seed.uri).fsPath)}` || same(c.hub.uri, seed.uri))?.hub;
+    if (!hub) return;
+    await state.update(LAYOUTS, { ...state.get(LAYOUTS, {}), [hub.uri]: [{ uri: vscode.Uri.parse(hub.uri).toString(), focused: true }] });
+    await switchContext({ hub });
+  }
+
+  async function setContextNext(item) {
+    const hub = item?.hub || current()?.hub || await pickContext("Set the next step of which context?");
+    if (hub) await askNext(hub, `Next step for ${hub.title}`);
+  }
+
+  // finishContext archives a context's note: its notes stay where they are.
+  async function finishContext(item) {
+    const hub = item?.hub || current()?.hub || await pickContext("Finish which context?");
+    if (!hub) return;
+    // Only a note New Context… made is archived; any other note (a hub used
+    // as a context) keeps its place and loses just the context properties.
+    const own = hub.relPath?.startsWith("Contexts/");
+    const finish = "Finish";
+    const answer = await vscode.window.showWarningMessage(`Finish ${hub.title}?`, {
+      modal: true,
+      detail: own
+        ? "Its note moves to Archive/ and leaves the list. The notes it lists stay where they are."
+        : "Its context_notes and context_next properties are removed; the note itself stays where it is.",
+    }, finish);
+    if (answer !== finish) return;
+    const done = own
+      ? await runCommand("bn.archiveNote", { uri: hub.uri })
+      : await runCommand("bn.unsetProperty", { uri: hub.uri, key: "context_notes" }) &&
+        await runCommand("bn.unsetProperty", { uri: hub.uri, key: "context_next" });
+    if (!done) return;
+    const { [hub.uri]: _, ...layouts } = state.get(LAYOUTS, {});
+    await state.update(LAYOUTS, layouts);
+    if (active() === hub.uri) await state.update(ACTIVE, undefined);
+    view.refresh();
+  }
+
+  const commands = {
+    "brainnotes.switchContext": switchContext,
+    "brainnotes.newContext": async () => {
+      const hub = await newContext();
+      if (hub) await switchContext({ hub });
+    },
+    "brainnotes.finishContext": finishContext,
+    "brainnotes.startContext": startContext,
+    "brainnotes.addToContext": addToContext,
+    "brainnotes.removeFromContext": (item) => runCommand("bn.contextRemove", { hub: item.hub.uri, uri: item.note.uri }),
+    "brainnotes.setContextNext": setContextNext,
+  };
+  for (const [name, fn] of Object.entries(commands)) {
+    context.subscriptions.push(vscode.commands.registerCommand(name, async (...args) => {
+      try {
+        await fn(...args);
+      } catch (err) {
+        vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+      }
+    }));
+  }
+
+  // todayItem is the active context and its next step, for the top of Today.
+  async function todayItem() {
+    await fetch().catch(() => {});
+    const c = current();
+    if (!c) return undefined;
+    const item = messageItem(c.next || "Set the next step…");
+    item.description = c.hub.title;
+    item.iconPath = new vscode.ThemeIcon("target");
+    item.tooltip = "Your active context. Select to set its next step.";
+    item.command = { command: "brainnotes.setContextNext", title: "Set Next Step…", arguments: [{ hub: c.hub }] };
+    return item;
+  }
+
+  context.subscriptions.push(vscode.window.registerTreeDataProvider("brainnotes.contexts", view));
+  return { view, todayItem, switchContext };
+}
+
+module.exports = { registerContexts, layoutOf, restoreLayout };

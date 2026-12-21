@@ -120,6 +120,7 @@ func (s *Server) routes() map[string]handler {
 		"bn/related":                          s.handleRelated,
 		"bn/unfiled":                          s.handleUnfiled,
 		"bn/pinned":                           s.handlePinned,
+		"bn/contexts":                         s.handleContexts,
 		"bn/todayPanel":                       s.handleTodayPanel,
 		"bn/tasks":                            s.handleTasks,
 		"bn/inbox":                            s.handleInbox,

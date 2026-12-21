@@ -73,7 +73,7 @@ bn lint
 
 Set `[home] note` (in Settings, or in `brainnotes.toml`) to name a Home note. A note is **filed** when it is a hub Home reaches through hub links,
 or links to or from such a hub; every other note outside `Archive/`, `Trash/`,
-`Templates/` and `Threads/` (`[home] triage_exclude`) is **unfiled**. Hubs are
+`Templates/`, `Threads/` and `Contexts/` (`[home] triage_exclude`) is **unfiled**. Hubs are
 Home, notes whose `type` is in `[cockpit] hub_type_values`, and notes named in
 `categories` or `area` (`[home] hub_properties`).
 

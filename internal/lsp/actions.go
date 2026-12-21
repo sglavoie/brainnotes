@@ -176,6 +176,9 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandToday:           s.runToday,
 		commandUnpinNote:       s.runUnpinNote,
 		commandUnsetProperty:   s.runUnsetProperty,
+		commandContextAdd:      s.runContextAdd,
+		commandContextRemove:   s.runContextRemove,
+		commandContextNext:     s.runContextNext,
 		commandRemoveNote:      s.runRemoveNote,
 		commandArchiveNote:     s.runArchiveNote,
 		commandRelinkNote:      s.runRelinkNote,
@@ -193,6 +196,7 @@ func (s *Server) resultCommands() map[string]func(context.Context, []json.RawMes
 	return map[string]func(context.Context, []json.RawMessage) (any, error){
 		commandAddAttachment: s.runAddAttachment,
 		commandInboxApply:    s.runInboxApply,
+		commandContextCreate: s.runContextCreate,
 	}
 }
 

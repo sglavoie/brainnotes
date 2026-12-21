@@ -15,7 +15,7 @@ changing `internal/filing`, `internal/queryexpr/filing_terms.go`,
 | --- | --- | --- |
 | `note` | unset | Vault-relative path of the Home note. Normalized like `capture.inbox_note`: NFC, slashes, `.md` appended. Absolute, escaping, ignored and template paths are refused, as is a path inside a `triage_exclude` folder. |
 | `hub_properties` | `["categories", "area"]` | Frontmatter properties whose wikilinks name hubs, and the properties a filing write may add to. |
-| `triage_exclude` | `["Archive", "Trash", "Templates", "Threads"]` | Folders whose notes are never triage candidates. Matched by path component, case-insensitively. |
+| `triage_exclude` | `["Archive", "Trash", "Templates", "Threads", "Contexts"]` | Folders whose notes are never triage candidates. Matched by path component, case-insensitively. |
 
 Hub types reuse `[cockpit] hub_type_values` (a note whose `type` or `kind`
 names one is a hub). There is no separate hub list.
