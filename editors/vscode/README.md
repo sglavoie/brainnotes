@@ -53,10 +53,16 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   refuses a name an existing note already has, since a second note with that title would make its
   links ambiguous. **Add Note to Context…** (title bar,
   palette, Explorer, or right-click a note in any Brain Notes view) adds a note to a context; its
-  New Context… entry starts one holding the note without switching. **Switch Context…** (title bar, the inline button, or the status
+  New Context… entry starts one holding the note without switching. **Switch Context…** (title bar or the status
   bar) saves your open editor tabs and their columns to the context you leave, asks for its next
   step (Escape keeps it), closes those tabs except Always notes, and reopens the tabs the other
-  context had, or its note the first time. Unsaved notes are saved first if you agree. **Finish
+  context had, or its note the first time. Unsaved notes are saved first if you agree. A context's
+  inline switch button does the same in one click, without asking for the next step. Under its notes,
+  each context lists the tabs it will reopen, and shows their count beside its name: the open
+  editors for the active context, the saved tabs for the others (with their column when there are
+  several). A tab's inline × closes that editor
+  in the active context, or drops the tab from another context's saved tabs; the context's notes
+  are unchanged. **Finish
   Context…** (inline check mark) archives the context note; the notes it listed stay where they are.
   The status bar and the top of Today show the active context and its next step; select either to
   change the step. The notes and next step are the context note's `context_notes` (wikilinks) and

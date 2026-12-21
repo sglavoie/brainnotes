@@ -425,6 +425,11 @@
         "icon": "$(arrow-swap)"
       },
       {
+        "command": "brainnotes.switchContextNow",
+        "title": "Switch to This Context",
+        "icon": "$(arrow-swap)"
+      },
+      {
         "command": "brainnotes.addToContext",
         "title": "Brain Notes: Add Note to Context…",
         "icon": "$(add)",
@@ -435,6 +440,11 @@
         "title": "Remove from Context",
         "icon": "$(close)",
         "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.closeContextTab",
+        "title": "Close Tab",
+        "icon": "$(close)"
       },
       {
         "command": "brainnotes.setContextNext",
@@ -789,7 +799,7 @@
           "group": "query"
         },
         {
-          "command": "brainnotes.switchContext",
+          "command": "brainnotes.switchContextNow",
           "when": "view == brainnotes.contexts && viewItem == context",
           "group": "inline@1"
         },
@@ -801,6 +811,11 @@
         {
           "command": "brainnotes.removeFromContext",
           "when": "view == brainnotes.contexts && viewItem == contextNote",
+          "group": "inline@1"
+        },
+        {
+          "command": "brainnotes.closeContextTab",
+          "when": "view == brainnotes.contexts && viewItem == contextTab",
           "group": "inline@1"
         },
         {
@@ -1084,6 +1099,14 @@
         },
         {
           "command": "brainnotes.removeFromContext",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.closeContextTab",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.switchContextNow",
           "when": "false"
         },
         {

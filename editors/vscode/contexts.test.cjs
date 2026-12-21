@@ -31,7 +31,7 @@ test("switching contexts saves the tabs you leave and reopens the ones you retur
   const closed = [];
   let groups = [];
   const window = {
-    tabGroups: { get all() { return groups; }, async close(tabs) { closed.push(...tabs.map((x) => x.input.uri.toString())); groups = []; } },
+    tabGroups: { onDidChangeTabs() {}, get all() { return groups; }, async close(tabs) { closed.push(...tabs.map((x) => x.input.uri.toString())); groups = []; } },
     async showQuickPick(picks) { const label = answers.shift(); return picks.find((p) => p.label === label); },
     async showInputBox(options) { prompts.push(options); return answers.shift(); },
     async showTextDocument(uri, options) { shown.push({ uri: uri.toString(), column: options.viewColumn, focus: !options.preserveFocus }); },
@@ -86,6 +86,13 @@ test("switching contexts saves the tabs you leave and reopens the ones you retur
   ]);
   assert.match(read("Contexts/Garden.md"), /context_next: "?water the beds"?/);
 
+  // The sidebar's switch button switches without asking for a next step.
+  const { contexts } = await client.sendRequest("bn/contexts", {});
+  const asked = prompts.length;
+  await registered["brainnotes.switchContextNow"]({ hub: contexts.find((c) => c.hub.title === "Garden").hub });
+  assert.equal(prompts.length, asked);
+  assert.equal(store.get("brainnotes.activeContext"), contexts.find((c) => c.hub.title === "Garden").hub.uri);
+
   // Start a context from a note: the note itself gets the first step and
   // moves into Contexts/, so no second note shares its title.
   groups = [{ tabs: [tab("Soil.md", 1, true, true)] }];
@@ -126,6 +133,7 @@ test("dragging in Contexts moves notes, pins, unpins, reorders and starts contex
   const answers = [];
   let tree;
   const window = {
+    tabGroups: { all: [], onDidChangeTabs() {} },
     createStatusBarItem() { return { show() {}, hide() {} }; },
     createTreeView(_id, options) { tree = options; return {}; },
     async showInputBox() { return answers.shift(); },
@@ -195,4 +203,69 @@ test("dragging in Contexts moves notes, pins, unpins, reorders and starts contex
   v = await view();
   assert.deepEqual(v.listed, { Work: ["Loose"], Garden: [], Errands: ["Pinned", "Soil"] });
   assert.deepEqual(v.order, ["Work", "Garden", "Errands"]);
+});
+
+test("each context lists the tabs it reopens, and × closes one", { timeout: 90_000 }, async (t) => {
+  const { vault, client } = await startServer(t, {
+    ...notes,
+    "Contexts/Work.md": "---\ncontext_notes: []\ncontext_next: plan\n---\n",
+    "Contexts/Garden.md": "---\ncontext_notes: []\ncontext_next: dig\n---\n",
+  });
+  const uriOf = (rel) => pathToFileURL(path.join(vault, rel)).href;
+  const tab = (rel, column) => ({ input: new TabInputText(Uri.parse(uriOf(rel))), isActive: true, isDirty: false, group: { viewColumn: column, isActive: true } });
+  let groups = [{ tabs: [tab("Filed.md", 1)] }];
+  const closed = [];
+  let onTabs;
+  const window = {
+    tabGroups: { get all() { return groups; }, onDidChangeTabs(fn) { onTabs = fn; }, async close(tabs) { closed.push(...tabs.map((x) => x.input.uri.toString())); } },
+    createStatusBarItem() { return { show() {}, hide() {} }; },
+    createTreeView() { return {}; },
+    showErrorMessage(message) { throw new Error(message); },
+  };
+  const registered = {};
+  const commands = { registerCommand: (name, fn) => { registered[name] = fn; } };
+  const workspace = { asRelativePath: (u) => path.relative(vault, u.fsPath) };
+  const { registerContexts } = loadExtension(window, workspace, { Uri, TabInputText, commands }, "./contexts.js");
+  const { contexts } = await client.sendRequest("bn/contexts", {});
+  const hub = (title) => contexts.find((c) => c.hub.title === title).hub.uri;
+  const store = new Map([
+    ["brainnotes.activeContext", hub("Work")],
+    ["brainnotes.contextLayouts", { [hub("Garden")]: [{ uri: uriOf("Filed.md"), column: 1 }, { uri: uriOf("Soil.md"), column: 2 }] }],
+  ]);
+  let refreshed = 0;
+  const ctx = registerContexts({ subscriptions: [], workspaceState: { get: (k, d) => store.get(k) ?? d, update: async (k, v) => store.set(k, v) } }, {
+    NoteView: class { constructor(load) { this.load = load; } refresh() { refreshed++; } },
+    noteItem: (note, description, contextValue) => ({ note, description, contextValue }), messageItem: (text) => ({ text }),
+    groupItem: (label, description, children, contextValue) => ({ label, description, children, contextValue }),
+    request: (m, p) => client.sendRequest(m, p), runCommand: async () => true, loadPinned: async () => [], activeNoteUri: () => undefined,
+  });
+  const tabsOf = async (title) => {
+    const contextItem = (await ctx.view.load()).find((i) => i.label === title);
+    return contextItem.children.filter((i) => i.contextValue === "contextTab");
+  };
+  const countOf = async (title) => (await ctx.view.load()).find((i) => i.label === title).description;
+
+  // The active context shows the open editors; another its saved tabs, with columns when several.
+  assert.deepEqual((await tabsOf("Work")).map((i) => [i.note.title, i.description]), [["Filed", ""]]);
+  const garden = await tabsOf("Garden");
+  assert.deepEqual(garden.map((i) => [i.note.title, i.description]), [["Filed", "column 1"], ["Soil", "column 2"]]);
+  assert.equal(await countOf("Work"), "active · 1 tab");
+  assert.equal(await countOf("Garden"), "2 tabs");
+
+  // × on a saved tab drops it from that context only.
+  await registered["brainnotes.closeContextTab"](garden[1]);
+  assert.deepEqual(store.get("brainnotes.contextLayouts")[hub("Garden")], [{ uri: uriOf("Filed.md"), column: 1 }]);
+  assert.equal(closed.length, 0);
+
+  // × on the active context's tab closes the editor, and tab changes refresh the view.
+  await registered["brainnotes.closeContextTab"]((await tabsOf("Work"))[0]);
+  assert.deepEqual(closed, [uriOf("Filed.md")]);
+  const before = refreshed;
+  onTabs();
+  assert.equal(refreshed, before + 1);
+
+  // A context with nothing open lists no tabs.
+  groups = [];
+  assert.deepEqual(await tabsOf("Work"), []);
+  assert.equal(await countOf("Work"), "active · 0 tabs");
 });

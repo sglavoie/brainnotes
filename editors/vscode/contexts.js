@@ -84,18 +84,52 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     next.iconPath = new vscode.ThemeIcon("arrow-right");
     next.contextValue = "contextNext";
     next.command = { command: "brainnotes.setContextNext", title: "Set Next Step…", arguments: [{ hub: c.hub }] };
+    const tabs = tabItems(c.hub, isActive);
     const children = [
       next,
       noteItem(c.hub, "context note", "contextHub"),
       ...c.notes.map((n) => noteItem(n, n.relPath, "contextNote")),
+      ...tabs,
       ...(c.missing || []).map((m) => messageItem(`${m} (no such note)`)),
     ];
     for (const child of children) child.hub = c.hub;
-    const item = groupItem(c.hub.title, isActive ? "active" : String(c.notes.length), children, "context");
+    const count = `${tabs.length} tab${tabs.length === 1 ? "" : "s"}`;
+    const item = groupItem(c.hub.title, isActive ? `active · ${count}` : count, children, "context");
     item.collapsibleState = isActive ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
     item.iconPath = new vscode.ThemeIcon(isActive ? "target" : "folder");
     item.hub = c.hub;
     return item;
+  }
+
+  // tabItems are the tabs a context reopens on return: the open editors
+  // for the active one, its saved tabs otherwise.
+  function tabItems(hub, isActive) {
+    const tabs = isActive ? layoutOf(textTabs()) : state.get(LAYOUTS, {})[hub.uri] || [];
+    const columns = new Set(tabs.map((t) => t.column)).size;
+    return tabs.map((t) => {
+      const uri = vscode.Uri.parse(t.uri);
+      const base = path.basename(uri.fsPath);
+      const item = noteItem({ uri: t.uri, title: base.endsWith(".md") ? base.slice(0, -3) : base, relPath: vscode.workspace.asRelativePath(uri, false) },
+        columns > 1 ? `column ${t.column}` : "", "contextTab");
+      item.hub = hub;
+      item.tab = t;
+      return item;
+    });
+  }
+
+  // closeTab closes a tab of the active context in the editor, or drops it
+  // from another context's saved tabs.
+  async function closeTab(item) {
+    const { uri, column } = item.tab;
+    if (item.hub.uri === active()) {
+      const tabs = textTabs().filter((t) => t.input.uri.toString() === uri && t.group.viewColumn === column);
+      if (tabs.length > 0) await vscode.window.tabGroups.close(tabs);
+      return;
+    }
+    const layouts = state.get(LAYOUTS, {});
+    const kept = (layouts[item.hub.uri] || []).filter((t) => t.uri !== uri || t.column !== column);
+    await state.update(LAYOUTS, { ...layouts, [item.hub.uri]: kept });
+    view.refresh();
   }
 
   async function load() {
@@ -123,6 +157,8 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     refresh();
     fetch().catch(() => {});
   };
+  // The active context's tabs follow the editors; the status bar does not change.
+  context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => refresh()));
 
   // pickContext offers the contexts, the active one first, then New
   // Context…, which creates one.
@@ -162,7 +198,9 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     return text;
   }
 
-  async function switchContext(item) {
+  // switchContext asks for the next step of the context you leave unless
+  // quiet, as from the sidebar's one-click button.
+  async function switchContext(item, quiet) {
     const hub = item?.hub || await pickContext("Switch to which context?");
     if (!hub || hub.uri === active()) return;
     const leaving = current();
@@ -172,7 +210,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
       const tabs = textTabs();
       if (!(await saveDirty(tabs.filter((t) => !keep.has(t.input.uri.toString()))))) return;
       await state.update(LAYOUTS, { ...state.get(LAYOUTS, {}), [leaving.hub.uri]: layoutOf(tabs) });
-      await askNext(leaving.hub, `Leaving ${leaving.hub.title}: next step when you come back? (Escape keeps it)`);
+      if (quiet !== true) await askNext(leaving.hub, `Leaving ${leaving.hub.title}: next step when you come back? (Escape keeps it)`);
       // Tabs opened while answering are closed too; a note edited meanwhile asks VS Code's own question.
       const closing = textTabs().filter((t) => !keep.has(t.input.uri.toString()));
       if (closing.length > 0) await vscode.window.tabGroups.close(closing);
@@ -255,6 +293,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
 
   const commands = {
     "brainnotes.switchContext": switchContext,
+    "brainnotes.switchContextNow": (item) => switchContext(item, true),
     "brainnotes.newContext": async () => {
       const hub = await newContext();
       if (hub) await switchContext({ hub });
@@ -264,6 +303,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     "brainnotes.addToContext": addToContext,
     "brainnotes.removeFromContext": (item) => runCommand("bn.contextRemove", { hub: item.hub.uri, uri: item.note.uri }),
     "brainnotes.setContextNext": setContextNext,
+    "brainnotes.closeContextTab": closeTab,
   };
   for (const [name, fn] of Object.entries(commands)) {
     context.subscriptions.push(vscode.commands.registerCommand(name, async (...args) => {
