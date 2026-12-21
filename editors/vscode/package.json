@@ -471,6 +471,12 @@
         "enablement": "brainnotes.vaultWritable"
       },
       {
+        "command": "brainnotes.reviewContexts",
+        "title": "Brain Notes: Review Contexts…",
+        "icon": "$(eye)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
         "command": "brainnotes.showContextCaptures",
         "title": "Show Captures for Context"
       },
@@ -525,6 +531,11 @@
           "command": "brainnotes.addToContext",
           "when": "view == brainnotes.contexts",
           "group": "navigation@3"
+        },
+        {
+          "command": "brainnotes.reviewContexts",
+          "when": "view == brainnotes.contexts",
+          "group": "navigation@4"
         },
         {
           "command": "brainnotes.refreshViews",

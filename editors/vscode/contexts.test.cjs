@@ -270,12 +270,13 @@ test("each context lists the tabs it reopens, and × closes one", { timeout: 90_
   assert.equal(await countOf("Work"), "active · 0 tabs");
 });
 
+const daysAgo = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-");
+};
+
 test("a context shows its past steps, and its age once the step is stale", { timeout: 90_000 }, async (t) => {
-  const daysAgo = (n) => {
-    const d = new Date();
-    d.setDate(d.getDate() - n);
-    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-");
-  };
   const seeded = (step, days) => `---\ncontext_next: ${step}\ncontext_trail: ["${daysAgo(days)}: ${step}"]\n---\n`;
   const { client } = await startServer(t, {
     "Contexts/Old.md": seeded("dig", 16),
@@ -439,4 +440,101 @@ test("captures are tagged with the active context, and Triage can show only thos
   await registered["brainnotes.finishContext"](await contextItem("Work"));
   assert.equal((await rows()).length, 6);
   assert.deepEqual(errors, []);
+});
+
+test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_000 }, async (t) => {
+  const seeded = (step, days, past = "") => `---\ncontext_next: ${step}\ncontext_trail: ["${daysAgo(days)}: ${step}"${past}]\n---\n`;
+  const files = {
+    "brainnotes.toml": "[capture]\ninbox_note = \"Inbox.md\"\nheading = \"## Captures\"\n",
+    "Inbox.md": "## Captures\n\n- [[Old]] call Ana\n- loose idea\n",
+    "Contexts/Alpha.md": seeded("plan", 0),
+    "Contexts/Beta.md": seeded("wait", 1),
+    "Contexts/Old.md": seeded("dig", 20),
+    "Contexts/Older.md": seeded("weed", 30, `, "${daysAgo(40)}: rake"`),
+  };
+  const { vault, client } = await startServer(t, files);
+  const read = (rel) => fs.readFileSync(path.join(vault, rel), "utf8");
+  const picks = []; // queued action labels; undefined is Escape
+  const inputs = [];
+  const confirms = [];
+  const offered = [];
+  const messages = [];
+  const shown = [];
+  const window = {
+    tabGroups: { all: [], onDidChangeTabs() {} },
+    async showQuickPick(items, options) {
+      offered.push({ title: options.title, items });
+      assert.ok(picks.length > 0, `unexpected pick: ${options.title}`);
+      const label = picks.shift();
+      if (label === undefined) return undefined;
+      const pick = items.find((i) => i.label === label);
+      assert.ok(pick, `no ${label} in ${options.title}`);
+      return pick;
+    },
+    async showInputBox() { return inputs.shift(); },
+    async showWarningMessage() { return confirms.shift(); },
+    showInformationMessage(message) { messages.push(message); return new Promise(() => {}); }, // never dismissed
+    createStatusBarItem() { return { show() {}, hide() {} }; },
+    createTreeView() { return {}; },
+    showErrorMessage(message) { throw new Error(message); },
+  };
+  const workspace = { getConfiguration: () => ({ get: (key) => (key === "contexts.staleDays" ? 14 : undefined) }) };
+  const registered = {};
+  const commands = { registerCommand: (name, fn) => { registered[name] = fn; } };
+  const QuickPickItemKind = { Separator: -1, Default: 0 };
+  const { registerContexts } = loadExtension(window, workspace, { Uri, TabInputText, QuickPickItemKind, commands }, "./contexts.js");
+  registerContexts({ subscriptions: [], workspaceState: { get: (_k, d) => d, update: async () => {} } }, {
+    NoteView: class { refresh() {} },
+    noteItem: (note) => ({ note }), messageItem: (text) => ({ text }), groupItem: (label) => ({ label }),
+    request: (m, p) => client.sendRequest(m, p),
+    runCommand: async (command, arg) => { await client.sendRequest("workspace/executeCommand", { command, arguments: [arg] }); return true; },
+    loadPinned: async () => [], activeNoteUri: () => undefined, showCaptures: async (hub) => { shown.push(hub.title); },
+  });
+  const review = async (...actions) => {
+    offered.length = 0;
+    messages.length = 0;
+    picks.push(...actions);
+    await registered["brainnotes.reviewContexts"]();
+    assert.equal(picks.length, 0, "every queued action was used");
+    return offered.map((o) => o.title);
+  };
+  const contextFiles = Object.keys(files).filter((rel) => rel.startsWith("Contexts/"));
+
+  // Stale ones come first, the oldest step first, then the view's order. Skipping writes nothing.
+  assert.deepEqual(await review("Skip", "Skip", "Skip", "Skip"),
+    ["Review 1 of 4: Older", "Review 2 of 4: Old", "Review 3 of 4: Alpha", "Review 4 of 4: Beta"]);
+  assert.deepEqual(messages, ["Reviewed 4 of 4 contexts: 0 updated, 0 finished."]);
+  for (const rel of contextFiles) assert.equal(read(rel), files[rel]);
+  const [older, old, alpha, beta] = offered.map((o) => o.items);
+  assert.deepEqual(older.map((i) => i.label), ["Update next step…", "Show captures (0)", "Finish…", "Skip", "Trail", `${daysAgo(40)}: rake`]);
+  assert.deepEqual([older, alpha, beta].map((i) => [i[0].detail, i[0].description]),
+    [["weed", "set 30 days ago"], ["plan", "set today"], ["wait", "set 1 day ago"]]);
+  assert.equal(old[1].label, "Show captures (1)");
+
+  // Escape on the actions stops there.
+  assert.deepEqual(await review("Skip", undefined), ["Review 1 of 4: Older", "Review 2 of 4: Old"]);
+  assert.deepEqual(messages, ["Reviewed 1 of 4 contexts: 0 updated, 0 finished."]);
+
+  // A past step, Escape in the step prompt and a declined finish return to the
+  // same context. An update is recorded in the trail; a finish archives the note.
+  inputs.push(undefined, "prune");
+  confirms.push(undefined, "Finish");
+  assert.deepEqual(
+    await review(`${daysAgo(40)}: rake`, "Update next step…", "Update next step…", "Finish…", "Finish…", "Skip", "Skip"),
+    [...Array(3).fill("Review 1 of 4: Older"), ...Array(2).fill("Review 2 of 4: Old"), "Review 3 of 4: Alpha", "Review 4 of 4: Beta"]);
+  assert.deepEqual(messages, ["Reviewed 4 of 4 contexts: 1 updated, 1 finished."]);
+  const { contexts } = await client.sendRequest("bn/contexts", {});
+  assert.deepEqual(contexts.map((c) => c.hub.title), ["Alpha", "Beta", "Older"]);
+  assert.deepEqual(contexts[2].trail, [`${daysAgo(0)}: prune`, `${daysAgo(30)}: weed`, `${daysAgo(40)}: rake`]);
+  assert.ok(!fs.existsSync(path.join(vault, "Contexts/Old.md")) && fs.existsSync(path.join(vault, "Archive/Contexts/Old.md")), "archived");
+
+  // The updated context is no longer stale. Showing captures ends the review.
+  assert.deepEqual(await review("Show captures (0)"), ["Review 1 of 3: Alpha"]);
+  assert.deepEqual(shown, ["Alpha"]);
+  assert.deepEqual(messages, ["Reviewed 1 of 3 contexts: 0 updated, 0 finished."]);
+
+  // With no contexts left it says so and stops.
+  for (const c of contexts) await client.sendRequest("workspace/executeCommand", { command: "bn.archiveNote", arguments: [{ uri: c.hub.uri }] });
+  assert.deepEqual(await review(), []);
+  assert.deepEqual(messages, ["There are no contexts to review."]);
 });

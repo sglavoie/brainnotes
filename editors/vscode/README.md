@@ -40,55 +40,64 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   convert a `[text](Note.md)` link to a wikilink, write a query block's matches below it as links,
   remove a property, unpin the note, move it to Trash, or archive it. While the vault takes no writes (File
   Provider storage), every action is shown disabled with the reason.
-- **Contexts** (the first sidebar view) keep the notes for one project or mode together. Each
-  context is a small note under `Contexts/` and lists its next step, that note, and the notes you
-  added. **Always** at the top holds your pinned notes: its **+** pins a note you pick (the open one is
-  listed first), and right-clicking one (here or in Library → Pinned) offers **Unpin Note**. **New Context…** (title bar, or the last
-  entry of any context picker) asks for a name and a first step and creates `Contexts/<name>.md`.
-  **Start Context from This Note…** (right-click in a note, in the Explorer or on a note in any
-  Brain Notes view, or the palette) makes that note the context: it asks for an optional first step
-  (Enter alone skips it; only Escape cancels), moves
-  the note into `Contexts/` (links follow it, as with Move Note to Folder…), and switches to it with
-  the note in front. That is two journaled changes, so undoing it takes two `bn undo`s. New Context…
-  refuses a name an existing note already has, since a second note with that title would make its
-  links ambiguous. **Add Note to Context…** (title bar,
-  palette, Explorer, or right-click a note in any Brain Notes view) adds a note to a context; its
-  New Context… entry starts one holding the note without switching. **Switch Context…** (title bar or the status
-  bar) saves your open editor tabs and their columns to the context you leave, asks for its next
-  step (Escape keeps it), closes those tabs except Always notes, and reopens the tabs the other
-  context had, or its note the first time. Unsaved notes are saved first if you agree. A context's
-  inline switch button does the same in one click, without asking for the next step. Under its notes,
-  each context lists the tabs it will reopen, and shows their count beside its name: the open
-  editors for the active context, the saved tabs for the others (with their column when there are
-  several). A tab's inline × closes that editor
-  in the active context, or drops the tab from another context's saved tabs; the context's notes
-  are unchanged. A collapsed **Trail** group lists the context's earlier next steps with their dates,
-  newest first; it is history only. When the next step has not changed for more than
-  `brainnotes.contexts.staleDays` days (14 by default, 0 turns this off), the context's age appears
-  after its tab count, as in `2 tabs · 16d`, and its tooltip gives the date. Setting the step again
-  clears the marker, even with the same text. While a context is active, **Capture to Inbox** tags
-  what you capture with it: the inbox entry starts with a link to the context, as in
-  `[[Tax return 2026]] call the bank`, and the input box names it. The context's tooltip counts its
-  captures, and right-clicking it offers **Show Captures for Context**, which opens Vault → Triage
-  with the inbox showing only those. **Finish
-  Context…** (inline check mark) archives the context note; the notes it listed stay where they are.
-  The status bar and the top of Today show the active context and its next step; select either to
-  change the step. The notes and next step are the context note's `context_notes` (wikilinks) and
-  `context_next` frontmatter, and the trail is its `context_trail`, so they sync with the vault and
-  `bn find 'context_next:*'` lists them; any note with `context_notes` or `context_next` counts as a
-  context. `Contexts/` is left out of triage by default
-  (`[home] triage_exclude`). The active context and the saved tabs stay in this VS Code workspace.
-  VS Code does not expose split sizes, so only columns are restored.
-  **Drag and drop** rearranges the view (select several notes to drag them together). A note dragged
-  onto a context moves there from the context it was in; dropped on a note, it goes before it (after
-  it, when dragged down within its own context). Dropped on **Always** it is pinned and leaves its
-  context; dragged out of Always it is unpinned. Editor tabs, Explorer files and notes from the
-  other Brain Notes views are added without leaving anything. Dropping notes on the empty space
-  below the contexts asks for a name and starts a new context holding them. Dragging always moves:
-  to keep a note in a second context too, use **Add Note to Context…**. Each drop is one journaled
-  change, so one `bn undo` takes it back. Contexts themselves are dragged into any order (onto
-  Always for the top, onto empty space for the end); the order is the `contexts` list of
-  `Contexts/Contexts.md`, so it syncs too, and contexts it does not list follow by title.
+- **Contexts** (the first sidebar view) keep the notes for one project or mode together, with the
+  one thing to do next. Each context is a small note under `Contexts/` and lists its next step, that
+  note, the notes you added, the editor tabs it reopens and its past steps. **Always** at the top
+  holds your pinned notes: its **+** pins a note you pick (the open one is listed first), and
+  right-clicking one (here or in Library → Pinned) offers **Unpin Note**. The status bar and the top
+  of Today show the active context and its next step; select either to change the step.
+  Contexts stay out of todo territory: a context has exactly one next step, and nothing in it has a
+  due date, a checkbox or a someday list. Tasks belong in your notes.
+  - **Starting one**. **New Context…** (title bar, or the last entry of any context picker) asks for a
+    name and a first step and creates `Contexts/<name>.md`. It refuses a name an existing note already
+    has, since a second note with that title would make its links ambiguous. **Start Context from This
+    Note…** (right-click in a note, in the Explorer or on a note in any Brain Notes view, or the
+    palette) makes that note the context: it asks for an optional first step (Enter alone skips it;
+    only Escape cancels), moves the note into `Contexts/` (links follow it, as with Move Note to
+    Folder…), and switches to it with the note in front. That is two journaled changes, so undoing it
+    takes two `bn undo`s. **Add Note to Context…** (title bar, palette, Explorer, or right-click a note
+    in any Brain Notes view) adds a note to a context; its New Context… entry starts one holding the
+    note without switching.
+  - **Switching**. **Switch Context…** (title bar or the status bar) saves your open editor tabs and
+    their columns to the context you leave, asks for its next step (Escape keeps it), closes those tabs
+    except Always notes, and reopens the tabs the other context had, or its note the first time.
+    Unsaved notes are saved first if you agree. A context's inline switch button does the same in one
+    click, without asking for the next step. Each context lists the tabs it will reopen and shows their
+    count beside its name: the open editors for the active context, the saved tabs for the others (with
+    their column when there are several). A tab's inline × closes that editor in the active context, or
+    drops the tab from another context's saved tabs; the context's notes are unchanged. VS Code does
+    not expose split sizes, so only columns are restored.
+  - **Where was I**. A collapsed **Trail** group lists the context's earlier next steps with their
+    dates, newest first; it is history only. When the next step has not changed for more than
+    `brainnotes.contexts.staleDays` days (14 by default, 0 turns this off), the context's age appears
+    after its tab count, as in `2 tabs · 16d`, and its tooltip gives the date. Setting the step again
+    clears the marker, even with the same text.
+  - **Captures**. While a context is active, **Capture to Inbox** tags what you capture with it: the
+    inbox entry starts with a link to the context, as in `[[Tax return 2026]] call the bank`, and the
+    input box names it. The context's tooltip counts its captures, and right-clicking it offers **Show
+    Captures for Context**, which opens Vault → Triage with the inbox showing only those.
+  - **Reviewing and finishing**. **Review Contexts…** (title bar or palette) walks through the contexts
+    one at a time, those with a stale step first (oldest first), then the rest in the view's order. For
+    each it shows the next step, when it was set and the trail, and offers **Update next step…**, **Show
+    captures** (with a configured inbox; it ends the review), **Finish…** and **Skip**. Escape while entering a step returns
+    to the same context; Escape on the actions ends the review. Each update or finish is its own
+    journaled change, and a message sums up the review at the end. **Finish Context…** (inline check
+    mark) archives the context note; the notes it listed stay where they are.
+  - **Drag and drop** rearranges the view (select several notes to drag them together). A note dragged
+    onto a context moves there from the context it was in; dropped on a note, it goes before it (after
+    it, when dragged down within its own context). Dropped on **Always** it is pinned and leaves its
+    context; dragged out of Always it is unpinned. Editor tabs, Explorer files and notes from the
+    other Brain Notes views are added without leaving anything. Dropping notes on the empty space
+    below the contexts asks for a name and starts a new context holding them. Dragging always moves:
+    to keep a note in a second context too, use **Add Note to Context…**. Each drop is one journaled
+    change, so one `bn undo` takes it back. Contexts themselves are dragged into any order (onto
+    Always for the top, onto empty space for the end).
+  - **What is stored**. The notes, next step and trail are the context note's `context_notes`
+    (wikilinks), `context_next` and `context_trail` frontmatter, so they sync with the vault and
+    `bn find 'context_next:*'` lists them; any note with `context_notes` or `context_next` counts as a
+    context. The order is the `contexts` list of `Contexts/Contexts.md`, so it syncs too, and contexts
+    it does not list follow by title. `Contexts/` is left out of triage by default
+    (`[home] triage_exclude`). The active context and the saved tabs stay in this VS Code workspace.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
   beside the view title identify the selected tab. A new workspace starts on Today,
   Backlinks and Triage, then remembers your selections. A tab removed in 0.7 (Pinned, Unfiled,

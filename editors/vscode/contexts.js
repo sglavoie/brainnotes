@@ -2,8 +2,9 @@
 // are doing now sit together in a vertical list. Each context is a small note
 // (New Context… creates Contexts/<name>.md); its `context_notes` and
 // `context_next` frontmatter (written by the server) say which notes belong
-// and what to do next. Finish Context archives the note; which context is active, and the editor tabs each one
-// had open, are this workspace's own state. Switching saves the tabs to the
+// and what to do next. Finish Context archives the note, and Review Contexts…
+// walks through them all. Which context is active, and the editor tabs each
+// one had open, are this workspace's own state. Switching saves the tabs to the
 // context you leave, asks for its next step, closes them and reopens the
 // tabs of the one you enter. Pinned notes ("Always") stay open throughout.
 // Dragging rearranges it all: see dropController.
@@ -78,7 +79,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   const state = context.workspaceState;
   const active = () => state.get(ACTIVE);
   let contexts = [];
-  let captures; // the inbox entries, or undefined when there is no inbox to read
+  let captures; // what fetchCaptures last answered the view
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
   status.command = "brainnotes.switchContext";
   context.subscriptions.push(status);
@@ -98,6 +99,13 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     ({ contexts } = await request("bn/contexts", {}));
     showStatus();
     return contexts;
+  }
+
+  // fetchCaptures answers the inbox entries, or undefined when there is no
+  // inbox to read.
+  async function fetchCaptures() {
+    const inbox = await request("bn/inbox", {}).catch(() => undefined);
+    return inbox?.configured ? inbox.entries : undefined;
   }
 
   function contextItem(c) {
@@ -182,8 +190,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     const group = groupItem("Always", String(always.length), always, "alwaysGroup");
     group.iconPath = new vscode.ThemeIcon("pinned");
     await fetch();
-    const inbox = await request("bn/inbox", {}).catch(() => undefined);
-    captures = inbox?.configured ? inbox.entries : undefined;
+    captures = await fetchCaptures();
     // In the server's order: the one you dragged, then by title.
     const items = [group, ...contexts.map(contextItem)];
     if (contexts.length === 0) {
@@ -237,14 +244,12 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   }
 
   // askNext asks for a context's next step and writes it. Confirming the same
-  // step is written too: it marks the step current. undefined means the person pressed Escape.
+  // step is written too: it marks the step current. The answer is whether it was written.
   async function askNext(hub, prompt) {
     const before = contexts.find((c) => c.hub.uri === hub.uri)?.next || "";
     const text = await vscode.window.showInputBox({ prompt, value: before, placeHolder: "What will you do first when you come back?" });
-    if (text !== undefined && (text.trim() || before)) {
-      await runCommand("bn.contextNext", { hub: hub.uri, text });
-    }
-    return text;
+    if (text === undefined || !(text.trim() || before)) return false;
+    return runCommand("bn.contextNext", { hub: hub.uri, text });
   }
 
   // switchContext asks for the next step of the context you leave unless
@@ -315,9 +320,10 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   }
 
   // finishContext archives a context's note: its notes stay where they are.
+  // The answer is whether it was finished.
   async function finishContext(item) {
     const hub = item?.hub || current()?.hub || await pickContext("Finish which context?");
-    if (!hub) return;
+    if (!hub) return false;
     // Only a note New Context… made is archived; any other note (a hub used
     // as a context) keeps its place and loses just the context properties.
     const own = hub.relPath?.startsWith("Contexts/");
@@ -328,17 +334,66 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
         ? "Its note moves to Archive/ and leaves the list. The notes it lists stay where they are."
         : "Its context_notes and context_next properties are removed; the note itself stays where it is.",
     }, finish);
-    if (answer !== finish) return;
+    if (answer !== finish) return false;
     const done = own
       ? await runCommand("bn.archiveNote", { uri: hub.uri })
       : await runCommand("bn.unsetProperty", { uri: hub.uri, key: "context_notes" }) &&
         await runCommand("bn.unsetProperty", { uri: hub.uri, key: "context_next" });
-    if (!done) return;
+    if (!done) return false;
     const { [hub.uri]: _, ...layouts } = state.get(LAYOUTS, {});
     await state.update(LAYOUTS, layouts);
     if (active() === hub.uri) await state.update(ACTIVE, undefined);
     onFinish?.(hub);
     view.refresh();
+    return true;
+  }
+
+  // reviewContext offers one context's actions and answers the one carried
+  // out, or undefined on Escape. An update or finish that is called off
+  // returns to the same context, as does selecting a past step.
+  async function reviewContext(c, title, entries) {
+    const days = c.stepSince ? daysSince(c.stepSince) : undefined;
+    const age = days === undefined ? "" : days < 1 ? "set today" : `set ${days} day${days === 1 ? "" : "s"} ago`;
+    const past = c.trail.slice(1).map((label) => ({ label }));
+    const picks = [
+      { label: "Update next step…", description: age, detail: c.next || "No next step", action: "update" },
+      ...(entries ? [{ label: `Show captures (${contextCaptures(entries, c.hub.title).length})`, description: "ends the review", action: "captures" }] : []),
+      { label: "Finish…", action: "finish" },
+      { label: "Skip", action: "skip" },
+      ...(past.length > 0 ? [{ label: "Trail", kind: vscode.QuickPickItemKind.Separator }, ...past] : []),
+    ];
+    for (;;) {
+      // Finishing the context before can move the focus, which must not end the review.
+      const pick = await vscode.window.showQuickPick(picks, { title, placeHolder: "Escape ends the review", ignoreFocusOut: true });
+      if (!pick) return undefined;
+      if (pick.action === "update" && !(await askNext(c.hub, `Next step for ${c.hub.title}`))) continue;
+      if (pick.action === "finish" && !(await finishContext({ hub: c.hub }))) continue;
+      if (pick.action) return pick.action;
+    }
+  }
+
+  // reviewContexts walks the contexts, the stalest step first, then the rest
+  // in the view's order.
+  async function reviewContexts() {
+    await fetch();
+    if (contexts.length === 0) {
+      vscode.window.showInformationMessage("There are no contexts to review.");
+      return;
+    }
+    const stale = contexts.filter((c) => staleAge(c)).sort((a, b) => a.stepSince.localeCompare(b.stepSince));
+    const queue = [...stale, ...contexts.filter((c) => !stale.includes(c))];
+    const entries = await fetchCaptures();
+    const actions = [];
+    for (const [i, c] of queue.entries()) {
+      const action = await reviewContext(c, `Review ${i + 1} of ${queue.length}: ${c.hub.title}`, entries);
+      if (action) actions.push(action);
+      if (!action || action === "captures") break;
+    }
+    const count = (action) => actions.filter((a) => a === action).length;
+    // Not awaited: it settles only once the message is dismissed.
+    vscode.window.showInformationMessage(
+      `Reviewed ${actions.length} of ${queue.length} context${queue.length === 1 ? "" : "s"}: ${count("update")} updated, ${count("finish")} finished.`);
+    if (actions.at(-1) === "captures") await showCaptures(queue[actions.length - 1].hub);
   }
 
   const commands = {
@@ -349,6 +404,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
       if (hub) await switchContext({ hub });
     },
     "brainnotes.finishContext": finishContext,
+    "brainnotes.reviewContexts": reviewContexts,
     "brainnotes.startContext": startContext,
     "brainnotes.addToContext": addToContext,
     "brainnotes.removeFromContext": (item) => runCommand("bn.contextRemove", { hub: item.hub.uri, uri: item.note.uri }),
