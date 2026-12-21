@@ -51,7 +51,8 @@ func lspMoreMutations() []mutation {
 		{
 			name: "lsp/context-create",
 			apply: func(t *testing.T, h *harness, _ any) error {
-				return lspCommand(t, h, "bn.contextCreate", map[string]any{"name": "Taxes", "next": "find the forms"})
+				err := lspCommand(t, h, "bn.contextCreate", map[string]any{"name": "Taxes", "next": "find the forms"})
+				return wantTrail(h, "Contexts/Taxes.md", err)
 			},
 			touches: []string{"Contexts/Taxes.md"}, journaled: true, overHTTP: true,
 		},
@@ -76,7 +77,8 @@ func lspMoreMutations() []mutation {
 		{
 			name: "lsp/context-next",
 			apply: func(t *testing.T, h *harness, _ any) error {
-				return lspCommand(t, h, "bn.contextNext", map[string]any{"hub": lspURI(h, "Alpha.md"), "text": "outline the plan"})
+				err := lspCommand(t, h, "bn.contextNext", map[string]any{"hub": lspURI(h, "Alpha.md"), "text": "outline the plan"})
+				return wantTrail(h, "Alpha.md", err)
 			},
 			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
 		},
@@ -99,6 +101,15 @@ func lspMoreMutations() []mutation {
 			touches: []string{"Notes/Gamma.md", "Archive/Notes/Gamma.md"}, journaled: true, overHTTP: true,
 		},
 	}, lspTextMutations()...)
+}
+
+// wantTrail fails a step write that succeeded without recording the step in
+// the context note's trail.
+func wantTrail(h *harness, rel string, err error) error {
+	if err == nil && !strings.Contains(h.readFile(rel), "context_trail:") {
+		return fmt.Errorf("%s has no context_trail", rel)
+	}
+	return err
 }
 
 // lspTextMutations are the language server's relinks, span edits,

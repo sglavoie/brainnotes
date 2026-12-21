@@ -1,11 +1,13 @@
 package lsp
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func contextsOf(t *testing.T, c *testClient) contextsResult {
@@ -73,7 +75,8 @@ func TestContextCreateMakesANoteUnderContexts(t *testing.T) {
 	if err := c.request("workspace/executeCommand", map[string]any{"command": commandContextCreate, "arguments": []any{arg}}, &created); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	want := "---\ncontext_notes: []\ncontext_next: \"find: the 2026 forms\"\n---\n\n# Tax return\n"
+	today := time.Now().Format(time.DateOnly)
+	want := "---\ncontext_notes: []\ncontext_next: \"find: the 2026 forms\"\ncontext_trail: [\"" + today + ": find: the 2026 forms\"]\n---\n\n# Tax return\n"
 	if got := c.vault.Read(t, "Contexts/Tax return.md"); got != want || created["uri"] != c.uri("Contexts/Tax return.md") {
 		t.Fatalf("created %v holding %q, want %q", created, got, want)
 	}
@@ -89,6 +92,23 @@ func TestContextCreateMakesANoteUnderContexts(t *testing.T) {
 		if n.RelPath == "Contexts/Tax return.md" {
 			t.Fatal("a context note should not be a triage candidate")
 		}
+	}
+}
+
+func TestContextCreateRecordsTheFirstStep(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: filingFiles()})
+	for _, arg := range []contextCreateArgs{{Name: "A", Next: " find: \"forms\" "}, {Name: "B"}} {
+		if err := c.request("workspace/executeCommand", map[string]any{"command": commandContextCreate, "arguments": []any{arg}}, nil); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+	}
+	today := time.Now().Format(time.DateOnly)
+	g := contextsOf(t, c).Contexts
+	if len(g) != 2 || !reflect.DeepEqual(g[0].Trail, []string{today + `: find: "forms"`}) || g[0].StepSince != today {
+		t.Fatalf("contexts = %+v", g)
+	}
+	if text := c.vault.Read(t, "Contexts/B.md"); strings.Contains(text, contextTrailKey) {
+		t.Fatalf("a context without a step has a trail: %q", text)
 	}
 }
 
@@ -253,5 +273,104 @@ func TestContextCreateTakesDroppedNotes(t *testing.T) {
 	want := map[string][]string{"Errands": {"Loose", "Filed"}, "Work": {}, "Home life": {}}
 	if got := contextNotes(t, c); !reflect.DeepEqual(got, want) {
 		t.Fatalf("contexts = %v, want %v", got, want)
+	}
+}
+
+// trailClient serves one context note, Work, with the given frontmatter lines.
+func trailClient(t *testing.T, front string) *testClient {
+	t.Helper()
+	files := filingFiles()
+	files["Contexts/Work.md"] = "---\ncontext_next: plan\n" + front + "---\n\n# Work\n\nBody  kept.\n"
+	return newTestClientWith(t, clientOptions{config: filingConfig, files: files})
+}
+
+func setStep(t *testing.T, c *testClient, text string) contextGroup {
+	t.Helper()
+	arg := contextNextArgs{Hub: c.uri("Contexts/Work.md"), Text: text}
+	if err := c.execute(&command{Command: commandContextNext, Arguments: []any{arg}}); err != nil {
+		t.Fatalf("contextNext: %v", err)
+	}
+	g := contextsOf(t, c).Contexts
+	if len(g) != 1 || g[0].Next != text {
+		t.Fatalf("contexts = %+v, want Work at %q", g, text)
+	}
+	if note := c.vault.Read(t, "Contexts/Work.md"); !strings.HasSuffix(note, "---\n\n# Work\n\nBody  kept.\n") {
+		t.Fatalf("body changed: %q", note)
+	}
+	return g[0]
+}
+
+func TestContextTrailRecordsSteps(t *testing.T) {
+	today := time.Now().Format(time.DateOnly)
+	c := trailClient(t, "context_trail:\n  - \"2026-01-02: plan\"\n  - \"2026-01-01: think\"\n")
+	check := func(when string, g contextGroup, since string, want ...string) {
+		t.Helper()
+		if !reflect.DeepEqual(g.Trail, want) || g.StepSince != since {
+			t.Fatalf("%s: trail = %q since %s, want %q since %s", when, g.Trail, g.StepSince, want, since)
+		}
+	}
+	check("stored", contextsOf(t, c).Contexts[0], "2026-01-02", "2026-01-02: plan", "2026-01-01: think")
+	check("cleared", setStep(t, c, ""), "2026-01-02", "2026-01-02: plan", "2026-01-01: think")
+	check("same step", setStep(t, c, "plan"), today, today+": plan", "2026-01-01: think")
+	check("new step", setStep(t, c, "call: Ann"), today, today+": call: Ann", today+": plan", "2026-01-01: think")
+	check("earlier step", setStep(t, c, "think"), today, today+": think", today+": call: Ann", today+": plan", "2026-01-01: think")
+}
+
+func TestContextTrailDropsTheOldest(t *testing.T) {
+	var front strings.Builder
+	front.WriteString("context_trail:\n")
+	for i := contextTrailMax; i > 0; i-- {
+		fmt.Fprintf(&front, "  - \"2026-01-%02d: step %d\"\n", i, i)
+	}
+	g := setStep(t, trailClient(t, front.String()), "write")
+	if len(g.Trail) != contextTrailMax || !strings.HasSuffix(g.Trail[0], ": write") || g.Trail[contextTrailMax-1] != "2026-01-02: step 2" {
+		t.Fatalf("trail = %q", g.Trail)
+	}
+}
+
+func TestContextTrailIgnoresHandWrittenItems(t *testing.T) {
+	c := trailClient(t, "context_trail:\n  - a remark\n  - 7\n  - \"2026-13-01: no such month\"\n  - \"2026-01-02: plan\"\n")
+	if g := contextsOf(t, c).Contexts[0]; !reflect.DeepEqual(g.Trail, []string{"2026-01-02: plan"}) || g.StepSince != "2026-01-02" {
+		t.Fatalf("context = %+v", g)
+	}
+	today := time.Now().Format(time.DateOnly)
+	if g := setStep(t, c, "plan"); !reflect.DeepEqual(g.Trail, []string{today + ": plan"}) {
+		t.Fatalf("trail = %q", g.Trail)
+	}
+	note := c.vault.Read(t, "Contexts/Work.md")
+	at := -1
+	for _, item := range []string{"a remark", "- 7", "2026-13-01: no such month", today + ": plan"} {
+		next := strings.Index(note, item)
+		if next <= at {
+			t.Fatalf("%q is missing or out of place in %q", item, note)
+		}
+		at = next
+	}
+}
+
+func TestContextStepSinceFallsBackToTheFile(t *testing.T) {
+	c := trailClient(t, "")
+	old := time.Date(2026, 3, 4, 12, 0, 0, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(c.vault.Root, "Contexts", "Work.md"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if g := contextsOf(t, c).Contexts[0]; g.StepSince != "2026-03-04" || g.Trail == nil || len(g.Trail) != 0 {
+		t.Fatalf("context = %+v, want an empty trail since 2026-03-04", g)
+	}
+}
+
+func TestContextNextIsOneUndo(t *testing.T) {
+	c := trailClient(t, "context_trail:\n  - \"2026-01-02: plan\"\n")
+	before := c.vault.Read(t, "Contexts/Work.md")
+	setStep(t, c, "write")
+	var preview undoPreview
+	if err := c.request("bn/undoPreview", map[string]any{}, &preview); err != nil {
+		t.Fatalf("undo preview: %v", err)
+	}
+	if err := c.execute(&command{Command: commandUndo, Arguments: []any{undoArgs{EntryID: preview.EntryID}}}); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if after := c.vault.Read(t, "Contexts/Work.md"); after != before {
+		t.Fatalf("after one undo = %q, want %q", after, before)
 	}
 }
