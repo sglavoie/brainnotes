@@ -53,6 +53,21 @@ async function saveDirty(tabs) {
   return true;
 }
 
+// daysSince counts calendar days from a YYYY-MM-DD date to today, in local
+// time. Rounding absorbs the hour a clock change adds or removes.
+function daysSince(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  return Math.round((new Date().setHours(0, 0, 0, 0) - new Date(y, m - 1, d)) / 86_400_000);
+}
+
+// staleAge is the days since a context's step was last set, when that is
+// more than brainnotes.contexts.staleDays (0 turns it off); otherwise 0.
+function staleAge(c) {
+  const limit = vscode.workspace.getConfiguration("brainnotes").get("contexts.staleDays");
+  const age = c.stepSince ? daysSince(c.stepSince) : 0;
+  return limit > 0 && age > limit ? age : 0;
+}
+
 function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri }) {
   const state = context.workspaceState;
   const active = () => state.get(ACTIVE);
@@ -91,14 +106,30 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
       ...c.notes.map((n) => noteItem(n, n.relPath, "contextNote")),
       ...tabs,
       ...(c.missing || []).map((m) => messageItem(`${m} (no such note)`)),
+      ...trailGroup(c),
     ];
     for (const child of children) child.hub = c.hub;
     const count = `${tabs.length} tab${tabs.length === 1 ? "" : "s"}`;
-    const item = groupItem(c.hub.title, isActive ? `active · ${count}` : count, children, "context");
+    const age = staleAge(c);
+    const description = `${isActive ? "active · " : ""}${count}${age ? ` · ${age}d` : ""}`;
+    const item = groupItem(c.hub.title, description, children, "context");
+    if (age) item.tooltip = `${c.hub.title}\nThe next step has not changed since ${c.stepSince}.`;
     item.collapsibleState = isActive ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
     item.iconPath = new vscode.ThemeIcon(isActive ? "target" : "folder");
     item.hub = c.hub;
     return item;
+  }
+
+  // trailGroup holds a context's past steps, if any; the trail's first
+  // entry is the current step, listed above.
+  function trailGroup(c) {
+    const past = c.trail.slice(1).map((entry) => messageItem(entry));
+    if (past.length === 0) return [];
+    for (const item of past) item.hub = c.hub;
+    const group = groupItem("Trail", String(past.length), past, "contextTrail");
+    group.collapsibleState = vscode.TreeItemCollapsibleState.Collapsed;
+    group.iconPath = new vscode.ThemeIcon("history");
+    return [group];
   }
 
   // tabItems are the tabs a context reopens on return: the open editors
@@ -159,6 +190,9 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   };
   // The active context's tabs follow the editors; the status bar does not change.
   context.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(() => refresh()));
+  context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration("brainnotes.contexts.staleDays")) refresh();
+  }));
 
   // pickContext offers the contexts, the active one first, then New
   // Context…, which creates one.
@@ -187,12 +221,12 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     return { uri: created.uri, title: name.trim(), seeded: Boolean(seed) };
   }
 
-  // askNext asks for a context's next step and writes it when it changed.
-  // undefined means the person pressed Escape.
+  // askNext asks for a context's next step and writes it. Confirming the same
+  // step is written too: it marks the step current. undefined means the person pressed Escape.
   async function askNext(hub, prompt) {
     const before = contexts.find((c) => c.hub.uri === hub.uri)?.next || "";
     const text = await vscode.window.showInputBox({ prompt, value: before, placeHolder: "What will you do first when you come back?" });
-    if (text !== undefined && text.trim() !== before) {
+    if (text !== undefined && (text.trim() || before)) {
       await runCommand("bn.contextNext", { hub: hub.uri, text });
     }
     return text;

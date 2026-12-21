@@ -29,6 +29,9 @@ function inert() {
 // loadExtension loads extension.js (its __test exports) or, given file,
 // another module of the extension, against the stub.
 function loadExtension(window, workspace, extra = {}, file = "./extension.js") {
+  // Settings read as unset unless the test's workspace answers them.
+  workspace.getConfiguration ??= () => ({ get: () => undefined });
+  workspace.onDidChangeConfiguration ??= () => {};
   const vscode = new Proxy({ window, workspace, Uri: { parse: uri }, ...extra }, { get: (t, k) => (k in t ? t[k] : inert()) });
   const load = Module._load;
   Module._load = function (request, ...rest) {

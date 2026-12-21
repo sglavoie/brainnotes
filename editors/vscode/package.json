@@ -25,6 +25,12 @@
     "configuration": {
       "title": "Brain Notes",
       "properties": {
+        "brainnotes.contexts.staleDays": {
+          "type": "number",
+          "default": 14,
+          "minimum": 0,
+          "description": "Mark a context in the Contexts view when its next step has not changed for more than this many days. 0 turns the marker off."
+        },
         "brainnotes.linkSuggestions": {
           "type": "boolean",
           "default": true,

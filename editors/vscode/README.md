@@ -62,12 +62,17 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   editors for the active context, the saved tabs for the others (with their column when there are
   several). A tab's inline × closes that editor
   in the active context, or drops the tab from another context's saved tabs; the context's notes
-  are unchanged. **Finish
+  are unchanged. A collapsed **Trail** group lists the context's earlier next steps with their dates,
+  newest first; it is history only. When the next step has not changed for more than
+  `brainnotes.contexts.staleDays` days (14 by default, 0 turns this off), the context's age appears
+  after its tab count, as in `2 tabs · 16d`, and its tooltip gives the date. Setting the step again
+  clears the marker, even with the same text. **Finish
   Context…** (inline check mark) archives the context note; the notes it listed stay where they are.
   The status bar and the top of Today show the active context and its next step; select either to
   change the step. The notes and next step are the context note's `context_notes` (wikilinks) and
-  `context_next` frontmatter, so they sync with the vault and `bn find 'context_next:*'` lists them;
-  any note with either key counts as a context. `Contexts/` is left out of triage by default
+  `context_next` frontmatter, and the trail is its `context_trail`, so they sync with the vault and
+  `bn find 'context_next:*'` lists them; any note with `context_notes` or `context_next` counts as a
+  context. `Contexts/` is left out of triage by default
   (`[home] triage_exclude`). The active context and the saved tabs stay in this VS Code workspace.
   VS Code does not expose split sizes, so only columns are restored.
   **Drag and drop** rearranges the view (select several notes to drag them together). A note dragged
@@ -184,6 +189,7 @@ against a real `bn lsp` (it builds `bn` with Go unless `BN_BIN` names a binary).
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
+| `brainnotes.contexts.staleDays` | `14` | Days a context's next step may stay unchanged before the Contexts view shows its age. `0` turns the marker off. |
 | `brainnotes.linkSuggestions` | `true` | Suggest note links in prose. Changes take effect while the server is running. |
 | `brainnotes.path` | `bn` | The `bn` executable. |
 | `brainnotes.vault` | `""` | Vault root passed as `--vault`. Empty uses the first workspace folder. |

@@ -269,3 +269,81 @@ test("each context lists the tabs it reopens, and × closes one", { timeout: 90_
   assert.deepEqual(await tabsOf("Work"), []);
   assert.equal(await countOf("Work"), "active · 0 tabs");
 });
+
+test("a context shows its past steps, and its age once the step is stale", { timeout: 90_000 }, async (t) => {
+  const daysAgo = (n) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((x) => String(x).padStart(2, "0")).join("-");
+  };
+  const seeded = (step, days) => `---\ncontext_next: ${step}\ncontext_trail: ["${daysAgo(days)}: ${step}"]\n---\n`;
+  const { client } = await startServer(t, {
+    "Contexts/Old.md": seeded("dig", 16),
+    "Contexts/Edge.md": seeded("wait", 14),
+    "Contexts/Fresh.md": seeded("plan", 0),
+  });
+  let staleDays = 14;
+  let onConfig;
+  const answers = [];
+  const window = {
+    tabGroups: { all: [], onDidChangeTabs() {} },
+    async showInputBox() { return answers.shift(); },
+    createStatusBarItem() { return { show() {}, hide() {} }; },
+    createTreeView() { return {}; },
+    showErrorMessage(message) { throw new Error(message); },
+  };
+  const workspace = {
+    getConfiguration: () => ({ get: (key) => (key === "contexts.staleDays" ? staleDays : undefined) }),
+    onDidChangeConfiguration(fn) { onConfig = fn; },
+  };
+  const registered = {};
+  const commands = { registerCommand: (name, fn) => { registered[name] = fn; } };
+  const TreeItemCollapsibleState = { None: 0, Collapsed: 1, Expanded: 2 };
+  const { registerContexts } = loadExtension(window, workspace, { Uri, TabInputText, TreeItemCollapsibleState, commands }, "./contexts.js");
+  let refreshed = 0;
+  const ctx = registerContexts({ subscriptions: [], workspaceState: { get: (_k, d) => d, update: async () => {} } }, {
+    NoteView: class { constructor(load) { this.load = load; } refresh() { refreshed++; } },
+    noteItem: (note) => ({ note }), messageItem: (text) => ({ text }),
+    groupItem: (label, description, children, contextValue) => ({ label, description, children, contextValue }),
+    request: (m, p) => client.sendRequest(m, p),
+    runCommand: async (command, arg) => { await client.sendRequest("workspace/executeCommand", { command, arguments: [arg] }); return true; },
+    loadPinned: async () => [], activeNoteUri: () => undefined,
+  });
+  const item = async (title) => (await ctx.view.load()).find((i) => i.label === title);
+  const trail = async (title) => (await item(title)).children.find((i) => i.label === "Trail");
+  const setStep = async (title, text) => {
+    answers.push(text);
+    await registered["brainnotes.setContextNext"](await item(title));
+  };
+
+  // Only a step older than the setting is marked; exactly that old is not.
+  const old = await item("Old");
+  assert.equal(old.description, "0 tabs · 16d");
+  assert.ok(old.tooltip.includes(daysAgo(16)));
+  for (const title of ["Edge", "Fresh"]) {
+    assert.equal((await item(title)).description, "0 tabs");
+    assert.equal((await item(title)).tooltip, undefined);
+  }
+
+  // Changing the setting re-renders; another setting does not. 0 marks nothing.
+  staleDays = 0;
+  onConfig({ affectsConfiguration: (key) => key === "brainnotes.path" });
+  assert.equal(refreshed, 0);
+  onConfig({ affectsConfiguration: (key) => key === "brainnotes.contexts.staleDays" });
+  assert.equal(refreshed, 1);
+  assert.equal((await item("Old")).description, "0 tabs");
+  staleDays = 14;
+
+  // Confirming the same step clears the marker without growing the trail.
+  await setStep("Old", "dig");
+  assert.equal((await item("Old")).description, "0 tabs");
+  assert.equal(await trail("Old"), undefined, "no past steps, no group");
+
+  // Each new step moves the one before it into the trail, newest first.
+  await setStep("Fresh", "draft");
+  await setStep("Fresh", "review");
+  const group = await trail("Fresh");
+  assert.equal(group.collapsibleState, TreeItemCollapsibleState.Collapsed);
+  assert.deepEqual(group.children.map((i) => i.text), [`${daysAgo(0)}: draft`, `${daysAgo(0)}: plan`]);
+  assert.ok(group.children.every((i) => i.command === undefined && i.contextValue === undefined));
+});
