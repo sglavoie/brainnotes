@@ -36,7 +36,7 @@ test("switching contexts saves the tabs you leave and reopens the ones you retur
     async showInputBox(options) { prompts.push(options); return answers.shift(); },
     async showTextDocument(uri, options) { shown.push({ uri: uri.toString(), column: options.viewColumn, focus: !options.preserveFocus }); },
     createStatusBarItem() { return { show() {}, hide() {} }; },
-    registerTreeDataProvider() {},
+    createTreeView() { return {}; },
     showErrorMessage(message) { throw new Error(message); },
   };
   const registered = {};
@@ -111,4 +111,88 @@ test("the Always group's + pins a picked note, leaving out pinned ones", { timeo
   await ext.pinNote({ contextValue: "alwaysGroup", children: [pinned] });
   assert.ok(!offered.includes("Pinned") && offered.includes("Filed"), `offered ${offered}`);
   assert.match(fs.readFileSync(path.join(vault, "Soil.md"), "utf8"), /^---\npinned: /);
+});
+
+test("dragging in Contexts moves notes, pins, unpins, reorders and starts contexts", { timeout: 90_000 }, async (t) => {
+  const { vault, client } = await startServer(t, {
+    ...notes,
+    "Loose.md": "# Loose\n",
+    "Pinned.md": "---\npinned: 1\n---\n\nKept.\n",
+    "Contexts/Work.md": "---\ncontext_notes: [\"[[Filed]]\", \"[[Soil]]\"]\ncontext_next: plan\n---\n",
+    "Contexts/Garden.md": "---\ncontext_notes: []\ncontext_next: dig\n---\n",
+  });
+  const uriOf = (rel) => pathToFileURL(path.join(vault, rel)).href;
+  const read = (rel) => fs.readFileSync(path.join(vault, rel), "utf8");
+  const answers = [];
+  let tree;
+  const window = {
+    createStatusBarItem() { return { show() {}, hide() {} }; },
+    createTreeView(_id, options) { tree = options; return {}; },
+    async showInputBox() { return answers.shift(); },
+    showErrorMessage(message) { throw new Error(message); },
+  };
+  class DataTransferItem { constructor(value) { this.value = value; } async asString() { return this.value; } }
+  const commands = { registerCommand() {} };
+  const { registerContexts } = loadExtension(window, {}, { Uri, DataTransferItem, commands }, "./contexts.js");
+  const runCommand = async (command, arg) => { await client.sendRequest("workspace/executeCommand", { command, arguments: [arg] }); return true; };
+  const pinned = async () => {
+    const notes = await client.sendRequest("bn/pinned", {});
+    return notes.map((note) => ({ note, contextValue: "pinnedNote" }));
+  };
+  const ctx = registerContexts({ subscriptions: [], workspaceState: { get: (_k, d) => d, update: async () => {} } }, {
+    NoteView: class { constructor(load) { this.load = load; } refresh() {} },
+    noteItem: (note, _d, contextValue) => ({ note, contextValue }), messageItem: (text) => ({ text }),
+    groupItem: (label, _d, children, contextValue) => ({ label, children, contextValue }),
+    request: (m, p) => client.sendRequest(m, p), runCommand, loadPinned: pinned, activeNoteUri: () => undefined,
+  });
+  // tree() is the view as shown: Always, then each context, by title.
+  const view = async () => {
+    const [always, ...contexts] = await ctx.view.load();
+    const byTitle = Object.fromEntries(contexts.map((c) => [c.label, c]));
+    const note = (c, title) => byTitle[c].children.find((i) => i.contextValue === "contextNote" && i.note.title === title);
+    const listed = Object.fromEntries(contexts.map((c) => [c.label, c.children.filter((i) => i.contextValue === "contextNote").map((i) => i.note.title)]));
+    return { always, byTitle, note, listed, order: contexts.map((c) => c.label) };
+  };
+  const drag = async (items, target) => {
+    const data = new Map();
+    tree.dragAndDropController.handleDrag(items, { set: (k, v) => data.set(k, v) });
+    await tree.dragAndDropController.handleDrop(target, { get: (k) => data.get(k) });
+  };
+
+  let v = await view();
+  assert.deepEqual(v.listed, { Garden: [], Work: ["Filed", "Soil"] });
+  // Down within a context: Filed lands after Soil.
+  await drag([v.note("Work", "Filed")], v.note("Work", "Soil"));
+  v = await view();
+  assert.deepEqual(v.listed.Work, ["Soil", "Filed"]);
+  // Onto another context: a move.
+  await drag([v.note("Work", "Soil")], v.byTitle.Garden);
+  v = await view();
+  assert.deepEqual(v.listed, { Garden: ["Soil"], Work: ["Filed"] });
+  // Onto Always: pinned and out of Work.
+  await drag([v.note("Work", "Filed")], v.always);
+  v = await view();
+  assert.deepEqual(v.listed.Work, []);
+  assert.match(read("Filed.md"), /^---\npinned: 2(\.0)?\n---\n/);
+  // Out of Always onto a note: unpinned and in front of it.
+  const kept = v.always.children.find((i) => i.note.title === "Pinned");
+  await drag([kept], v.note("Garden", "Soil"));
+  v = await view();
+  assert.deepEqual(v.listed.Garden, ["Pinned", "Soil"]);
+  assert.doesNotMatch(read("Pinned.md"), /pinned/);
+  // An editor tab (a file URI) is added and leaves nothing.
+  await tree.dragAndDropController.handleDrop(v.byTitle.Work, { get: (k) => k === "text/uri-list" ? new DataTransferItem(uriOf("Loose.md")) : undefined });
+  v = await view();
+  assert.deepEqual(v.listed.Work, ["Loose"]);
+  // Contexts reorder: Work onto Always goes to the top, and stays there.
+  await drag([v.byTitle.Work], v.always);
+  v = await view();
+  assert.deepEqual(v.order, ["Work", "Garden"]);
+  assert.match(read("Contexts/Contexts.md"), /contexts:\n {2}- '\[\[Work\]\]'\n {2}- '\[\[Garden\]\]'/);
+  // Several notes onto empty space start a new context holding them.
+  answers.push("Errands", "go");
+  await drag([v.note("Garden", "Pinned"), v.note("Garden", "Soil")], undefined);
+  v = await view();
+  assert.deepEqual(v.listed, { Work: ["Loose"], Garden: [], Errands: ["Pinned", "Soil"] });
+  assert.deepEqual(v.order, ["Work", "Garden", "Errands"]);
 });

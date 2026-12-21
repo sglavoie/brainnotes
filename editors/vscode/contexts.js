@@ -6,6 +6,7 @@
 // had open, are this workspace's own state. Switching saves the tabs to the
 // context you leave, asks for its next step, closes them and reopens the
 // tabs of the one you enter. Pinned notes ("Always") stay open throughout.
+// Dragging rearranges it all: see dropController.
 "use strict";
 
 const path = require("path");
@@ -13,6 +14,8 @@ const vscode = require("vscode");
 
 const ACTIVE = "brainnotes.activeContext";
 const LAYOUTS = "brainnotes.contextLayouts";
+const TREE_MIME = "application/vnd.code.tree.brainnotes.contexts";
+const URI_LIST = "text/uri-list";
 
 function textTabs() {
   return vscode.window.tabGroups.all.flatMap((g) => g.tabs.filter((t) => t.input instanceof vscode.TabInputText));
@@ -97,14 +100,15 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
 
   async function load() {
     const always = await loadPinned();
+    for (const item of always) item.always = true;
     const group = groupItem("Always", String(always.length), always, "alwaysGroup");
     group.iconPath = new vscode.ThemeIcon("pinned");
     await fetch();
-    // The active context first, then by title as the server sorts them.
-    const ordered = [...contexts].sort((a, b) => (b.hub.uri === active()) - (a.hub.uri === active()));
-    const items = [group, ...ordered.map(contextItem)];
+    // In the server's order: the one you dragged, then by title.
+    const items = [group, ...contexts.map(contextItem)];
     if (contexts.length === 0) {
       const start = messageItem("New Context…");
+      start.newContext = true;
       start.iconPath = new vscode.ThemeIcon("add");
       start.command = { command: "brainnotes.newContext", title: "New Context…" };
       items.push(start);
@@ -129,11 +133,12 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     })).sort((a, b) => (b.hub.uri === active()) - (a.hub.uri === active()));
     picks.push({ label: "$(add) New Context…", create: true });
     const pick = await vscode.window.showQuickPick(picks, { placeHolder, matchOnDetail: true });
-    return pick?.create ? newContext(seed) : pick?.hub;
+    return pick?.create ? newContext(seed && { uris: [seed.uri] }) : pick?.hub;
   }
 
   // newContext asks for a name and a first step, creates the context note
-  // (holding seed's note, when given) and answers it as a pick.
+  // (holding seed's notes, moved from seed's from or unpin, when given) and
+  // answers it as a pick.
   async function newContext(seed) {
     const name = await vscode.window.showInputBox({
       prompt: "Name the context", placeHolder: "Tax return 2026, Work, bn contexts feature…",
@@ -141,7 +146,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     if (!name?.trim()) return undefined;
     const next = await vscode.window.showInputBox({ prompt: `First step for ${name.trim()}`, placeHolder: "What will you do first?" });
     if (next === undefined) return undefined;
-    const created = await request("workspace/executeCommand", { command: "bn.contextCreate", arguments: [{ name, next, uri: seed?.uri }] });
+    const created = await request("workspace/executeCommand", { command: "bn.contextCreate", arguments: [{ ...seed, name, next }] });
     await fetch();
     return { uri: created.uri, title: name.trim(), seeded: Boolean(seed) };
   }
@@ -283,7 +288,90 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     return item;
   }
 
-  context.subscriptions.push(vscode.window.registerTreeDataProvider("brainnotes.contexts", view));
+  // sourceOf is where a dragged note leaves: its context, or the pinned
+  // list. A context's own note, or a note from elsewhere, leaves nothing.
+  const sourceOf = (item) => item.contextValue === "contextNote" ? { from: item.hub.uri } : item.always ? { unpin: true } : {};
+
+  // dropNotes moves notes, grouped by where they come from, to the target:
+  // a context (before a note of it), the Always group, or empty space,
+  // which starts a new context holding them. Each group is one write.
+  async function dropNotes(groups, target) {
+    if (!target || target.newContext) {
+      const [first, ...rest] = groups;
+      const hub = await newContext({ uris: first.uris, ...first.source });
+      view.refresh();
+      for (const g of hub ? rest : []) await runCommand("bn.contextPlace", { uris: g.uris, hub: hub.uri, ...g.source });
+      return;
+    }
+    const dest = target.always || target.contextValue === "alwaysGroup" ? { pin: true }
+      : target.hub ? { hub: target.hub.uri, before: target.contextValue === "contextNote" ? target.note.uri : undefined }
+      : undefined;
+    for (const g of dest ? groups : []) {
+      if (g.source.unpin && dest.pin) continue;
+      let before = dest.before;
+      if (g.source.from === dest.hub && before) {
+        // Within one context, a note dropped further down lands after the target.
+        const order = contexts.find((c) => c.hub.uri === dest.hub)?.notes.map((n) => n.uri) || [];
+        if (g.uris.includes(before)) continue;
+        const at = order.indexOf(before);
+        if (g.uris.every((u) => order.indexOf(u) < at)) before = order.slice(at + 1).find((u) => !g.uris.includes(u));
+      }
+      await runCommand("bn.contextPlace", { uris: g.uris, ...dest, before, ...g.source });
+    }
+  }
+
+  // dropContexts reorders the contexts: before the one dropped on, or after it
+  // when dragged down; at the top on Always and at the end on empty space.
+  async function dropContexts(dragged, target) {
+    const order = contexts.map((c) => c.hub.uri);
+    const moving = dragged.map((i) => i.hub.uri);
+    const rest = order.filter((u) => !moving.includes(u));
+    let at = rest.length;
+    if (target?.always || target?.contextValue === "alwaysGroup") at = 0;
+    else if (target?.hub && !moving.includes(target.hub.uri)) {
+      at = rest.indexOf(target.hub.uri);
+      if (moving.every((u) => order.indexOf(u) < order.indexOf(target.hub.uri))) at += 1;
+    } else if (target?.hub) return;
+    rest.splice(at, 0, ...moving);
+    if (rest.join() !== order.join()) await runCommand("bn.contextOrder", { hubs: rest });
+  }
+
+  const dropController = {
+    dragMimeTypes: [URI_LIST],
+    dropMimeTypes: [TREE_MIME, URI_LIST],
+    handleDrag(items, data) {
+      data.set(TREE_MIME, new vscode.DataTransferItem(items));
+      const uris = items.filter((i) => i.note).map((i) => i.note.uri);
+      if (uris.length > 0) data.set(URI_LIST, new vscode.DataTransferItem(uris.join("\r\n")));
+    },
+    async handleDrop(target, data) {
+      try {
+        const own = data.get(TREE_MIME)?.value;
+        if (own?.length && own.every((i) => i.contextValue === "context")) return await dropContexts(own, target);
+        const groups = new Map();
+        if (own?.length) {
+          for (const item of own.filter((i) => i.note)) {
+            const source = sourceOf(item);
+            const key = JSON.stringify(source);
+            if (!groups.has(key)) groups.set(key, { source, uris: [] });
+            groups.get(key).uris.push(item.note.uri);
+          }
+        } else {
+          // Editor tabs, Explorer files and the other Brain Notes views.
+          const text = await data.get(URI_LIST)?.asString();
+          const uris = (text || "").split(/\r?\n/).filter((u) => u && !u.startsWith("#") && vscode.Uri.parse(u).fsPath.endsWith(".md"));
+          if (uris.length > 0) groups.set("", { source: {}, uris });
+        }
+        if (groups.size > 0) await dropNotes([...groups.values()], target);
+      } catch (err) {
+        vscode.window.showErrorMessage(`Brain Notes: ${err.message}`);
+      }
+    },
+  };
+
+  context.subscriptions.push(vscode.window.createTreeView("brainnotes.contexts", {
+    treeDataProvider: view, dragAndDropController: dropController, canSelectMany: true,
+  }));
   return { view, todayItem, switchContext };
 }
 

@@ -294,3 +294,34 @@ func readLSPReply(t *testing.T, r *bufio.Reader, method, id string) lspReply {
 		}
 	}
 }
+
+// lspContextDropMutations are the language server's drag-and-drop writes in
+// the Contexts view.
+func lspContextDropMutations() []mutation {
+	return []mutation{
+		{
+			name: "lsp/context-place",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"Alpha.md": "---\nstatus: draft\ncontext_notes:\n  - \"[[Gamma]]\"\n---\n\nAlpha body.\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextPlace", map[string]any{
+					"uris": []string{lspURI(h, "Notes/Gamma.md")}, "pin": true, "from": lspURI(h, "Alpha.md"),
+				})
+			},
+			touches: []string{"Alpha.md", "Notes/Gamma.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/context-order",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"Alpha.md": "---\nstatus: draft\ncontext_next: plan\n---\n\nAlpha body.\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.contextOrder", map[string]any{"hubs": []string{lspURI(h, "Alpha.md")}})
+			},
+			touches: []string{"Contexts/Contexts.md"}, journaled: true, overHTTP: true,
+		},
+	}
+}

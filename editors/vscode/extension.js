@@ -1641,6 +1641,16 @@ function registerTabbedView(context, id, tabs) {
       getChildren: (parent) => tabs[active].getChildren(parent),
       getTreeItem: (item) => tabs[active].getTreeItem(item),
     },
+    // Notes drag out as file URIs, which the Contexts view and editors take.
+    dragAndDropController: {
+      dragMimeTypes: ["text/uri-list"],
+      dropMimeTypes: [],
+      handleDrag(items, data) {
+        const uris = items.filter((i) => i.note?.uri).map((i) => i.note.uri);
+        if (uris.length > 0) data.set("text/uri-list", new vscode.DataTransferItem(uris.join("\r\n")));
+      },
+    },
+    canSelectMany: true,
   });
   context.subscriptions.push(view, changes);
   for (const provider of new Set(Object.values(tabs))) {

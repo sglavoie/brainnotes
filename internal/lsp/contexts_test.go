@@ -125,3 +125,133 @@ func TestClearingTheStepKeepsAContext(t *testing.T) {
 		t.Fatalf("contexts = %+v, want Loose with no step", g)
 	}
 }
+
+func contextFiles() map[string]string {
+	files := filingFiles()
+	files["Contexts/Work.md"] = "---\ncontext_notes:\n  - \"[[Filed]]\"\n  - \"[[Loose]]\"\ncontext_next: plan\n---\n\n# Work\n"
+	files["Contexts/Home life.md"] = "---\ncontext_notes: []\ncontext_next: rest\n---\n\n# Home life\n"
+	files["Pinned.md"] = "---\npinned: 1\n---\n\nAlways at hand.\n"
+	return files
+}
+
+func contextNotes(t *testing.T, c *testClient) map[string][]string {
+	t.Helper()
+	out := map[string][]string{}
+	for _, g := range contextsOf(t, c).Contexts {
+		out[g.Hub.Title] = []string{}
+		for _, n := range g.Notes {
+			out[g.Hub.Title] = append(out[g.Hub.Title], n.Title)
+		}
+	}
+	return out
+}
+
+func TestContextPlaceMovesNotesInOneWrite(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: contextFiles()})
+	work, home := c.uri("Contexts/Work.md"), c.uri("Contexts/Home life.md")
+	place := func(a contextPlaceArgs) {
+		t.Helper()
+		if err := c.execute(&command{Command: commandContextPlace, Arguments: []any{a}}); err != nil {
+			t.Fatalf("place %+v: %v", a, err)
+		}
+	}
+	check := func(step string, want map[string][]string) {
+		t.Helper()
+		if got := contextNotes(t, c); !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: contexts = %v, want %v", step, got, want)
+		}
+	}
+	// Reorder within one context: Loose before Filed.
+	place(contextPlaceArgs{URIs: []string{c.uri("Loose.md")}, Hub: work, Before: c.uri("Filed.md"), contextSource: contextSource{From: work}})
+	check("reorder", map[string][]string{"Work": {"Loose", "Filed"}, "Home life": {}})
+	// Move both to another context.
+	place(contextPlaceArgs{URIs: []string{c.uri("Filed.md"), c.uri("Loose.md")}, Hub: home, contextSource: contextSource{From: work}})
+	check("move", map[string][]string{"Work": {}, "Home life": {"Filed", "Loose"}})
+	// Pin one out of its context.
+	place(contextPlaceArgs{URIs: []string{c.uri("Loose.md")}, Pin: true, contextSource: contextSource{From: home}})
+	check("pin", map[string][]string{"Work": {}, "Home life": {"Filed"}})
+	if text := c.vault.Read(t, "Loose.md"); !strings.Contains(text, "pinned: 2") || !strings.HasSuffix(text, "\nAnother project roadmap and planning note.\n") {
+		t.Fatalf("Loose.md = %q", text)
+	}
+	// Unpin it into a context, first in the list.
+	place(contextPlaceArgs{URIs: []string{c.uri("Loose.md")}, Hub: home, Before: c.uri("Filed.md"), contextSource: contextSource{Unpin: true}})
+	check("unpin", map[string][]string{"Work": {}, "Home life": {"Loose", "Filed"}})
+	if text := c.vault.Read(t, "Loose.md"); strings.Contains(text, "pinned") {
+		t.Fatalf("Loose.md still pinned: %q", text)
+	}
+	// Adding from outside (an editor tab) leaves the source alone.
+	place(contextPlaceArgs{URIs: []string{c.uri("Pinned.md")}, Hub: work})
+	check("add", map[string][]string{"Work": {"Pinned"}, "Home life": {"Loose", "Filed"}})
+	if text := c.vault.Read(t, "Pinned.md"); !strings.Contains(text, "pinned: 1") {
+		t.Fatalf("Pinned.md = %q", text)
+	}
+	if err := c.execute(&command{Command: commandContextPlace, Arguments: []any{contextPlaceArgs{URIs: []string{work}, Hub: work}}}); err == nil {
+		t.Fatal("placing a context note in itself should be refused")
+	}
+}
+
+func TestContextPlaceIsOneUndo(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: contextFiles()})
+	work, home := c.uri("Contexts/Work.md"), c.uri("Contexts/Home life.md")
+	before := []string{c.vault.Read(t, "Contexts/Work.md"), c.vault.Read(t, "Contexts/Home life.md")}
+	a := contextPlaceArgs{URIs: []string{c.uri("Loose.md")}, Hub: home, contextSource: contextSource{From: work}}
+	if err := c.execute(&command{Command: commandContextPlace, Arguments: []any{a}}); err != nil {
+		t.Fatalf("place: %v", err)
+	}
+	var preview undoPreview
+	if err := c.request("bn/undoPreview", map[string]any{}, &preview); err != nil || len(preview.Changes) != 2 {
+		t.Fatalf("undo preview = %+v (%v), want both contexts in one entry", preview, err)
+	}
+	if err := c.execute(&command{Command: commandUndo, Arguments: []any{undoArgs{EntryID: preview.EntryID}}}); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if after := []string{c.vault.Read(t, "Contexts/Work.md"), c.vault.Read(t, "Contexts/Home life.md")}; !reflect.DeepEqual(after, before) {
+		t.Fatalf("after one undo = %q, want %q", after, before)
+	}
+}
+
+func TestContextOrderSortsTheView(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: contextFiles()})
+	titles := func() []string {
+		var out []string
+		for _, g := range contextsOf(t, c).Contexts {
+			out = append(out, g.Hub.Title)
+		}
+		return out
+	}
+	if got := titles(); !reflect.DeepEqual(got, []string{"Home life", "Work"}) {
+		t.Fatalf("by title = %v", got)
+	}
+	order := func(hubs ...string) {
+		t.Helper()
+		if err := c.execute(&command{Command: commandContextOrder, Arguments: []any{contextOrderArgs{Hubs: hubs}}}); err != nil {
+			t.Fatalf("order: %v", err)
+		}
+	}
+	order(c.uri("Contexts/Work.md"), c.uri("Contexts/Home life.md"))
+	if got := titles(); !reflect.DeepEqual(got, []string{"Work", "Home life"}) {
+		t.Fatalf("ordered = %v", got)
+	}
+	want := "---\ncontexts:\n  - '[[Work]]'\n  - '[[Home life]]'\n---\n\n# Contexts\n\nThe order of the Contexts view, which drag and drop changes.\n"
+	if got := c.vault.Read(t, contextOrderRel); got != want {
+		t.Fatalf("%s = %q, want %q", contextOrderRel, got, want)
+	}
+	// An unlisted context follows the listed ones; a second order rewrites the list.
+	c.vault.Write(t, "Contexts/Admin.md", "---\ncontext_next: file\n---\n")
+	order(c.uri("Contexts/Home life.md"), c.uri("Contexts/Work.md"))
+	if got := titles(); !reflect.DeepEqual(got, []string{"Home life", "Work", "Admin"}) {
+		t.Fatalf("reordered = %v", got)
+	}
+}
+
+func TestContextCreateTakesDroppedNotes(t *testing.T) {
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: contextFiles()})
+	arg := contextCreateArgs{Name: "Errands", URIs: []string{c.uri("Loose.md"), c.uri("Filed.md")}, contextSource: contextSource{From: c.uri("Contexts/Work.md")}}
+	if err := c.request("workspace/executeCommand", map[string]any{"command": commandContextCreate, "arguments": []any{arg}}, nil); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	want := map[string][]string{"Errands": {"Loose", "Filed"}, "Work": {}, "Home life": {}}
+	if got := contextNotes(t, c); !reflect.DeepEqual(got, want) {
+		t.Fatalf("contexts = %v, want %v", got, want)
+	}
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"path"
-	"sort"
 	"strings"
 
 	"github.com/sglavoie/brainnotes/internal/noteops"
@@ -42,8 +41,8 @@ type contextsResult struct {
 	Contexts []contextGroup `json:"contexts"`
 }
 
-// handleContexts answers bn/contexts: every note with a working set, by
-// title.
+// handleContexts answers bn/contexts: every note with a working set, in the
+// order sortContexts gives.
 func (s *Server) handleContexts(context.Context, json.RawMessage) (any, error) {
 	snap, err := s.ws.snapshot(s.docs)
 	if err != nil {
@@ -55,9 +54,7 @@ func (s *Server) handleContexts(context.Context, json.RawMessage) (any, error) {
 			out.Contexts = append(out.Contexts, g)
 		}
 	}
-	sort.Slice(out.Contexts, func(i, j int) bool {
-		return strings.ToLower(out.Contexts[i].Hub.Title) < strings.ToLower(out.Contexts[j].Hub.Title)
-	})
+	sortContexts(snap, s.ws.canonical(s.ws.abs(contextOrderRel)), out.Contexts)
 	return out, nil
 }
 
@@ -127,13 +124,17 @@ func (s *snapshot) itemPaths(item any) []string {
 type contextCreateArgs struct {
 	Name string `json:"name"`
 	Next string `json:"next"`
-	// URI, when set, names a note the new context starts with.
-	URI string `json:"uri,omitempty"`
+	// URI and URIs, when set, name the notes the new context starts with;
+	// the source, when set, is where they move from.
+	URI  string   `json:"uri,omitempty"`
+	URIs []string `json:"uris,omitempty"`
+	contextSource
 }
 
 // runContextCreate creates Contexts/<name>.md holding the first step and a
-// working set that is empty or holds the note it started from, and answers
-// its URI. An existing note is refused.
+// working set that is empty or holds the notes it started from, and answers
+// its URI. An existing note is refused. Notes that move from a context or
+// the pinned list leave it in the same journaled write.
 func (s *Server) runContextCreate(ctx context.Context, args []json.RawMessage) (any, error) {
 	a, err := objectArg[contextCreateArgs](args)
 	if err != nil {
@@ -148,14 +149,14 @@ func (s *Server) runContextCreate(ctx context.Context, args []json.RawMessage) (
 	if err != nil {
 		return nil, errorf(codeInvalidParams, "next: %v", err)
 	}
-	notes, err := s.startingNotes(a.URI)
+	writes, notes, err := s.startingNotes(a)
 	if err != nil {
 		return nil, err
 	}
 	rel := path.Join(contextFolder, name+".md")
 	text := "---\n" + contextNotesKey + ": " + notes + "\n" + contextNextKey + ": " + string(next) + "\n---\n\n# " + name + "\n"
-	write := noteops.TextRewrite{RelPath: rel, Content: []byte(text)}
-	if err := s.commitTexts(ctx, "context-create", s.command("create the context %q", name), []noteops.TextRewrite{write}); err != nil {
+	writes = append(writes, noteops.TextRewrite{RelPath: rel, Content: []byte(text)})
+	if err := s.commitTexts(ctx, "context-create", s.command("create the context %q", name), writes); err != nil {
 		return nil, err
 	}
 	return map[string]string{"uri": pathToURI(s.ws.abs(rel))}, nil
@@ -178,26 +179,34 @@ func (s *Server) checkContextName(name string) error {
 	return nil
 }
 
-// startingNotes is the YAML flow list a new context starts with: empty, or
-// the link to the note uri names.
-func (s *Server) startingNotes(uri string) (string, error) {
-	if uri == "" {
-		return "[]", nil
+// startingNotes is the YAML flow list a new context starts with, empty or
+// linking the notes a names, and the writes that take those notes out of
+// where they came from.
+func (s *Server) startingNotes(a contextCreateArgs) ([]noteops.TextRewrite, string, error) {
+	uris := a.URIs
+	if a.URI != "" {
+		uris = append([]string{a.URI}, uris...)
 	}
-	p, ok := uriToPath(uri)
-	if !ok {
-		return "", errorf(codeInvalidParams, "not a file URI: %s", uri)
+	if len(uris) == 0 {
+		return nil, "[]", nil
 	}
-	snap, err := s.ws.snapshot(s.docs)
+	p, err := s.newContextPlan()
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	n := snap.note(s.ws.canonical(p))
-	if n == nil {
-		return "", errorf(codeInvalidParams, "%s is not a note in the vault", relTo(s.ws.root(), p))
+	paths, err := p.paths(uris)
+	if err != nil {
+		return nil, "", err
 	}
-	link, err := json.Marshal("[[" + snap.linkTarget(n) + "]]")
-	return "[" + string(link) + "]", err
+	if err := p.leave(a.contextSource, paths); err != nil {
+		return nil, "", err
+	}
+	writes, err := p.writes()
+	if err != nil {
+		return nil, "", err
+	}
+	links, err := json.Marshal(p.links(paths))
+	return writes, string(links), err
 }
 
 type contextNoteArgs struct {

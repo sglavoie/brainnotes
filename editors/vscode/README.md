@@ -64,6 +64,16 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
   any note with either key counts as a context. `Contexts/` is left out of triage by default
   (`[home] triage_exclude`). The active context and the saved tabs stay in this VS Code workspace.
   VS Code does not expose split sizes, so only columns are restored.
+  **Drag and drop** rearranges the view (select several notes to drag them together). A note dragged
+  onto a context moves there from the context it was in; dropped on a note, it goes before it (after
+  it, when dragged down within its own context). Dropped on **Always** it is pinned and leaves its
+  context; dragged out of Always it is unpinned. Editor tabs, Explorer files and notes from the
+  other Brain Notes views are added without leaving anything. Dropping notes on the empty space
+  below the contexts asks for a name and starts a new context holding them. Dragging always moves:
+  to keep a note in a second context too, use **Add Note to Context…**. Each drop is one journaled
+  change, so one `bn undo` takes it back. Contexts themselves are dragged into any order (onto
+  Always for the top, onto empty space for the end); the order is the `contexts` list of
+  `Contexts/Contexts.md`, so it syncs too, and contexts it does not list follow by title.
 - **Sidebar**. Choose a tab from each view's title bar. The filled dot and the name
   beside the view title identify the selected tab. A new workspace starts on Today,
   Backlinks and Triage, then remembers your selections. A tab removed in 0.7 (Pinned, Unfiled,
