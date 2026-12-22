@@ -2,7 +2,7 @@
   "name": "brainnotes",
   "displayName": "Brain Notes",
   "description": "Wikilinks, backlinks, Markdown preview of embeds and query blocks, a local graph, contexts (working sets with a next step and saved editor tabs), pasted attachments, Home, triage (unfiled and Daily Fixes), library (pinned and saved views), related notes, unlinked mentions, filing, cockpit hygiene, undo, attachments, synthesis, completion, hover previews and vault diagnostics for a Brain Notes (bn) vault, from `bn lsp`.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "sglavoie",
   "license": "MIT",
   "private": true,
@@ -444,7 +444,7 @@
       {
         "command": "brainnotes.removeFromContext",
         "title": "Remove from Context",
-        "icon": "$(close)",
+        "icon": "$(remove)",
         "enablement": "brainnotes.vaultWritable"
       },
       {
@@ -831,12 +831,12 @@
         },
         {
           "command": "brainnotes.removeFromContext",
-          "when": "view == brainnotes.contexts && viewItem == contextNote",
-          "group": "inline@1"
+          "when": "view == brainnotes.contexts && viewItem =~ /^contextNote/",
+          "group": "inline@2"
         },
         {
           "command": "brainnotes.closeContextTab",
-          "when": "view == brainnotes.contexts && viewItem == contextTab",
+          "when": "view == brainnotes.contexts && viewItem =~ /^context(Note)?Tab$/",
           "group": "inline@1"
         },
         {

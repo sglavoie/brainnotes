@@ -127,11 +127,20 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     next.contextValue = "contextNext";
     next.command = { command: "brainnotes.setContextNext", title: "Set Next Step…", arguments: [{ hub: c.hub }] };
     const tabs = tabItems(c.hub, isActive);
+    // A note of the context that is also a tab is listed once, in the
+    // context's order, and its × closes the tab as for any other.
+    const folder = (rel) => path.posix.dirname(rel) === "." ? "" : path.posix.dirname(rel);
+    const notes = c.notes.map((n) => {
+      const tab = tabs.find((t) => t.tab.uri === vscode.Uri.parse(n.uri).toString());
+      const item = noteItem(n, [folder(n.relPath), tab?.description].filter(Boolean).join(" · "), tab ? "contextNoteTab" : "contextNote");
+      item.tab = tab?.tab;
+      return item;
+    });
     const children = [
       next,
       noteItem(c.hub, "context note", "contextHub"),
-      ...c.notes.map((n) => noteItem(n, n.relPath, "contextNote")),
-      ...tabs,
+      ...notes,
+      ...tabs.filter((t) => !notes.some((n) => n.tab === t.tab)),
       ...(c.missing || []).map((m) => messageItem(`${m} (no such note)`)),
       ...trailGroup(c),
     ];
@@ -461,7 +470,18 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
 
   // sourceOf is where a dragged note leaves: its context, or the pinned
   // list. A context's own note, or a note from elsewhere, leaves nothing.
-  const sourceOf = (item) => item.contextValue === "contextNote" ? { from: item.hub.uri } : item.always ? { unpin: true } : {};
+  const member = (item) => item?.contextValue === "contextNote" || item?.contextValue === "contextNoteTab";
+  const sourceOf = (item) => member(item) ? { from: item.hub.uri } : item.always ? { unpin: true } : {};
+
+  // openIn opens notes dropped into a context as its tabs: in the editor for
+  // the active one, at the end of its saved tabs for another.
+  async function openIn(hub, uris) {
+    if (hub === active()) return restoreLayout(uris.map((uri) => ({ uri })));
+    const layouts = state.get(LAYOUTS, {});
+    const saved = layouts[hub]?.length ? layouts[hub] : [{ uri: vscode.Uri.parse(hub).toString(), focused: true }];
+    const added = uris.map((u) => vscode.Uri.parse(u).toString()).filter((u) => !saved.some((t) => t.uri === u));
+    await state.update(LAYOUTS, { ...layouts, [hub]: [...saved, ...added.map((uri) => ({ uri, column: 1 }))] });
+  }
 
   // dropNotes moves notes, grouped by where they come from, to the target:
   // a context (before a note of it), the Always group, or empty space,
@@ -470,12 +490,15 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
     if (!target || target.newContext) {
       const [first, ...rest] = groups;
       const hub = await newContext({ uris: first.uris, ...first.source });
+      if (!hub) return;
       view.refresh();
-      for (const g of hub ? rest : []) await runCommand("bn.contextPlace", { uris: g.uris, hub: hub.uri, ...g.source });
+      const placed = [...first.uris];
+      for (const g of rest) if (await runCommand("bn.contextPlace", { uris: g.uris, hub: hub.uri, ...g.source })) placed.push(...g.uris);
+      await openIn(hub.uri, placed);
       return;
     }
     const dest = target.always || target.contextValue === "alwaysGroup" ? { pin: true }
-      : target.hub ? { hub: target.hub.uri, before: target.contextValue === "contextNote" ? target.note.uri : undefined }
+      : target.hub ? { hub: target.hub.uri, before: member(target) ? target.note.uri : undefined }
       : undefined;
     for (const g of dest ? groups : []) {
       if (g.source.unpin && dest.pin) continue;
@@ -487,7 +510,9 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
         const at = order.indexOf(before);
         if (g.uris.every((u) => order.indexOf(u) < at)) before = order.slice(at + 1).find((u) => !g.uris.includes(u));
       }
-      await runCommand("bn.contextPlace", { uris: g.uris, ...dest, before, ...g.source });
+      const placed = await runCommand("bn.contextPlace", { uris: g.uris, ...dest, before, ...g.source });
+      // A reorder within one context opens nothing.
+      if (placed && dest.hub && g.source.from !== dest.hub) await openIn(dest.hub, g.uris);
     }
   }
 

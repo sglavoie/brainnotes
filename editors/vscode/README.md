@@ -65,8 +65,10 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     click, without asking for the next step. Each context lists the tabs it will reopen and shows their
     count beside its name: the open editors for the active context, the saved tabs for the others (with
     their column when there are several). A tab's inline × closes that editor in the active context, or
-    drops the tab from another context's saved tabs; the context's notes are unchanged. VS Code does
-    not expose split sizes, so only columns are restored.
+    drops the tab from another context's saved tabs; the context's notes are unchanged. A note of the
+    context that is also one of its tabs is listed once, in the context's order, with both its × and
+    Remove from Context (−). Notes show their folder, if any. VS Code does not expose split sizes, so only
+    columns are restored.
   - **Where was I**. A collapsed **Trail** group lists the context's earlier next steps with their
     dates, newest first; it is history only. When the next step has not changed for more than
     `brainnotes.contexts.staleDays` days (14 by default, 0 turns this off), the context's age appears
@@ -92,7 +94,9 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     it, when dragged down within its own context). Dropped on **Always** it is pinned and leaves its
     context; dragged out of Always it is unpinned. Editor tabs, Explorer files and notes from the
     other Brain Notes views are added without leaving anything. Dropping notes on the empty space
-    below the contexts asks for a name and starts a new context holding them. Dragging always moves:
+    below the contexts asks for a name and starts a new context holding them. A note dropped into a
+    context also becomes one of its tabs: it opens in the editor for the active context, and joins the
+    saved tabs of any other (reordering within a context opens nothing). Dragging always moves:
     to keep a note in a second context too, use **Add Note to Context…**. Each drop is one journaled
     change, so one `bn undo` takes it back. Contexts themselves are dragged into any order (onto
     Always for the top, onto empty space for the end).
@@ -198,7 +202,7 @@ See [docs/integrations.md](../../docs/integrations.md) for what each feature rea
 ```sh
 npm install
 npx @vscode/vsce package
-code --install-extension brainnotes-0.11.0.vsix
+code --install-extension brainnotes-0.12.0.vsix
 ```
 
 `node --test inbox.test.cjs brief.test.cjs contexts.test.cjs` runs the inbox, Brief and Contexts command tests
