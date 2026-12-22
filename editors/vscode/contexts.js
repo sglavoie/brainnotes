@@ -75,6 +75,13 @@ function contextCaptures(entries, title) {
   return entries.filter((e) => e.text.startsWith(`[[${title}]]`) || e.text.startsWith(`[[${title}|`));
 }
 
+// canTagCaptures is whether a link to title survives the capture writer, which
+// folds each run of whitespace to one space, and is not cut short by "]" or "|".
+// Any other title's captures could count for a different context.
+function canTagCaptures(title) {
+  return !/ {2}|[^\S ]|[\u0085\]|]/.test(title);
+}
+
 function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri, showCaptures, onFinish }) {
   const state = context.workspaceState;
   const active = () => state.get(ACTIVE);
@@ -529,4 +536,4 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   return { view, todayItem, switchContext, activeHub };
 }
 
-module.exports = { registerContexts, contextCaptures, layoutOf, restoreLayout };
+module.exports = { registerContexts, contextCaptures, canTagCaptures, layoutOf, restoreLayout };

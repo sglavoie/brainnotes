@@ -12,7 +12,7 @@
 
 const { scopedPropertyCommands } = require("./scopedProperties");
 const { registerProperties, registerPreviewDialog } = require("./properties");
-const { registerContexts, contextCaptures } = require("./contexts");
+const { registerContexts, contextCaptures, canTagCaptures } = require("./contexts");
 const fs = require("fs");
 const { openQueryEditor } = require("./queryEditor");
 const path = require("path");
@@ -334,6 +334,11 @@ async function captureSelection() {
   const editor = vscode.window.activeTextEditor;
   const selected = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
   const hub = await contexts?.activeHub();
+  if (hub && !canTagCaptures(hub.title)) {
+    vscode.window.showErrorMessage(`Brain Notes: nothing was captured. Captures cannot be tagged with the context “${hub.title}”: ` +
+      "its title has repeated or special spaces, “]” or “|”. Rename its note or switch context, then capture again.");
+    return;
+  }
   const prompt = `Capture to the inbox${hub ? `, tagged ${hub.title}` : ""}`;
   const text = selected || (await vscode.window.showInputBox({ prompt }));
   if (text) {

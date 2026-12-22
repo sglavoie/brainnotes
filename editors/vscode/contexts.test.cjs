@@ -355,6 +355,8 @@ test("captures are tagged with the active context, and Triage can show only thos
     "Inbox.md": "## Captures\n\n- [[Work|the job]] aliased\n- [[Workshop]] another note\n- see [[Work]] later\n",
     "Contexts/Work.md": "---\ncontext_notes: []\ncontext_next: plan\n---\n",
     "Contexts/Garden.md": "---\ncontext_notes: []\ncontext_next: dig\n---\n",
+    "Contexts/Tax return.md": "---\ncontext_notes: []\n---\n",
+    "Contexts/Tax  return.md": "---\ncontext_notes: []\n---\n",
   });
   const prompts = [];
   const answers = [];
@@ -419,6 +421,25 @@ test("captures are tagged with the active context, and Triage can show only thos
   assert.equal((await contextItem("Work")).tooltip, "Work\n3 captures in the inbox.");
   assert.equal((await contextItem("Garden")).tooltip, "Garden\n0 captures in the inbox.");
 
+  // "Tax  return" would be saved as "Tax return", another context: it is refused before anything is sent.
+  selected = "call bank";
+  store.set("brainnotes.activeContext", hub("Tax  return").uri);
+  await ext.captureSelection();
+  assert.equal(captured(), before);
+  assert.equal(errors.length, 1);
+  assert.match(errors.pop(), /nothing was captured.*“Tax  return”/);
+  store.set("brainnotes.activeContext", hub("Tax return").uri);
+  await ext.captureSelection();
+  assert.match(captured(), /^- (\S+ \S+ )?\[\[Tax return\]\] call bank$/m);
+  for (const [title, count, listed] of [["Tax return", "1 capture", ["[[Tax return]] call bank"]], ["Tax  return", "0 captures", []]]) {
+    assert.equal((await contextItem(title)).tooltip, `${title}\n${count} in the inbox.`);
+    await registered["brainnotes.showContextCaptures"](await contextItem(title));
+    const [first, ...others] = await rows();
+    assert.equal(first, `Captures for ${title} — select to show all`);
+    assert.deepEqual(others.filter((label) => label.startsWith("[[")), listed);
+  }
+  await registered["brainnotes.showAllCaptures"]();
+
   // The context menu selects Triage, reveals it and lists only that context's captures.
   await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
   assert.equal(store.get("brainnotes.vault.tab"), "Triage");
@@ -431,15 +452,23 @@ test("captures are tagged with the active context, and Triage can show only thos
 
   // Selecting the first row shows everything again.
   await commands.executeCommand((await inbox()).groupChildren[0].command.command);
-  assert.equal((await rows()).length, 6);
+  assert.equal((await rows()).length, 7);
 
   // Finishing another context keeps the filter; finishing its own clears it.
   await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
   await registered["brainnotes.finishContext"](await contextItem("Garden"));
   assert.equal((await rows())[0], header);
   await registered["brainnotes.finishContext"](await contextItem("Work"));
-  assert.equal((await rows()).length, 6);
+  assert.equal((await rows()).length, 7);
   assert.deepEqual(errors, []);
+});
+
+test("only titles whose link survives the capture writer can tag captures", () => {
+  const { canTagCaptures } = loadExtension({}, {}, {}, "./contexts.js");
+  for (const title of ["Work", "Tax return 2026", "Été", "C#", "[draft"]) assert.ok(canTagCaptures(title), title);
+  for (const title of ["Tax  return", "Tax\u00a0return", "Tax\u0085return", "Work|home", "Work]] home", "Work]"]) {
+    assert.ok(!canTagCaptures(title), title);
+  }
 });
 
 test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_000 }, async (t) => {
