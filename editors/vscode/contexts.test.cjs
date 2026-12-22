@@ -472,6 +472,25 @@ test("captures are tagged with the active context, and Triage can show only thos
   await commands.executeCommand((await inbox()).groupChildren[0].command.command);
   assert.equal((await rows()).length, 7);
 
+  // An empty or missing inbox keeps that row, so a later unrelated capture is not hidden.
+  const inboxFile = path.join(vault, "Inbox.md");
+  const full = captured();
+  for (const [message, empty] of [
+    ["No captures under ## Captures.", () => fs.writeFileSync(inboxFile, "## Captures\n")],
+    ["The inbox note does not exist yet.", () => fs.rmSync(inboxFile)],
+  ]) {
+    empty();
+    await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
+    const group = await inbox();
+    assert.deepEqual(group.groupChildren.map((i) => i.label), [header, message]);
+    assert.equal(group.description, "0");
+    await commands.executeCommand(group.groupChildren[0].command.command);
+    assert.deepEqual(await rows(), [message]);
+    fs.writeFileSync(inboxFile, "## Captures\n\n- unrelated idea\n");
+    assert.deepEqual(await rows(), ["unrelated idea"]);
+  }
+  fs.writeFileSync(inboxFile, full);
+
   // Finishing another context keeps the filter; finishing its own clears it.
   await registered["brainnotes.showContextCaptures"](await contextItem("Work"));
   await registered["brainnotes.finishContext"](await contextItem("Garden"));

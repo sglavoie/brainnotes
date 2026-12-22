@@ -1381,18 +1381,18 @@ async function loadInbox() {
   if (!inbox.configured) {
     return [messageItem("Set [capture] inbox_note and heading to triage captures.")];
   }
-  if (!inbox.exists) {
-    return [messageItem("The inbox note does not exist yet.")];
-  }
-  if (inbox.entries.length === 0) {
-    return [messageItem(`No captures under ${inbox.heading}.`)];
-  }
   const header = [];
   if (captureFilter) {
     const all = messageItem(`Captures for ${captureFilter.title} — select to show all`);
     all.iconPath = new vscode.ThemeIcon("filter");
     all.command = { command: "brainnotes.showAllCaptures", title: "Show All Captures" };
     header.push(all);
+  }
+  if (!inbox.exists) {
+    return [...header, messageItem("The inbox note does not exist yet.")];
+  }
+  if (inbox.entries.length === 0) {
+    return [...header, messageItem(`No captures under ${inbox.heading}.`)];
   }
   const entries = captureFilter ? contextCaptures(inbox.entries, captureFilter.title) : inbox.entries;
   return [...header, ...entries.map((entry) => {

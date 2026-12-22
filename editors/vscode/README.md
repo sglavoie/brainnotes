@@ -130,7 +130,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     hub…) and Fixes (Daily Fixes actions, collapsed), each with a count. Inbox lists the capture
     inbox's entries (first line, capture time, full text on hover); select one to open the inbox at
     its line. While it shows one context's captures (entries starting with `[[<context>]]` or
-    `[[<context>|`), its first row says so: select that row to show all. Finishing the context or
+    `[[<context>|`), its first row says so, even when the inbox is empty: select that row to show all. Finishing the context or
     reloading the window also clears the filter. Right-click an entry for **New Note…** (a title prefilled from the capture, then a
     vault-relative folder, empty for the root) or **Append to Note…** (a note, then "End of note"
     or one of its headings). Both preview the inbox and destination changes, confirm, and write
