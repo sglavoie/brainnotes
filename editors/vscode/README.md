@@ -76,7 +76,8 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     inbox entry starts with a link to the context, as in `[[Tax return 2026]] call the bank`, and the
     input box names it. If the context's title has repeated or special (such as non-breaking) spaces,
     `]` or `|`, the link could name another note, so nothing is captured and a message asks you to
-    rename the context's note or switch context. The context's tooltip counts its captures, and right-clicking it offers **Show
+    rename the context's note or switch context. Nothing is captured either, and a message says so,
+    when the active context's name cannot be read. The context's tooltip counts its captures, and right-clicking it offers **Show
     Captures for Context**, which opens Vault → Triage with the inbox showing only those.
   - **Reviewing and finishing**. **Review Contexts…** (title bar or palette) walks through the contexts
     one at a time, those with a stale step first (oldest first), then the rest in the view's order. For

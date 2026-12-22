@@ -386,7 +386,14 @@ test("captures are tagged with the active context, and Triage can show only thos
   };
   const workspace = { textDocuments: [], registerTextDocumentContentProvider() {}, onDidSaveTextDocument() {}, onDidCloseTextDocument() {} };
   const ext = loadExtension(window, workspace, { Uri, TabInputText, EventEmitter, TreeItem, commands });
-  ext.setClient({ ...client, isRunning: () => true });
+  let lookupFails = true;
+  ext.setClient({
+    isRunning: () => true,
+    async sendRequest(method, params) {
+      if (lookupFails && method === "bn/contexts") throw new Error("lookup failed");
+      return client.sendRequest(method, params);
+    },
+  });
   const { contexts } = await client.sendRequest("bn/contexts", {});
   const hub = (title) => contexts.find((c) => c.hub.title === title).hub;
   const store = new Map([["brainnotes.vault.tab", "Library"]]);
@@ -398,19 +405,30 @@ test("captures are tagged with the active context, and Triage can show only thos
   const rows = async () => (await inbox()).groupChildren.map((i) => i.label);
   const contextItem = async (title) => (await trees["brainnotes.contexts"].getChildren()).find((i) => i.label === title);
 
-  // No active context: the text goes in as typed.
+  // No active context: the text goes in as typed, even when the contexts cannot be read.
   await capture("loose idea");
   assert.equal(prompts.at(-1), "Capture to the inbox");
   assert.match(captured(), /^- (\S+ \S+ )?loose idea$/m);
 
-  // With one, typed text and a selection are tagged; a blank selection writes nothing.
+  // An active context that was never read and cannot be: refused before asking for text.
   store.set("brainnotes.activeContext", hub("Work").uri);
+  const untouched = captured();
+  await ext.captureSelection();
+  assert.equal(captured(), untouched);
+  assert.equal(prompts.length, 1);
+  assert.equal(errors.length, 1);
+  assert.match(errors.pop(), /nothing was captured.*lookup failed/);
+  lookupFails = false;
+
+  // Once read, typed text and a selection are tagged; a blank selection writes nothing.
   await capture("call Ana");
   assert.equal(prompts.at(-1), "Capture to the inbox, tagged Work");
   assert.match(captured(), /^- (\S+ \S+ )?\[\[Work\]\] call Ana$/m);
   let selected = "two\nlines";
   window.activeTextEditor = { selection: { isEmpty: false }, document: { getText: () => selected } };
+  lookupFails = true; // the last list read still names the context
   await ext.captureSelection();
+  lookupFails = false;
   assert.match(captured(), /\[\[Work\]\] two lines$/m);
   const before = captured();
   selected = " \n";

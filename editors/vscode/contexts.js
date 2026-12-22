@@ -430,10 +430,14 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
   }
 
   // activeHub is the active context's note. When the server cannot answer,
-  // the last list read still names it.
+  // the last list read still names it; if that does not either, this throws
+  // rather than answer that no context is active.
   async function activeHub() {
-    await fetch().catch(() => {});
-    return current()?.hub;
+    let failure;
+    await fetch().catch((err) => { failure = err; });
+    const hub = current()?.hub;
+    if (failure && active() && !hub) throw failure;
+    return hub;
   }
 
   // todayItem is the active context and its next step, for the top of Today.

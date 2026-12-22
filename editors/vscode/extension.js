@@ -333,7 +333,14 @@ function selectionRange(editor) {
 async function captureSelection() {
   const editor = vscode.window.activeTextEditor;
   const selected = editor && !editor.selection.isEmpty ? editor.document.getText(editor.selection) : "";
-  const hub = await contexts?.activeHub();
+  let hub;
+  try {
+    hub = await contexts?.activeHub();
+  } catch (err) {
+    vscode.window.showErrorMessage("Brain Notes: nothing was captured. A context is active, but its name could not be read " +
+      `to tag the capture: ${err.message}. Try again.`);
+    return;
+  }
   if (hub && !canTagCaptures(hub.title)) {
     vscode.window.showErrorMessage(`Brain Notes: nothing was captured. Captures cannot be tagged with the context “${hub.title}”: ` +
       "its title has repeated or special spaces, “]” or “|”. Rename its note or switch context, then capture again.");
