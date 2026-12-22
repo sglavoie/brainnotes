@@ -23,7 +23,7 @@ func SetFrontmatter(vaultRoot, sourceRel string, mutations []FrontmatterMutation
 		return nil, err
 	}
 	defer j.Release()
-	changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires, "")
+	changed, err := applyFrontmatterMutations(vaultRoot, source.AbsPath, mutations, fm, j, options.requires, options.revision)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +52,7 @@ func UnsetFrontmatter(vaultRoot, sourceRel string, props []string, fm *config.Fr
 		return nil, err
 	}
 	defer j.Release()
-	changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires, "")
+	changed, err := applyFrontmatterUnset(vaultRoot, source.AbsPath, props, fm, j, options.requires, options.revision)
 	if err != nil {
 		return nil, err
 	}

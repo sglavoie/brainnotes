@@ -412,11 +412,18 @@ func (s *Server) runContextNext(ctx context.Context, args []json.RawMessage) err
 	return s.writeContext(ctx, hub, mutations, "set the next step of %q", hub.rel)
 }
 
+// writeContext writes mutations computed from hub, and refuses them when the
+// note changed since hub was read: a list planned from older text would drop
+// what another window added to it.
 func (s *Server) writeContext(ctx context.Context, hub savedNote, mutations []noteops.FrontmatterMutation, format string, args ...any) error {
 	_, err := noteops.SetFrontmatter(s.ws.root(), hub.rel, mutations, &s.ws.cfg.Frontmatter,
+		noteops.WithFrontmatterRevision(hub.revision),
 		noteops.WithFrontmatterCommand(s.command(format, args...)),
 		noteops.WithFrontmatterContext(ctx))
 	s.afterWrite()
+	if noteops.CodeOf(err) == noteops.CodePreviewStale {
+		err = noteops.Errorf(noteops.CodeConflict, "%s changed while this was being written: try again", hub.rel)
+	}
 	if err != nil {
 		return writeFailure(err)
 	}

@@ -374,3 +374,36 @@ func TestContextNextIsOneUndo(t *testing.T) {
 		t.Fatalf("after one undo = %q, want %q", after, before)
 	}
 }
+
+// Another window's step lands after this one read the trail and before the
+// writer reloads the note: dating the step is the point between the two.
+func TestContextNextConcurrentTrail(t *testing.T) {
+	const note = "---\ncontext_next: %s\ncontext_trail:\n%s---\n\n# Work\n"
+	files := filingFiles()
+	files["Contexts/Work.md"] = fmt.Sprintf(note, "A", "  - \"2026-01-02: A\"\n")
+	intervening := fmt.Sprintf(note, "B", "  - \"2026-01-03: B\"\n  - \"2026-01-02: A\"\n")
+	between := func() {}
+	c := newTestClientWith(t, clientOptions{config: filingConfig, files: files, now: func() time.Time {
+		between()
+		return time.Now()
+	}})
+	between = func() {
+		between = func() {}
+		c.vault.Write(t, "Contexts/Work.md", intervening)
+	}
+	step := &command{Command: commandContextNext, Arguments: []any{contextNextArgs{Hub: c.uri("Contexts/Work.md"), Text: "C"}}}
+	err := c.execute(step)
+	if err == nil || err.Data == nil || err.Data.Code != "conflict" {
+		t.Fatalf("a step planned from an older trail = %v, want a conflict", err)
+	}
+	if got := c.vault.Read(t, "Contexts/Work.md"); got != intervening {
+		t.Fatalf("after the conflict = %q, want %q", got, intervening)
+	}
+	if err := c.execute(step); err != nil {
+		t.Fatalf("retry: %v", err)
+	}
+	want := []string{time.Now().Format(time.DateOnly) + ": C", "2026-01-03: B", "2026-01-02: A"}
+	if g := contextsOf(t, c).Contexts; len(g) != 1 || !reflect.DeepEqual(g[0].Trail, want) {
+		t.Fatalf("after the retry = %+v, want the trail %v", g, want)
+	}
+}

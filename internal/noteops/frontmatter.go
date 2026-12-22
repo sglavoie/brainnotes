@@ -51,6 +51,7 @@ type frontmatterOptions struct {
 	journalOptions []journal.RecorderOption
 	ctx            context.Context
 	requires       []fileRequirement
+	revision       string
 	// lockEscalation overrides the transaction's production-derived threshold.
 	// Only tests set it so an atomic caller in another package can exercise the
 	// vault-wide lock path with a small fixture.
@@ -91,6 +92,13 @@ func WithFrontmatterRequire(path string, expect vault.FileExpectation) Frontmatt
 		}
 		o.requires = append(o.requires, fileRequirement{path: path, expect: expect})
 	}
+}
+
+// WithFrontmatterRevision pins the note itself to the content hash its mutations
+// were computed from: SetFrontmatter and UnsetFrontmatter refuse any other
+// revision with CodePreviewStale. The multi-note writers do not read it.
+func WithFrontmatterRevision(hash string) FrontmatterOption {
+	return func(o *frontmatterOptions) { o.revision = hash }
 }
 
 // WithFrontmatterJournalOptions passes recorder options through to the undo journal.
