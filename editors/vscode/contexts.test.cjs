@@ -357,6 +357,9 @@ test("captures are tagged with the active context, and Triage can show only thos
     "Contexts/Garden.md": "---\ncontext_notes: []\ncontext_next: dig\n---\n",
     "Contexts/Tax return.md": "---\ncontext_notes: []\n---\n",
     "Contexts/Tax  return.md": "---\ncontext_notes: []\n---\n",
+    "Contexts/Work#Plan.md": "---\ncontext_notes: []\n---\n",
+    "Contexts/[draft.md": "---\ncontext_notes: []\n---\n",
+    "Contexts/Work]] [[Garden.md": "---\ncontext_notes: []\n---\n",
   });
   const prompts = [];
   const answers = [];
@@ -439,13 +442,31 @@ test("captures are tagged with the active context, and Triage can show only thos
   assert.equal((await contextItem("Work")).tooltip, "Work\n3 captures in the inbox.");
   assert.equal((await contextItem("Garden")).tooltip, "Garden\n0 captures in the inbox.");
 
-  // "Tax  return" would be saved as "Tax return", another context: it is refused before anything is sent.
+  // "Tax  return" would be saved as "Tax return", and the others link to another note: refused before anything is sent.
   selected = "call bank";
-  store.set("brainnotes.activeContext", hub("Tax  return").uri);
+  for (const title of ["Tax  return", "Work#Plan", "[draft", "Work]] [[Garden"]) {
+    store.set("brainnotes.activeContext", hub(title).uri);
+    await ext.captureSelection();
+    assert.equal(captured(), before);
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /nothing was captured/);
+    assert.ok(errors.pop().includes(`“${title}”`), title);
+  }
+
+  // A capture starting with a link of its own counts only for the active context.
+  store.set("brainnotes.activeContext", hub("Work").uri);
+  selected = "[[Garden]] call bank";
   await ext.captureSelection();
-  assert.equal(captured(), before);
-  assert.equal(errors.length, 1);
-  assert.match(errors.pop(), /nothing was captured.*“Tax  return”/);
+  assert.match(captured(), /\[\[Work\]\] \[\[Garden\]\] call bank$/m);
+  for (const [title, count] of [["Work", 4], ["Garden", 0], ["Work]] [[Garden", 0]]) {
+    assert.equal((await contextItem(title)).tooltip, `${title}\n${count} captures in the inbox.`);
+    await registered["brainnotes.showContextCaptures"](await contextItem(title));
+    assert.equal((await rows()).includes("[[Work]] [[Garden]] call bank"), title === "Work", title);
+  }
+  await registered["brainnotes.showAllCaptures"]();
+  fs.writeFileSync(path.join(vault, "Inbox.md"), before);
+
+  selected = "call bank";
   store.set("brainnotes.activeContext", hub("Tax return").uri);
   await ext.captureSelection();
   assert.match(captured(), /^- (\S+ \S+ )?\[\[Tax return\]\] call bank$/m);
@@ -502,10 +523,22 @@ test("captures are tagged with the active context, and Triage can show only thos
 
 test("only titles whose link survives the capture writer can tag captures", () => {
   const { canTagCaptures } = loadExtension({}, {}, {}, "./contexts.js");
-  for (const title of ["Work", "Tax return 2026", "Été", "C#", "[draft"]) assert.ok(canTagCaptures(title), title);
-  for (const title of ["Tax  return", "Tax\u00a0return", "Tax\u0085return", "Work|home", "Work]] home", "Work]"]) {
+  for (const title of ["Work", "Tax return 2026", "Été"]) assert.ok(canTagCaptures(title), title);
+  for (const title of ["Tax  return", "Tax\u00a0return", "Tax\u0085return", "Work|home", "Work]] home", "Work]", "C#", "Work#Plan", "[draft", "Work]] [[Garden"]) {
     assert.ok(!canTagCaptures(title), title);
   }
+});
+
+test("a capture counts for a context only by one whole leading link to it", () => {
+  const { contextCaptures } = loadExtension({}, {}, {}, "./contexts.js");
+  const counts = (text, title) => contextCaptures([{ text }], title).length === 1;
+  for (const text of ["[[Work]] call", "[[Work|job]] call", "[[Work]] [[Garden]] call"]) {
+    assert.ok(counts(text, "Work"), text);
+    for (const title of ["Garden", "Work]] [[Garden", "Work|job"]) assert.ok(!counts(text, title), `${title}: ${text}`);
+  }
+  for (const text of ["see [[Work]]", "[[Workshop]] call", "[[Work#Plan]] call", "[[Work| [[Garden]] call"]) assert.ok(!counts(text, "Work"), text);
+  assert.ok(!counts("[[Work#Plan]] call", "Work#Plan"));
+  assert.ok(!counts("[[[draft]] call", "[draft"));
 });
 
 test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_000 }, async (t) => {

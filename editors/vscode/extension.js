@@ -343,7 +343,7 @@ async function captureSelection() {
   }
   if (hub && !canTagCaptures(hub.title)) {
     vscode.window.showErrorMessage(`Brain Notes: nothing was captured. Captures cannot be tagged with the context “${hub.title}”: ` +
-      "its title has repeated or special spaces, “]” or “|”. Rename its note or switch context, then capture again.");
+      "its title has repeated or special spaces, “[”, “]”, “|” or “#”. Rename its note or switch context, then capture again.");
     return;
   }
   const prompt = `Capture to the inbox${hub ? `, tagged ${hub.title}` : ""}`;

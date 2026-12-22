@@ -69,17 +69,22 @@ function staleAge(c) {
   return limit > 0 && age > limit ? age : 0;
 }
 
+// LEADING_LINK is one wikilink without a heading at the start of a text, with
+// the same boundaries as the server's parser (internal/wikilink/parse.go).
+const LEADING_LINK = /^\[\[([^\][|#\r\n]+)(?:\|[^\][\r\n]+)?\]\]/;
+
 // contextCaptures are the inbox entries tagged with a context: those starting
 // with a link to it, as Capture to Inbox writes them, aliased or not.
 function contextCaptures(entries, title) {
-  return entries.filter((e) => e.text.startsWith(`[[${title}]]`) || e.text.startsWith(`[[${title}|`));
+  return entries.filter((e) => LEADING_LINK.exec(e.text)?.[1] === title);
 }
 
 // canTagCaptures is whether a link to title survives the capture writer, which
-// folds each run of whitespace to one space, and is not cut short by "]" or "|".
-// Any other title's captures could count for a different context.
+// folds each run of whitespace to one space, and names that note: "[", "]", "|"
+// and "#" end or change a link's target. Any other title's captures could link
+// to, or count for, a different note.
 function canTagCaptures(title) {
-  return !/ {2}|[^\S ]|[\u0085\]|]/.test(title);
+  return !/ {2}|[^\S ]|[\u0085\][|#]/.test(title);
 }
 
 function registerContexts(context, { NoteView, noteItem, messageItem, groupItem, request, runCommand, loadPinned, activeNoteUri, showCaptures, onFinish }) {
