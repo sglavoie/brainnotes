@@ -516,7 +516,7 @@ test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_00
     "Contexts/Alpha.md": seeded("plan", 0),
     "Contexts/Beta.md": seeded("wait", 1),
     "Contexts/Old.md": seeded("dig", 20),
-    "Contexts/Older.md": seeded("weed", 30, `, "${daysAgo(40)}: rake"`),
+    "Contexts/Older.md": seeded("weed", 30, `, "${daysAgo(40)}: rake", "${daysAgo(50)}: dig"`),
   };
   const { vault, client } = await startServer(t, files);
   const read = (rel) => fs.readFileSync(path.join(vault, rel), "utf8");
@@ -547,8 +547,7 @@ test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_00
   const workspace = { getConfiguration: () => ({ get: (key) => (key === "contexts.staleDays" ? 14 : undefined) }) };
   const registered = {};
   const commands = { registerCommand: (name, fn) => { registered[name] = fn; } };
-  const QuickPickItemKind = { Separator: -1, Default: 0 };
-  const { registerContexts } = loadExtension(window, workspace, { Uri, TabInputText, QuickPickItemKind, commands }, "./contexts.js");
+  const { registerContexts } = loadExtension(window, workspace, { Uri, TabInputText, commands }, "./contexts.js");
   registerContexts({ subscriptions: [], workspaceState: { get: (_k, d) => d, update: async () => {} } }, {
     NoteView: class { refresh() {} },
     noteItem: (note) => ({ note }), messageItem: (text) => ({ text }), groupItem: (label) => ({ label }),
@@ -572,7 +571,10 @@ test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_00
   assert.deepEqual(messages, ["Reviewed 4 of 4 contexts: 0 updated, 0 finished."]);
   for (const rel of contextFiles) assert.equal(read(rel), files[rel]);
   const [older, old, alpha, beta] = offered.map((o) => o.items);
-  assert.deepEqual(older.map((i) => i.label), ["Update next step…", "Show captures (0)", "Finish…", "Skip", "Trail", `${daysAgo(40)}: rake`]);
+  assert.deepEqual(older.map((i) => i.label), ["Update next step…", "Show captures (0)", "Finish…", "Skip"]);
+  // The past steps are shown, newest first, without being choices.
+  assert.equal(older[3].detail, `Trail: ${daysAgo(40)}: rake · ${daysAgo(50)}: dig`);
+  assert.ok(!alpha[3].detail, "no past steps, no trail");
   assert.deepEqual([older, alpha, beta].map((i) => [i[0].detail, i[0].description]),
     [["weed", "set 30 days ago"], ["plan", "set today"], ["wait", "set 1 day ago"]]);
   assert.equal(old[1].label, "Show captures (1)");
@@ -581,17 +583,16 @@ test("Review Contexts… walks the contexts, stale ones first", { timeout: 90_00
   assert.deepEqual(await review("Skip", undefined), ["Review 1 of 4: Older", "Review 2 of 4: Old"]);
   assert.deepEqual(messages, ["Reviewed 1 of 4 contexts: 0 updated, 0 finished."]);
 
-  // A past step, Escape in the step prompt and a declined finish return to the
-  // same context. An update is recorded in the trail; a finish archives the note.
+  // Escape in the step prompt and a declined finish return to the same context. An update is recorded in the trail; a finish archives the note.
   inputs.push(undefined, "prune");
   confirms.push(undefined, "Finish");
   assert.deepEqual(
-    await review(`${daysAgo(40)}: rake`, "Update next step…", "Update next step…", "Finish…", "Finish…", "Skip", "Skip"),
-    [...Array(3).fill("Review 1 of 4: Older"), ...Array(2).fill("Review 2 of 4: Old"), "Review 3 of 4: Alpha", "Review 4 of 4: Beta"]);
+    await review("Update next step…", "Update next step…", "Finish…", "Finish…", "Skip", "Skip"),
+    [...Array(2).fill("Review 1 of 4: Older"), ...Array(2).fill("Review 2 of 4: Old"), "Review 3 of 4: Alpha", "Review 4 of 4: Beta"]);
   assert.deepEqual(messages, ["Reviewed 4 of 4 contexts: 1 updated, 1 finished."]);
   const { contexts } = await client.sendRequest("bn/contexts", {});
   assert.deepEqual(contexts.map((c) => c.hub.title), ["Alpha", "Beta", "Older"]);
-  assert.deepEqual(contexts[2].trail, [`${daysAgo(0)}: prune`, `${daysAgo(30)}: weed`, `${daysAgo(40)}: rake`]);
+  assert.deepEqual(contexts[2].trail, [`${daysAgo(0)}: prune`, `${daysAgo(30)}: weed`, `${daysAgo(40)}: rake`, `${daysAgo(50)}: dig`]);
   assert.ok(!fs.existsSync(path.join(vault, "Contexts/Old.md")) && fs.existsSync(path.join(vault, "Archive/Contexts/Old.md")), "archived");
 
   // The updated context is no longer stale. Showing captures ends the review.

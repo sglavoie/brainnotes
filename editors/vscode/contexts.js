@@ -357,17 +357,18 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
 
   // reviewContext offers one context's actions and answers the one carried
   // out, or undefined on Escape. An update or finish that is called off
-  // returns to the same context, as does selecting a past step.
+  // returns to the same context.
   async function reviewContext(c, title, entries) {
     const days = c.stepSince ? daysSince(c.stepSince) : undefined;
     const age = days === undefined ? "" : days < 1 ? "set today" : `set ${days} day${days === 1 ? "" : "s"} ago`;
-    const past = c.trail.slice(1).map((label) => ({ label }));
+    // The past steps are a detail, which hovering shows in full: VS Code has no
+    // disabled rows, and draws a separator only when an item follows it.
+    const past = c.trail.slice(1).join(" · ");
     const picks = [
       { label: "Update next step…", description: age, detail: c.next || "No next step", action: "update" },
       ...(entries ? [{ label: `Show captures (${contextCaptures(entries, c.hub.title).length})`, description: "ends the review", action: "captures" }] : []),
       { label: "Finish…", action: "finish" },
-      { label: "Skip", action: "skip" },
-      ...(past.length > 0 ? [{ label: "Trail", kind: vscode.QuickPickItemKind.Separator }, ...past] : []),
+      { label: "Skip", detail: past && `Trail: ${past}`, action: "skip" },
     ];
     for (;;) {
       // Finishing the context before can move the focus, which must not end the review.
@@ -375,7 +376,7 @@ function registerContexts(context, { NoteView, noteItem, messageItem, groupItem,
       if (!pick) return undefined;
       if (pick.action === "update" && !(await askNext(c.hub, `Next step for ${c.hub.title}`))) continue;
       if (pick.action === "finish" && !(await finishContext({ hub: c.hub }))) continue;
-      if (pick.action) return pick.action;
+      return pick.action;
     }
   }
 

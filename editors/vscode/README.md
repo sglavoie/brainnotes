@@ -81,7 +81,8 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     Captures for Context**, which opens Vault → Triage with the inbox showing only those.
   - **Reviewing and finishing**. **Review Contexts…** (title bar or palette) walks through the contexts
     one at a time, those with a stale step first (oldest first), then the rest in the view's order. For
-    each it shows the next step, when it was set and the trail, and offers **Update next step…**, **Show
+    each it shows the next step, when it was set and the trail (beside **Skip**; hover to read a long
+    one in full), and offers **Update next step…**, **Show
     captures** (with a configured inbox; it ends the review), **Finish…** and **Skip**. Escape while entering a step returns
     to the same context; Escape on the actions ends the review. Each update or finish is its own
     journaled change, and a message sums up the review at the end. **Finish Context…** (inline check
