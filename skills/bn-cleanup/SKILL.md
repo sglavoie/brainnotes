@@ -12,7 +12,7 @@ then suggests an edit to Home.md itself. Each run is a **short pass** of about
 10–15 decisions. It picks up where the last run stopped and logs where it ended.
 
 **Everything in the `bn` skill applies here**: the reply shape, vault
-conventions (`status`, `next`, `last`, `pinned`, WIP limit 5), preflight, the
+conventions (`status`, `next`, `last`, `pinned`, WIP limit 10), preflight, the
 safety posture, and reporting. Read it first
 (`../bn/SKILL.md`, beside this skill) unless it's already in this
 conversation. This file only adds the cleanup loop.

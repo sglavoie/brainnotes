@@ -11,7 +11,7 @@ come first**: a fact appended to the right note gets found again, but a new
 note nobody links to gets lost. Create a note only when no existing note fits.
 
 **Everything in the `bn` skill applies here**: the reply shape, vault
-conventions (`status`, `next`, `last`, `pinned`, WIP limit 5), preflight, the
+conventions (`status`, `next`, `last`, `pinned`, WIP limit 10), preflight, the
 safety posture, and reporting. Read it first (`../bn/SKILL.md`, beside this
 skill) unless it's already in this conversation. This file only adds the
 ingest loop.

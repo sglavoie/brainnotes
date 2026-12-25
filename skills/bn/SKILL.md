@@ -45,8 +45,8 @@ cheap**. Every request, including a plain query, goes through the rules below.
 | `last`   | `YYYY-MM-DD` when Claude last worked on or reviewed the note with the user. `--age`, `--sort modified` and the cockpit's stale rule read it. | Claude stamps it on every note it changes or reviews: `bn set <note> last=$(date +%F)` |
 | `pinned` | "Now" on Home: 3 at most.                                                                                                                    | User, with Claude                                                                      |
 
-- **WIP limit: 5 `In Progress`** (`[cockpit] max_wip`, so `bn doctor` flags
-  overflow). Before setting a 6th, list the current 5 with their `next`, then
+- **WIP limit: 10 `In Progress`** (`[cockpit] max_wip`, so `bn doctor` flags
+  overflow). Before setting an 11th, list the current 10 with their `next`, then
   ask which one to **park** (`status=Backlog`, keep `next`) or **finish**
   (`status=Completed`, `unset next`). Never silently go over.
 - **Stuck = `In Progress` without `next`.** When one shows up, propose a
@@ -236,7 +236,7 @@ Every flow answers in the [reply shape](#reply-shape): one next action first,
   (`bn find -q '(status:Backlog or status:"Not Started") and (age>30d or missing:last)' --sort modified --limit 3`).
   Offer one decision for each: resume, park or drop.
 - **"Start X" / "I'm working on X now"** Count
-  `bn find --status "In Progress"`. At 5 already, run the WIP-limit exchange
+  `bn find --status "In Progress"`. At 10 already, run the WIP-limit exchange
   first. Then `bn set X status="In Progress" next="<first step>" last=$(date +%F)`,
   asking the user for the first step if it isn't obvious.
 - **"Done with X" / "park X"** Done: `status=Completed`, `unset next`, stamp
