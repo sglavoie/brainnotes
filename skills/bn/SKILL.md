@@ -112,7 +112,7 @@ resolve for you.
     files**, show the count and a 3-file sample and ask before applying.
     Otherwise apply right away.
   - **Always preview and confirm first:** body edits, `rename`, `move`,
-    `rename-key`, `remove`, `restore` and `undo`. Run with `--dry-run`, show
+    `rename-key`, `archive`, `remove`, `restore` and `undo`. Run with `--dry-run`, show
     the preview, get a yes, then re-run the **identical** command without
     `--dry-run`. Put every pending item into **one** preview with **one** yes,
     never a chain of prompts. `backup` taken as the safety step before a
@@ -169,8 +169,8 @@ commands are scoped and how they compose:
 - **Note-list only** (`set`, `unset`): scope = _positional note paths_ **or**
   `-` (stdin). These do **not** take find flags — to scope a mutation by query,
   pipe `bn find` into them (see the stdin convention below).
-- **Single-note** (`rename`, `move`, `remove`, `pin`, `unpin`, `backlinks`,
-  `links`, `related`, `new`): one target, named by title or path.
+- **Single-note** (`rename`, `move`, `archive`, `remove`, `pin`, `unpin`,
+  `backlinks`, `links`, `related`, `new`): one target, named by title or path.
 
 **Choosing between similar commands** (`bn --help` groups and describes the
 rest):

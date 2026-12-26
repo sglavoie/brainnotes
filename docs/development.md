@@ -31,7 +31,10 @@ describes every recipe in detail.
 
 `skills/` holds the agent skills that drive `bn`: `bn` (the shared rules),
 `bn-cleanup` and `bn-ingest`, which both build on `bn`. They live here so they
-change in the same commit as the commands they describe. `just install-skills`
+change in the same commit as the commands they describe.
+`TestBnSkillNamesEveryCommand` fails when `skills/bn/SKILL.md` does not name a
+command: classify it there as read-only, mutating or interactive.
+`just install-skills`
 links each one into every agent harness directory present (`~/.claude`,
 `~/.claude-personal`, `~/.codex`, `~/.copilot`); edits then take effect
 without reinstalling.
