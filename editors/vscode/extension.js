@@ -893,7 +893,9 @@ function renderEmbeds(md, token, options, env) {
 }
 
 // bnTokens numbers the top-level query blocks, in the order bn/preview lists
-// them, and folds embed-only paragraphs into bn_embeds tokens.
+// them, folds embed-only paragraphs into bn_embeds tokens, and marks the
+// frontmatter. VS Code installs its front_matter renderer after this plugin,
+// so replacing that rule would not last; a token of our own does.
 function bnTokens() {
   return (state) => {
     if (state.env.bnNested) {
@@ -904,6 +906,9 @@ function bnTokens() {
     const tokens = state.tokens;
     for (let i = 0; i < tokens.length; i++) {
       const t = tokens[i];
+      if (t.type === "front_matter") {
+        t.type = "bn_front_matter";
+      }
       if (t.type === "fence" && t.info.trim().split(/\s+/)[0] === "bn-query" && t.level === 0) {
         t.meta = { ...t.meta, bnQuery: query++ };
       }
@@ -941,6 +946,9 @@ function extendMarkdownIt(md) {
     return renderWikilink({ ...meta, link: previewData(env)?.links?.[meta.raw] }, "");
   };
   md.renderer.rules.bn_embeds = (tokens, idx, options, env) => renderEmbeds(md, tokens[idx], options, env);
+  // Home is read as a page, so its frontmatter stays out of the preview.
+  md.renderer.rules.bn_front_matter = (tokens, idx, options, env, self) =>
+    previewData(env)?.home ? "" : self.rules.front_matter(tokens, idx, options, env, self);
   const fence = md.renderer.rules.fence;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {
     const i = tokens[idx].meta?.bnQuery;
@@ -1997,4 +2005,4 @@ async function deactivate() {
 }
 
 // __test lets inbox.test.cjs drive production commands against a real server.
-module.exports = { activate, deactivate, __test: { registerViews, captureSelection, inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, loadHome, nextStep, completeNote, setClient: (c) => { client = c; } } };
+module.exports = { activate, deactivate, __test: { registerViews, captureSelection, inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, extendMarkdownIt, loadHome, nextStep, completeNote, setClient: (c) => { client = c; } } };

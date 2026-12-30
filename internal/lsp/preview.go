@@ -46,6 +46,9 @@ type previewQuery struct {
 }
 
 type previewResult struct {
+	// Home is whether the note is the Home note, which a previewer shows
+	// without its frontmatter.
+	Home bool `json:"home,omitempty"`
 	// Links maps a wikilink as written (`[[...]]`) to where it goes. It
 	// covers the note and every text embedded in it.
 	Links map[string]previewLink `json:"links"`
@@ -80,6 +83,7 @@ func (s *Server) handlePreview(ctx context.Context, params json.RawMessage) (any
 	var chain []string
 	if key := c.key(); key != "" {
 		chain = []string{key}
+		pv.out.Home = key == c.snap.filingIndex().HomeKey()
 	}
 	for _, dl := range c.links() {
 		if dl.frontKey != "" {

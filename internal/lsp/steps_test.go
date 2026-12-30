@@ -46,6 +46,16 @@ func TestHomeRowsCarryTheNextStepShownAndAsWritten(t *testing.T) {
 	}
 }
 
+func TestPreviewNamesTheHomeNote(t *testing.T) {
+	c := stepsClient(t, stepsConfig)
+	for rel, want := range map[string]bool{"Home.md": true, "Alpha.md": false} {
+		var got previewResult
+		if err := c.request("bn/preview", map[string]any{"uri": c.uri(rel)}, &got); err != nil || got.Home != want {
+			t.Fatalf("%s: home = %v, want %v (%v)", rel, got.Home, want, err)
+		}
+	}
+}
+
 func TestNextStepReplacesTheStepAndStampsTheReviewDate(t *testing.T) {
 	c := stepsClient(t, stepsConfig)
 	if err := c.step(commandNextStep, nextStepArgs{URI: c.uri("Alpha.md"), Text: " 3 "}); err != nil {

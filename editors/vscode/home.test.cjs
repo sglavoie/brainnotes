@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { test } = require("node:test");
+const { pathToFileURL } = require("node:url");
 const { loadExtension, startServer } = require("./testkit.cjs");
 
 class TreeItem {
@@ -41,4 +42,34 @@ test("a Home row shows its next step, takes a new one and completes", { timeout:
 
   await ext.completeNote(await row());
   assert.equal(fs.readFileSync(path.join(vault, "Alpha.md"), "utf8"), "---\nstatus: Completed\n---\nBody\n");
+});
+
+test("the preview hides Home's frontmatter and keeps every other note's", { timeout: 90_000 }, async (t) => {
+  const { vault, client } = await startServer(t, {
+    "brainnotes.toml": '[home]\nnote = "Home.md"\n',
+    "Home.md": "---\npinned: 1\n---\n# Home\n",
+    "Alpha.md": "---\nstatus: x\n---\nBody\n",
+  });
+  let refreshed;
+  const ext = loadExtension({}, { textDocuments: [] }, { commands: { executeCommand: () => refreshed() } });
+  client.isRunning = () => true;
+  ext.setClient(client);
+  const core = [];
+  const rules = { fence: () => "" };
+  const md = { inline: { ruler: { before() {} } }, core: { ruler: { push: (_name, rule) => core.push(rule) } }, renderer: { rules } };
+  ext.extendMarkdownIt(md);
+  rules.front_matter = () => "<table>"; // VS Code adds its rule after the plugins
+
+  const render = (name) => {
+    const state = { env: {}, tokens: [{ type: "front_matter" }] };
+    core.forEach((rule) => rule(state));
+    const env = { currentDocument: { toString: () => pathToFileURL(path.join(vault, name)).href } };
+    return rules[state.tokens[0].type](state.tokens, 0, {}, env, { rules });
+  };
+  for (const [name, want] of [["Home.md", ""], ["Alpha.md", "<table>"]]) {
+    const answered = new Promise((resolve) => { refreshed = resolve; });
+    render(name); // asks the server; the answer refreshes the preview
+    await answered;
+    assert.equal(render(name), want, name);
+  }
 });
