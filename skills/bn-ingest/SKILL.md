@@ -51,7 +51,11 @@ For each nugget, in this order, and stop at the first good fit:
    (`bn new --help`; the templates live in the `[templates] dir` of the config file `bn config` names; with no fitting template, Write a plain note with a `title` and the hub), file it under
    a hub the way `bn-cleanup` does (the hub most related notes share, added to
    `categories`, or `area` for areas), and link it from at least one existing
-   note so it isn't orphaned.
+   note so it isn't orphaned. **Pick its folder** by the folder rule in the
+   vault's own `CLAUDE.md` (at the vault root `bn config` prints; read it
+   before proposing a new note) and pass it as `bn new --folder <folder>`, or
+   Write the plain note there. With no such rule, omit `--folder` so `bn new`
+   uses its configured route.
 5. **Unsure** between notes, or the nugget is half-formed: `bn capture` it to
    the inbox. `bn-cleanup` files it later. That beats a wrong guess.
 
@@ -65,7 +69,7 @@ Show the whole plan at once. One line per nugget:
 
 ```markdown
 1. [[Vault Schema]] › ## Properties — append: "The vault stores categories under the plural key `categories`, as wikilinks."
-2. NEW [[Ingest Skill]] (template: project, hub [[Tools]], linked from [[bn]]) — 3 bullets
+2. NEW [[Ingest Skill]] (folder: References, template: project, hub [[Tools]], linked from [[bn]]) — 3 bullets
 3. inbox — capture: "idea: auto-suggest hubs from related notes"
 4. [[bn]] — set next="Move bn skills into the repo"
 ```
@@ -79,7 +83,7 @@ Accept forms like `ok`, `ok except 2: inbox`, `skip 3`, `1 goes to [[X]]`, or
 
 In this order, so a failure part-way leaves the fewest loose ends:
 
-1. `bn new` for every new note, then fill its body with Edit.
+1. `bn new` (with the previewed `--folder`) for every new note, then fill its body with Edit.
 2. Body appends to existing notes with Edit (Read the note first; insert under
    the chosen heading).
 3. Links from existing notes to the new ones.

@@ -38,7 +38,7 @@ mid-section.
 | # | Section | Query | Per-note options (recommend one) |
 | --- | --- | --- | --- |
 | 1 | Stuck | `status:"In Progress" and missing:next` | set a `next` (propose a concrete verb-first one) · park (`status=Backlog` + `next`) · done (`status=Completed`, `unset next`) |
-| 2 | Inbox | bullets under `[capture] heading` in the inbox note | promote to a new note · append to an existing note (name it) · drop |
+| 2 | Inbox | bullets under `[capture] heading` in the inbox note | promote to a new note (name its folder) · append to an existing note (name it) · drop |
 | 3 | Unfiled | `filed:false` | file under a hub (add `[[Hub]]` to `categories`, or to `area` for areas) · link it from an existing note · archive (`bn move` to `Archive/`) · remove |
 | 4 | Forgotten | `(status:Backlog or status:"Not Started") and (age>30d or missing:last)` | resume (`status="In Progress"` + `next`, which triggers the WIP check) · keep parked (refresh `next`) · drop (`status=Completed` or remove) |
 
@@ -48,6 +48,9 @@ Also watch for these while you work:
   together with Stuck, with the same options.
 - **Pins**: when more than 3 notes are `pinned:true`, or a pin is `Completed`,
   propose unpinning in the same batch.
+- **Misplaced notes**: when the vault has a folder rule (see below), list the
+  notes at its root (`find <vault> -maxdepth 1 -name '*.md'`) and propose
+  `bn move "<note>" <folder>` for those the rule doesn't keep there.
 
 ### How to work out a recommendation
 
@@ -57,6 +60,10 @@ Also watch for these while you work:
   `bn related "<note>" --limit 10` and look at which hubs those related notes
   sit under (`bn values categories` gives the real spellings). Recommend the
   hub most of them share. Offer a second choice when it's close.
+- **Folder** (promoted captures, misplaced notes): follow the folder rule in
+  the vault's own `CLAUDE.md`, at the vault root `bn config` prints. Create
+  the note with `bn new --folder <folder>`, or Write it there when no template
+  fits. With no such rule, omit `--folder` and leave root notes where they are.
 - **`next`**: one physical step that fits in one sitting, taken from the note's
   content ("Read chapter 4 and note 3 takeaways"), not "continue".
 
