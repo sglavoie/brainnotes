@@ -11,7 +11,7 @@ func previewOf(t *testing.T) previewResult {
 		"Notes/Top.md": "# Top\n\nSee [[Beta#Second part|beta]] and [[Missing]] and ![[pic.png]].\n\n![[Inner]]\n\n![[Top]]\n\n```bn-query\nstatus:draft\n```\n",
 		"Inner.md":     "Inner text with [[Beta]].\n\n![[Deep]]\n\n![[Inner]]\n",
 		"Deep.md":      "Deep text.\n",
-		"Beta.md":      "---\nstatus: draft\n---\n\n# Beta\n\n## Second part\n\nMore.\n",
+		"Beta.md":      "---\nstatus: draft\nnext: Ask [[Deep|Dee]]\n---\n\n# Beta\n\n## Second part\n\nMore.\n",
 		"pic.png":      "png",
 	}
 	c := newTestClientWith(t, clientOptions{config: testConfig, files: files})
@@ -35,7 +35,7 @@ func TestPreviewResolvesLinksFromThePreviewedNote(t *testing.T) {
 			t.Errorf("link %s = %+v, want %+v", raw, l, w)
 		}
 	}
-	if len(got.Queries) != 1 || got.Queries[0].Total != 1 || got.Queries[0].Notes[0].Href != "../Beta.md" {
+	if len(got.Queries) != 1 || got.Queries[0].Total != 1 || got.Queries[0].Notes[0].Href != "../Beta.md" || got.Queries[0].Notes[0].Next != "Ask Dee" {
 		t.Fatalf("queries = %+v", got.Queries)
 	}
 }

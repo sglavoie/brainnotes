@@ -61,7 +61,9 @@ matches the same way in the editor. The page-level limits below stay in
 every other line is the expression. A block names a query or a saved view,
 never both. Limits: 50 rows by default, 200 at most, 16 blocks per page and a
 2 s budget per page; past the budget a block renders its error state. Relevance
-and match sorts are refused (a block has no free-text ranking context). The
+and match sorts are refused (a block has no free-text ranking context). A row
+is the note's title and, when its `next` property is text, that text with
+wikilinks flattened (`queryblock.NextStep`, which `bn/preview` also sends). The
 header links to the same query in the Library.
 
 Blocks never write, so read-only replicas render them. Inside an

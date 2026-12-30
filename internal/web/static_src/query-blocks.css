@@ -58,6 +58,11 @@
   margin: 0.1rem 0;
 }
 
+.query-block-next {
+  color: var(--bn-muted);
+  font-size: 0.9em;
+}
+
 .note-body .query-block-empty,
 .note-body .query-block-error {
   margin: 0.3rem 0 0.15rem;

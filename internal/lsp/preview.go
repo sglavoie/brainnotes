@@ -25,6 +25,8 @@ type previewLink struct {
 	Title string `json:"title"`
 	// Kind is note, media, broken or ambiguous.
 	Kind string `json:"kind"`
+	// Next is a query match's next step, as the browser shows it.
+	Next string `json:"next,omitempty"`
 }
 
 type previewEmbed struct {
@@ -212,7 +214,7 @@ func (pv *previewer) query(ctx context.Context, body string) previewQuery {
 	matched, limit, msg := pv.c.snap.runQueryBlock(ctx, queryblock.Parse(body))
 	q := previewQuery{Notes: []previewLink{}, Total: len(matched), Error: msg}
 	for _, n := range limitNotes(matched, limit) {
-		q.Notes = append(q.Notes, previewLink{Href: pv.href(n.Path, ""), Title: n.Title(), Kind: "note"})
+		q.Notes = append(q.Notes, previewLink{Href: pv.href(n.Path, ""), Title: n.Title(), Kind: "note", Next: queryblock.NextStep(n)})
 	}
 	return q
 }

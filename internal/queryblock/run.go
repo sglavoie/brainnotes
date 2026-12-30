@@ -10,6 +10,7 @@ import (
 	"github.com/sglavoie/brainnotes/internal/query"
 	"github.com/sglavoie/brainnotes/internal/queryexpr"
 	"github.com/sglavoie/brainnotes/internal/vault"
+	"github.com/sglavoie/brainnotes/internal/wikilink"
 )
 
 // Plan compiles a block's query, or resolves its saved view, and returns the
@@ -90,6 +91,23 @@ func Limit(spec Spec, plan *queryexpr.Plan) int {
 		return min(plan.Limit, MaxLimit)
 	}
 	return spec.Limit
+}
+
+// NextStep is the text a block shows beside a note's title: its `next`
+// property, with each wikilink replaced by the words it displays. It is ""
+// when the note has no `next` or one that is not text.
+func NextStep(n *vault.Note) string {
+	front, err := n.Front()
+	if err != nil {
+		return ""
+	}
+	next, _ := front.GetString("next")
+	return strings.TrimSpace(wikilink.Rewrite(next, func(l wikilink.Link) (string, bool) {
+		if l.Alias != "" {
+			return l.Alias, true
+		}
+		return l.Title(), true
+	}))
 }
 
 // ErrorText is the message a block shows for a failure: a compile error's own

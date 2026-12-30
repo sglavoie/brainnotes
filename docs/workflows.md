@@ -90,8 +90,10 @@ Home, notes whose `type` is in `[cockpit] hub_type_values`, and notes named in
   ```
   ````
 
-  Write `view: Name` instead of an expression to show a saved view. A block
-  never writes, so read-only replicas render it too.
+  Write `view: Name` instead of an expression to show a saved view. A listed
+  note with a `next` property shows it after its title, so a list of open work
+  reads as a list of next steps. A block never writes, so read-only replicas
+  render it too.
 - **Triage** (in the Manage menu, `/triage`) lists unfiled notes with
   suggested hubs. Choosing one previews the exact frontmatter change (the hub
   added to `categories` or `area`), and Apply writes it. The page also turns

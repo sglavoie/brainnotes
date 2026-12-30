@@ -169,7 +169,7 @@ with the `bn.cockpitTask` actions each takes), `bn/backlinks` (every link to
 a note with the line it sits on), `bn/preview` (what a Markdown previewer
 needs to show a note as the browser does: where each `[[link]]` goes, the
 full text of each block embed with nested embeds expanded under the
-browser's limits, and each query block's matches; hrefs are relative to the
+browser's limits, and each query block's matches with their `next` property; hrefs are relative to the
 note) and `bn/neighbourhood` (a note's local graph: the notes within two
 links of it, either direction, the links among them, and each note's filing
 role, capped at 150 notes, the outer ring cut first). The

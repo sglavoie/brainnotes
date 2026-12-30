@@ -36,6 +36,10 @@
   color: var(--vscode-errorForeground, #f14c4c);
 }
 
+.bn-query-next {
+  opacity: 0.8;
+}
+
 .bn-query-more {
   font-size: 0.85em;
   opacity: 0.8;

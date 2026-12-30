@@ -928,7 +928,7 @@ function renderQuery(q) {
   if (q.notes.length === 0) {
     return `<div class="bn-query"><em>No notes match.</em></div>\n`;
   }
-  const items = q.notes.map((n) => `<li><a class="bn-link" href="${escapeHtml(n.href)}">${escapeHtml(n.title)}</a></li>`);
+  const items = q.notes.map((n) => `<li><a class="bn-link" href="${escapeHtml(n.href)}">${escapeHtml(n.title)}</a>${n.next ? ` <span class="bn-query-next">→ ${escapeHtml(n.next)}</span>` : ""}</li>`);
   const more = q.total > q.notes.length ? `<p class="bn-query-more">and ${q.total - q.notes.length} more</p>` : "";
   return `<div class="bn-query"><ul>${items.join("")}</ul>${more}</div>\n`;
 }

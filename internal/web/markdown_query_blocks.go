@@ -43,6 +43,8 @@ var (
 type queryBlockItem struct {
 	Title string
 	Href  string
+	// Next is the note's next step, or "".
+	Next string
 }
 
 // queryBlockResult is what a block renders: the matches, how many there were
@@ -206,12 +208,20 @@ func writeQueryBlock(w util.BufWriter, n *queryBlockNode, result queryBlockResul
 	default:
 		_, _ = w.WriteString(`<ul class="query-block-list">`)
 		for _, item := range result.Items {
-			_, _ = fmt.Fprintf(w, `<li><a class="query-block-link" href="%s">%s</a></li>`,
-				html.EscapeString(item.Href), html.EscapeString(item.Title))
+			writeQueryBlockItem(w, item)
 		}
 		_, _ = w.WriteString(`</ul>`)
 	}
 	_, _ = w.WriteString("</section>\n")
+}
+
+func writeQueryBlockItem(w util.BufWriter, item queryBlockItem) {
+	_, _ = fmt.Fprintf(w, `<li><a class="query-block-link" href="%s">%s</a>`,
+		html.EscapeString(item.Href), html.EscapeString(item.Title))
+	if item.Next != "" {
+		_, _ = fmt.Fprintf(w, ` <span class="query-block-next">→ %s</span>`, html.EscapeString(item.Next))
+	}
+	_, _ = w.WriteString(`</li>`)
 }
 
 func pluralNotes(n int) string {

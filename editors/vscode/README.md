@@ -167,7 +167,7 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     applying. One `bn undo` restores the files from a property change.
 - **Markdown preview**: VS Code's preview shows `[[links]]` as links (broken ones struck
   through), `![[embeds]]` with the embedded note's full text (nested embeds too, under the
-  browser's limits), embedded images, and each `bn-query` block's matches. A link or embed the
+  browser's limits), embedded images, and each `bn-query` block's matches, each with its `next` property. A link or embed the
   server has not answered yet shows as plain text for a moment, then the preview refreshes.
 - **Local graph**: Show Local Graph (the editor title bar button) draws the active note and the
   notes within two links of it, Home and hubs highlighted; it follows the note you are editing,

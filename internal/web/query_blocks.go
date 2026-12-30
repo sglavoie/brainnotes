@@ -48,7 +48,7 @@ func queryBlockResultFor(snapshot vaultSnapshot, spec queryblock.Spec, plan *que
 		if err != nil {
 			continue
 		}
-		result.Items = append(result.Items, queryBlockItem{Title: n.Title(), Href: path})
+		result.Items = append(result.Items, queryBlockItem{Title: n.Title(), Href: path, Next: queryblock.NextStep(n)})
 	}
 	return result
 }

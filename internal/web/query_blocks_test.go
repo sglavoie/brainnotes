@@ -48,6 +48,21 @@ func TestQueryBlock_ListsMatchesAndLoadsItsStylesheet(t *testing.T) {
 	}
 }
 
+func TestQueryBlock_ShowsTheNextStepAsPlainText(t *testing.T) {
+	base := queryBlockServer(t, map[string]string{
+		"Home.md":  "# Home\n\n" + fence("status:wip"),
+		"Alpha.md": "---\nstatus: wip\nnext: Do <b>1</b> in [[Work/Beta]], then [[Beta|rest]]\n---\nA\n",
+		"Beta.md":  "---\nstatus: wip\nnext: [not, text]\n---\nB\n",
+	}, nil)
+	page := getNotePageBody(t, base+"/n/home")
+	if want := `>Alpha</a> <span class="query-block-next">→ Do &lt;b&gt;1&lt;/b&gt; in Beta, then rest</span></li>`; !strings.Contains(page, want) {
+		t.Fatalf("home page missing %q:\n%s", want, page)
+	}
+	if !strings.Contains(page, ">Beta</a></li>") {
+		t.Fatalf("a next that is not text should show nothing:\n%s", page)
+	}
+}
+
 func TestQueryBlock_ErrorAndEmptyStatesKeepThePage(t *testing.T) {
 	base := queryBlockServer(t, map[string]string{
 		"Home.md": "Before.\n\n" + fence("statuz:wip") + "\nMiddle.\n\n" + fence("status:nothing") +
