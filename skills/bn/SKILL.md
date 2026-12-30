@@ -43,6 +43,7 @@ cheap**. Every request, including a plain query, goes through the rules below.
 | `status` | Lifecycle (allowed values: `bn schema`). `In Progress` is active work.                                                                       | User, with Claude                                                                      |
 | `next`   | One verb-first next physical action for an open note (`In Progress`, `Not Started`, parked `Backlog`).                                       | Claude, whenever work on a note starts, stops or is parked                             |
 | `last`   | `YYYY-MM-DD` when Claude last worked on or reviewed the note with the user. `--age`, `--sort modified` and the cockpit's stale rule read it. | Claude stamps it on every note it changes or reviews: `bn set <note> last=$(date +%F)` |
+| `start`  | `YYYY-MM-DD` before which a parked note stays off Home's Next and Forgotten lists. It shows under "Back on the table" for 14 days from then. | User, with Claude                                                                      |
 | `pinned` | "Now" on Home: 3 at most.                                                                                                                    | User, with Claude                                                                      |
 
 - **WIP limit: 10 `In Progress`** (`[cockpit] max_wip`, so `bn doctor` flags

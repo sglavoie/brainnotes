@@ -40,7 +40,7 @@ mid-section.
 | 1 | Stuck | `status:"In Progress" and missing:next` | set a `next` (propose a concrete verb-first one) · park (`status=Backlog` + `next`) · done (`status=Completed`, `unset next`) |
 | 2 | Inbox | bullets under `[capture] heading` in the inbox note | promote to a new note (name its folder) · append to an existing note (name it) · drop |
 | 3 | Unfiled | `filed:false` | file under a hub (add `[[Hub]]` to `categories`, or to `area` for areas) · link it from an existing note · archive (`bn move` to `Archive/`) · remove |
-| 4 | Forgotten | `(status:Backlog or status:"Not Started") and (age>30d or missing:last)` | resume (`status="In Progress"` + `next`, which triggers the WIP check) · keep parked (refresh `next`) · drop (`status=Completed` or remove) |
+| 4 | Forgotten | `(status:Backlog or status:"Not Started") and (age>30d or missing:last) and (missing:start or start<=today)` | resume (`status="In Progress"` + `next`, which triggers the WIP check) · keep parked (refresh `next`) · defer (`start=<date>`) · drop (`status=Completed` or remove) |
 
 Also watch for these while you work:
 

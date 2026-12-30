@@ -93,6 +93,9 @@ func Limit(spec Spec, plan *queryexpr.Plan) int {
 	return spec.Limit
 }
 
+// NextProperty is the property holding a note's next step.
+const NextProperty = "next"
+
 // NextStep is the text a block shows beside a note's title: its `next`
 // property, with each wikilink replaced by the words it displays. It is ""
 // when the note has no `next` or one that is not text.
@@ -101,7 +104,7 @@ func NextStep(n *vault.Note) string {
 	if err != nil {
 		return ""
 	}
-	next, _ := front.GetString("next")
+	next, _ := front.GetString(NextProperty)
 	return strings.TrimSpace(wikilink.Rewrite(next, func(l wikilink.Link) (string, bool) {
 		if l.Alias != "" {
 			return l.Alias, true

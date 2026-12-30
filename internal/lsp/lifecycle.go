@@ -30,7 +30,8 @@ func (s *Server) initialize(_ context.Context, params json.RawMessage) (any, err
 		commandExtractNote, commandRelatedFeedback, commandBriefOpen, commandBriefAnother, commandRelinkRenamed, commandLinkMention, commandCockpit, commandUndo,
 		commandAddToThread, commandUnsetProperty, commandToggleTask, commandConvertMarkdown, commandQueryLinks,
 		commandAddAttachment, commandCreateSynthesis, commandSaveView, commandPropertyApply, commandSchemaApply, commandBulkApply, commandInboxApply,
-		commandContextCreate, commandContextAdd, commandContextRemove, commandContextNext, commandContextPlace, commandContextOrder}
+		commandContextCreate, commandContextAdd, commandContextRemove, commandContextNext, commandContextPlace, commandContextOrder,
+		commandNextStep, commandCompleteNote}
 	if s.opts.Repair != nil {
 		commands = append(commands, commandRepair)
 	}

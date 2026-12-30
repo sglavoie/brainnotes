@@ -179,6 +179,8 @@ func (s *Server) commandHandlers() map[string]func(context.Context, []json.RawMe
 		commandContextAdd:      s.runContextAdd,
 		commandContextRemove:   s.runContextRemove,
 		commandContextNext:     s.runContextNext,
+		commandNextStep:        s.runNextStep,
+		commandCompleteNote:    s.runCompleteNote,
 		commandContextPlace:    s.runContextPlace,
 		commandContextOrder:    s.runContextOrder,
 		commandRemoveNote:      s.runRemoveNote,

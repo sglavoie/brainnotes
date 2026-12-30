@@ -1270,7 +1270,7 @@ async function loadHome() {
   for (const section of result.sections) {
     const children = section.error
       ? [messageItem(section.error)]
-      : section.notes.map((n) => noteItem(n, n.relPath, "homeSectionNote"));
+      : section.notes.map((n) => noteItem(n, n.detail ? `→ ${n.detail}` : n.relPath, "homeSectionNote"));
     const shown = section.notes.length < section.total ? `${section.notes.length} of ${section.total}` : `${section.total}`;
     const item = groupItem(section.title, section.error ? "error" : shown, children, "homeSection");
     item.command = openAt(result.home.uri, { start: { line: section.line, character: 0 }, end: { line: section.line, character: 0 } });
@@ -1359,6 +1359,21 @@ function collapsedAfterFirst(i, item) {
 async function tickTask(item) {
   if (item?.taskArgs) {
     await runCommand("bn.toggleTask", item.taskArgs);
+  }
+}
+
+// nextStep asks for the step after a listed note's current one and saves it.
+async function nextStep(item) {
+  const text = await vscode.window.showInputBox({ prompt: `Next step of ${item.note.title}`, value: item.note.next || "" });
+  if (text?.trim()) {
+    await runCommand("bn.nextStep", { uri: item.note.uri, text });
+  }
+}
+
+// completeNote marks a listed note finished, which takes it off the lists.
+async function completeNote(item) {
+  if (await runCommand("bn.completeNote", { uri: item.note.uri })) {
+    vscode.window.setStatusBarMessage(`Completed ${item.note.title}. Brain Notes: Undo brings it back.`, 8000);
   }
 }
 
@@ -1944,6 +1959,8 @@ async function activate(context) {
     "brainnotes.refreshViews": refreshViews,
     "brainnotes.fixTask": fixTask,
     "brainnotes.tickTask": tickTask,
+    "brainnotes.nextStep": nextStep,
+    "brainnotes.completeNote": completeNote,
     "brainnotes.inboxPromote": inboxPromote,
     "brainnotes.inboxAppend": inboxAppend,
     "brainnotes.showGraph": showGraph,
@@ -1980,4 +1997,4 @@ async function deactivate() {
 }
 
 // __test lets inbox.test.cjs drive production commands against a real server.
-module.exports = { activate, deactivate, __test: { registerViews, captureSelection, inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, setClient: (c) => { client = c; } } };
+module.exports = { activate, deactivate, __test: { registerViews, captureSelection, inboxAppend, pinNote, loadBrief, openBriefCard, connectionThought, loadHome, nextStep, completeNote, setClient: (c) => { client = c; } } };

@@ -122,7 +122,9 @@ workspace whose root holds `brainnotes.toml` and gives Markdown notes:
     **Explore Connection** opens both notes side by side, each at its passage mentioning the
     note that connects them, and **Write a Thought…** takes your thought, suggests a title from
     its first sentence, previews a note citing both, and opens it to keep writing. Home lists the Home
-    note, the inbox, and the matches for each query block in Home; the Home note's
+    note, the inbox, and the matches for each query block in Home, each with its next step: **Set Next
+    Step…** replaces it, and **Complete** gives the note its finished status and drops its step and
+    pin. Both stamp the review date, and Undo restores the note. The Home note's
     **Open Preview to the Side** button shows it rendered, its query blocks as clickable lists. Tasks lists every unchecked
     task (`- [ ]`, `* [ ]`, `+ [ ]`, `1. [ ]`) outside code, grouped by note, the most recently
     modified note first (only that note starts expanded). Select a task to open its line;

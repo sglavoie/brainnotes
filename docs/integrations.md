@@ -162,8 +162,8 @@ the vault takes writes, a checkpoint holding it, sync state) and
 `bn/query` (up to 500 matching notes with facet counts), `bn/queryCompletions`
 (field and value suggestions at a UTF-16 caret offset),
 `bn/pinned` (the pinned notes in the browser's order), `bn/home` (the Home
-note, the capture inbox, and each query block in Home with its matches,
-titled by its `title:` option or the heading above it), `bn/fixes` (the
+note, the capture inbox, and each query block in Home with its matches and
+their next steps, titled by its `title:` option or the heading above it), `bn/fixes` (the
 Daily Fixes tasks the server reports as diagnostics, highest priority first,
 with the `bn.cockpitTask` actions each takes), `bn/backlinks` (every link to
 a note with the line it sits on), `bn/preview` (what a Markdown previewer
@@ -180,7 +180,10 @@ records that a Brief card was opened and `bn.briefAnother {id}` replaces it
 with another for its slot (a new Continue also chooses a new Connect), as the
 browser's Brief does; both refuse a card no longer in today's Brief.
 
-Commands with no code action of their own: `bn.today` opens today's daily
+Commands with no code action of their own: `bn.nextStep {uri, text}` sets a
+note's `next`, and `bn.completeNote {uri}` sets its `status` to the allowed
+value spelled Completed or Done and removes its `next` and pin; both stamp
+`[cockpit] review_date_property` when the vault declares it. `bn.today` opens today's daily
 note (`bn today`, creating it from its template first);
 `bn.addAttachment` files a file under `[attachments].dir` and inserts the
 reference the browser inserts at the caret, the note and the file saved in

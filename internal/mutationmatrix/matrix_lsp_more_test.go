@@ -336,3 +336,27 @@ func lspContextDropMutations() []mutation {
 		},
 	}
 }
+
+// lspStepMutations are the writes the Home list offers on a row.
+func lspStepMutations() []mutation {
+	return []mutation{
+		{
+			name: "lsp/next-step",
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.nextStep", map[string]any{"uri": lspURI(h, "Alpha.md"), "text": "call the bank"})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+		{
+			name: "lsp/complete-note",
+			prepare: func(t *testing.T, h *harness) any {
+				commitFiles(h, map[string]string{"brainnotes.toml": "[frontmatter.properties.status]\ntype = \"string\"\nallowed = [\"draft\", \"done\"]\n"})
+				return nil
+			},
+			apply: func(t *testing.T, h *harness, _ any) error {
+				return lspCommand(t, h, "bn.completeNote", map[string]any{"uri": lspURI(h, "Alpha.md")})
+			},
+			touches: []string{"Alpha.md"}, journaled: true, overHTTP: true,
+		},
+	}
+}

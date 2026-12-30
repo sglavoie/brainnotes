@@ -202,6 +202,18 @@
         "enablement": "brainnotes.vaultWritable"
       },
       {
+        "command": "brainnotes.nextStep",
+        "title": "Set Next Step…",
+        "icon": "$(edit)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
+        "command": "brainnotes.completeNote",
+        "title": "Complete",
+        "icon": "$(check)",
+        "enablement": "brainnotes.vaultWritable"
+      },
+      {
         "command": "brainnotes.inboxPromote",
         "title": "New Note…",
         "category": "Brain Notes",
@@ -745,6 +757,16 @@
           "group": "inline"
         },
         {
+          "command": "brainnotes.nextStep",
+          "when": "view == brainnotes.today && viewItem == homeSectionNote",
+          "group": "inline@1"
+        },
+        {
+          "command": "brainnotes.completeNote",
+          "when": "view == brainnotes.today && viewItem == homeSectionNote",
+          "group": "inline@2"
+        },
+        {
           "command": "brainnotes.openPreview",
           "when": "view == brainnotes.today && viewItem == homeNote",
           "group": "inline"
@@ -981,6 +1003,14 @@
         },
         {
           "command": "brainnotes.tickTask",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.nextStep",
+          "when": "false"
+        },
+        {
+          "command": "brainnotes.completeNote",
           "when": "false"
         },
         {

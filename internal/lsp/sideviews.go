@@ -44,7 +44,14 @@ type homeSection struct {
 	Line  int        `json:"line"`
 	Error string     `json:"error,omitempty"`
 	Total int        `json:"total"`
-	Notes []viewNote `json:"notes"`
+	Notes []homeNote `json:"notes"`
+}
+
+// homeNote is a listed note; Detail is its next step as the note page shows
+// it, and Next the property as written, for editing.
+type homeNote struct {
+	viewNote
+	Next string `json:"next,omitempty"`
 }
 
 type homeResult struct {
@@ -95,14 +102,18 @@ func (s *Server) homeSections(ctx context.Context, snap *snapshot, text string) 
 	for _, f := range queryFences(text, bodyStart) {
 		spec := queryblock.Parse(text[f.contentStart:f.contentEnd])
 		line := strings.Count(text[:f.start], "\n")
-		sec := homeSection{Title: spec.Title, Line: line, Notes: []viewNote{}}
+		sec := homeSection{Title: spec.Title, Line: line, Notes: []homeNote{}}
 		if sec.Title == "" {
 			sec.Title = headingAbove(headings, line-bodyLine)
 		}
 		matched, limit, msg := snap.runQueryBlock(ctx, spec)
 		sec.Error, sec.Total = msg, len(matched)
 		for _, n := range limitNotes(matched, limit) {
-			sec.Notes = append(sec.Notes, s.viewNote(snap.relPath(n.Path), n.Title(), ""))
+			row := homeNote{viewNote: s.viewNote(snap.relPath(n.Path), n.Title(), queryblock.NextStep(n))}
+			if front, err := n.Front(); err == nil {
+				row.Next, _ = front.GetString(queryblock.NextProperty)
+			}
+			sec.Notes = append(sec.Notes, row)
 		}
 		out = append(out, sec)
 	}
